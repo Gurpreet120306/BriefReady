@@ -51,8 +51,8 @@ export default function Home() {
     return (
 
         <>
-            <div className="container">
-                <div className="row mt-6 mb-6 text-center">
+            <div className="container vh-100 d-flex flex-column justify-content-center">
+                <div className="row mb-6 text-center">
                     <h1>Home</h1>
                 </div>
 

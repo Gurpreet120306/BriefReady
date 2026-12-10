@@ -4,7 +4,7 @@ import Sidebar from "./Sidebar"
 export default function Layout() {
     return (
         <>
-            <div className="container-fluid">
+            <div className="container-fluid bg-secondary">
                 <div className="row">
                     <Sidebar />
                     <Outlet />
