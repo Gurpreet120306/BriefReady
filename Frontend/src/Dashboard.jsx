@@ -1,4 +1,49 @@
+import { useEffect, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
 export default function Dashboard() {
+    const location = useLocation();
+    const [searchParams] = useSearchParams();
+
+    const initialBrief = location.state?.brief ?? null;
+    const briefId = searchParams.get("id") || searchParams.get("briefId") || location.state?.briefId || initialBrief?.id;
+
+    const [brief, setBrief] = useState(initialBrief);
+    const [loading, setLoading] = useState(!initialBrief && Boolean(briefId));
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        if (initialBrief || !briefId) return;
+
+        let cancelled = false;
+        setLoading(true);
+        setError(null);
+
+        fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`)
+            .then(async (res) => {
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.detail || `Request failed (${res.status})`);
+                }
+                return res.json();
+            })
+            .then((data) => {
+                if (!cancelled) setBrief(data);
+            })
+            .catch((err) => {
+                if (!cancelled) setError(err.message);
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [briefId, initialBrief]);
+
     return (
         <>
             <div className="col-10 bg-secondary text-white p-2 vh-100">
@@ -18,7 +63,11 @@ export default function Dashboard() {
                             <div className="card-body">
                                 <h4 className="card-title">ORIGINAL REQUEST</h4>
                                 <p className="card-text">
-                                    This card has a translucent background with a backdrop blur effect.
+                                    {loading
+                                        ? "Loading..."
+                                        : error
+                                        ? `Error: ${error}`
+                                        : brief?.original_request || "No request loaded yet."}
                                 </p>
                             </div>
                         </div>
