@@ -1,0 +1,124 @@
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, ConfigDict
+
+
+class BaseSchema(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+
+# User input
+class BriefRequest(BaseSchema):
+    project_request: str = Field(
+        min_length=5,
+        max_length=20000
+    )
+
+
+# Explicitly stated requirement
+class ConfirmedRequirement(BaseSchema):
+    requirement: str = Field(min_length=1)
+    source_quote: str = Field(min_length=1)
+
+
+# Ambiguous wording
+class UnclearWording(BaseSchema):
+    quote: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+# Missing information
+class MissingDecision(BaseSchema):
+    topic: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
+# Deliverables checklist
+class Deliverable(BaseSchema):
+    title: str = Field(min_length=1)
+    status: Literal[
+        "confirmed",
+        "needs_clarification"
+    ]
+    source_quote: str | None = None
+    completed: bool = False
+
+
+# Questions for the client
+class ClientQuestion(BaseSchema):
+    question: str = Field(min_length=1)
+    related_topic: str = Field(min_length=1)
+
+
+# Structured AI-generated output
+class BriefContent(BaseSchema):
+    title: str = Field(min_length=1)
+
+    confirmed_requirements: list[
+        ConfirmedRequirement
+    ] = Field(default_factory=list)
+
+    unclear_wording: list[
+        UnclearWording
+    ] = Field(default_factory=list)
+
+    missing_decisions: list[
+        MissingDecision
+    ] = Field(default_factory=list)
+
+    deliverables: list[
+        Deliverable
+    ] = Field(default_factory=list)
+
+    client_questions: list[
+        ClientQuestion
+    ] = Field(default_factory=list)
+
+
+# Final API response
+class BriefResponse(BriefContent):
+    id: str
+    original_request: str
+    status: Literal["draft", "final"] = "draft"
+    version: int = 1
+    created_at: datetime
+    updated_at: datetime
+
+
+# User-edited brief
+
+class BriefUpdate(BaseSchema):
+
+    version: int = Field(ge=1)
+
+    title: str | None = Field(
+        default=None,
+        min_length=1
+    )
+
+    confirmed_requirements: list[
+        ConfirmedRequirement
+    ] | None = None
+
+    unclear_wording: list[
+        UnclearWording
+    ] | None = None
+
+    missing_decisions: list[
+        MissingDecision
+    ] | None = None
+
+    deliverables: list[
+        Deliverable
+    ] | None = None
+
+    client_questions: list[
+        ClientQuestion
+    ] | None = None
+
+    status: Literal["draft", "final"] | None = None
