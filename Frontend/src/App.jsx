@@ -11,6 +11,7 @@ export default function App() {
                 <Route path="/dashboard" element={<Layout />}>
                     <Route index element={<Dashboard />} />
                 </Route>
+                <Route path=":briefId" element={<Dashboard />} />
             </Routes>
         </BrowserRouter>
     )
