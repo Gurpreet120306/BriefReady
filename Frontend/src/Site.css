@@ -110,6 +110,27 @@
 .brief-attachment button:hover { background: var(--rose); }
 .attachment-note { margin: 0 0 16px; color: var(--muted); font-size: .875rem; }
 .form-submit-row { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 17px; }
+.intake-start-actions { align-items: flex-start; }
+.intake-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.guided-intake { display: grid; gap: 16px; }
+.guided-intake-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; justify-content: space-between; }
+.guided-intake-header h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
+.guided-intake-header span, .guided-intake-note, .intake-progress { color: var(--muted); font-size: .875rem; }
+.guided-intake-note, .intake-progress { margin: 0; }
+.guided-intake form { display: grid; gap: 12px; }
+.request-form-card .guided-question { margin: 0; font: 650 1.1rem/1.4 var(--body-font); }
+.guided-intake textarea { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--field-line); color: var(--ink); background: var(--sheet); resize: vertical; }
+.guided-intake .hero-button { min-height: 44px; }
+.guided-intake .hero-button:disabled { opacity: .65; }
+.guided-intake .example-fill { justify-self: start; }
+.guided-intake .create-error { margin: 0; }
+.guided-review { border-top: 1px solid var(--line); padding-top: 10px; }
+.guided-review summary { color: var(--red); cursor: pointer; font-weight: 650; }
+.guided-review dl { display: grid; gap: 7px; margin: 10px 0 0; }
+.guided-review dt { font-weight: 650; }
+.guided-review dd { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.intake-progress { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.intake-progress .button-spinner { color: var(--red); border-color: var(--line); border-top-color: currentColor; }
 .form-submit-row > span { color: var(--muted); font-size: .8rem; }
 .create-error { display: flex; gap: 8px; padding: 10px 12px; margin-bottom: 12px; color: var(--red); background: var(--rose); font-size: .875rem; overflow-wrap: anywhere; }
 .button-spinner { width: 1em; height: 1em; border: 2px solid color-mix(in oklch, var(--sheet), transparent 65%); border-top-color: var(--sheet); border-radius: 50%; animation: spin .7s linear infinite; }

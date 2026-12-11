@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import GuidedIntake from "./GuidedIntake";
 import SiteNav from "./SiteNav";
+import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
 import "./Site.css";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ||
-    (import.meta.env.DEV ? "http://localhost:8000" : "");
 const MAX_ATTACHMENTS = 6;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
-const MAX_REQUEST_LENGTH = 20000;
 const EXAMPLE_REQUEST = "Build a modern e-commerce website with payment integration. I need it ASAP.";
 
 export default function GenerateBrief() {
     const navigate = useNavigate();
     const [projectRequest, setProjectRequest] = useState("");
+    const [guide, setGuide] = useState(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const [attachments, setAttachments] = useState([]);
@@ -20,12 +20,15 @@ export default function GenerateBrief() {
     const previewUrls = useRef(new Set());
     const attachmentInputRef = useRef(null);
     const nextAttachmentId = useRef(0);
+    const generationRequest = useRef(null);
+    const requestField = useRef(null);
 
     useEffect(() => {
         const urls = previewUrls.current;
         return () => {
             urls.forEach((url) => URL.revokeObjectURL(url));
             urls.clear();
+            generationRequest.current?.abort();
         };
     }, []);
 
@@ -67,13 +70,21 @@ export default function GenerateBrief() {
         setAttachmentError("");
     }
 
-    async function generateBrief(event) {
+    function openBrief(brief) {
+        navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`, { state: { brief } });
+    }
+
+    async function startBrief(event) {
         event.preventDefault();
+        if (generationRequest.current) return;
+        const direct = event.nativeEvent.submitter?.value === "direct";
         const request = projectRequest.trim();
         if (request.length < 5 || request.length > MAX_REQUEST_LENGTH) {
             setError("Enter a project request between 5 and 20,000 characters.");
             return;
         }
+        const controller = new AbortController();
+        generationRequest.current = controller;
         setPending(true);
         setError("");
         try {
@@ -90,18 +101,16 @@ export default function GenerateBrief() {
                 return;
             }
 
-            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/generate`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ project_request: fullRequest }),
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok || !data.id) throw new Error(typeof data.detail === "string" ? data.detail : "The brief could not be generated. Try again.");
-            navigate(`/dashboard?id=${encodeURIComponent(data.id)}`, { state: { brief: data } });
+            if (controller.signal.aborted) return;
+            const brief = await requestGeneratedBrief(fullRequest, controller.signal);
+            if (controller.signal.aborted) return;
+            if (direct) openBrief(brief);
+            else setGuide({ request: fullRequest, brief });
         } catch (err) {
-            setError(err instanceof TypeError ? "Could not connect to BriefReady. Check that the API is running, then try again." : err.message);
+            if (!controller.signal.aborted) setError(err.message);
         } finally {
-            setPending(false);
+            if (!controller.signal.aborted) setPending(false);
+            generationRequest.current = null;
         }
     }
 
@@ -113,16 +122,26 @@ export default function GenerateBrief() {
                     <div className="page-width">
                         <nav className="create-breadcrumb" aria-label="Breadcrumb"><Link to="/">Home</Link><i className="bi bi-chevron-right" aria-hidden="true" /><span aria-current="page">Project intake</span></nav>
                         <h1>Generate a brief</h1>
-                        <p>Paste a client request or describe a project you want to start.</p>
+                        <p>Describe your project and let AI ask follow-up questions, or generate a brief directly.</p>
                     </div>
                 </header>
                 <div className="create-layout page-width">
                     <section className="request-form-card">
-                        <form onSubmit={generateBrief} aria-busy={pending}>
+                        {guide ? (
+                            <GuidedIntake
+                                initialBrief={guide.brief}
+                                projectRequest={guide.request}
+                                onOpenBrief={openBrief}
+                                onBack={() => {
+                                    setGuide(null);
+                                    requestAnimationFrame(() => requestField.current?.focus());
+                                }}
+                            />
+                        ) : <form onSubmit={startBrief} aria-busy={pending}>
                             <label htmlFor="project-request">Project request</label>
                             <p className="request-hint" id="project-request-hint">Include the goal, what needs to be delivered, and any constraints you know.</p>
                             <div className="project-request-composer">
-                                <textarea id="project-request" name="project_request" aria-describedby="project-request-hint" value={projectRequest} onChange={(event) => setProjectRequest(event.target.value)} placeholder="Paste or write the request here." rows={8} minLength={5} maxLength={MAX_REQUEST_LENGTH} required disabled={pending} />
+                                <textarea ref={requestField} id="project-request" name="project_request" aria-describedby="project-request-hint" value={projectRequest} onChange={(event) => setProjectRequest(event.target.value)} placeholder="Paste or write the request here." rows={8} minLength={5} maxLength={MAX_REQUEST_LENGTH} required disabled={pending} />
                                 <input ref={attachmentInputRef} type="file" multiple hidden onChange={addAttachments} disabled={pending} />
                                 <div className="composer-toolbar">
                                     <button type="button" className="composer-attach" onClick={() => attachmentInputRef.current?.click()} aria-describedby="attachment-note" disabled={pending}>
@@ -153,8 +172,17 @@ export default function GenerateBrief() {
                             <p className="attachment-note" id="attachment-note">Up to six files, 8 MB each. Generation uses the request and plain-text attachments. Images and other files are local references.</p>
                             {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
                             {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
-                            <div className="form-submit-row"><span><i className="bi bi-lock" aria-hidden="true" /> Remove sensitive details before submitting.</span><button type="submit" className="hero-button hero-button-primary" disabled={pending}>{pending ? <><span className="button-spinner" aria-hidden="true" />Preparing your brief…</> : <><i className="bi bi-stars" aria-hidden="true" />Generate a brief<i className="bi bi-arrow-right" aria-hidden="true" /></>}</button></div>
-                        </form>
+                            <div className="form-submit-row intake-start-actions">
+                                <span><i className="bi bi-lock" aria-hidden="true" /> Remove sensitive details before submitting.</span>
+                                <div className="intake-actions">
+                                    <button type="submit" value="guided" className="hero-button hero-button-primary" disabled={pending}>
+                                        <i className="bi bi-stars" aria-hidden="true" />Start guided brief
+                                    </button>
+                                    <button type="submit" value="direct" className="hero-button hero-button-outline" disabled={pending}>Generate directly</button>
+                                </div>
+                            </div>
+                            {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
+                        </form>}
                     </section>
 
                     <aside className="create-side">

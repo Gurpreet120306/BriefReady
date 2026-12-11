@@ -1,46 +1,71 @@
-import { NavLink } from "react-router-dom";
+import { Link, NavLink, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default function Sidebar({ collapsed, onToggle, history, activeBriefId }) {
     const { user } = useAuth();
+    const accountLabel = user ? "Profile" : "Sign in";
+    const workspaceActive = Boolean(useMatch("/dashboard")) && !activeBriefId;
+
+    const brand = <Brand key="brand" className="sidebar-brand" />;
+    const toggle = (
+        <button
+            key="toggle"
+            className="sidebar-toggle"
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="workspace-navigation"
+        >
+            <i className="bi bi-layout-sidebar-inset" aria-hidden="true" />
+        </button>
+    );
 
     return (
         <aside className="app-sidebar">
             <div className="sidebar-topline">
-                <Brand className="sidebar-brand" />
-                <button
-                    className="sidebar-toggle"
-                    type="button"
-                    onClick={onToggle}
-                    aria-label={collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
-                    aria-expanded={!collapsed}
-                    aria-controls="workspace-navigation"
-                >
-                    <i className={`bi ${collapsed ? "bi-chevron-right" : "bi-chevron-left"}`} aria-hidden="true" />
-                </button>
+                {collapsed ? [toggle, brand] : [brand, toggle]}
             </div>
             <nav id="workspace-navigation" className="sidebar-nav" aria-label="Workspace navigation">
                 <div className="sidebar-primary">
-                    <NavLink to="/dashboard" className="sidebar-link" aria-label="Workspace">
+                    <Link to="/dashboard" className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined} aria-label="Workspace">
                         <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
-                    </NavLink>
-                    <NavLink to="/create" className="sidebar-link" aria-label="New brief">
+                    </Link>
+                    <NavLink to="/create" className="button button-primary sidebar-new-brief" aria-label="New brief">
                         <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
                     </NavLink>
                 </div>
+                {history && (
+                    <section className="sidebar-history" aria-labelledby="sidebar-history-heading">
+                        <h2 id="sidebar-history-heading">History</h2>
+                        {history.length ? (
+                            <ul className="sidebar-history-list">
+                                {history.map(({ id, title }) => (
+                                    <li key={id}>
+                                        <Link
+                                            className={`sidebar-link${activeBriefId === id ? " active" : ""}`}
+                                            to={`/dashboard?id=${encodeURIComponent(id)}`}
+                                            aria-current={activeBriefId === id ? "page" : undefined}
+                                            title={title}
+                                        >
+                                            <i className="bi bi-chat-left-text" aria-hidden="true" />
+                                            <span>{title}</span>
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : <p>No previous briefs yet.</p>}
+                    </section>
+                )}
                 <div className="sidebar-account">
-                    <NavLink to="/profile" className="sidebar-link" aria-label="Profile">
-                        <i className="bi bi-person-circle" aria-hidden="true" /><span>Profile</span>
+                    <NavLink to={user ? "/profile" : "/login"} className="sidebar-link" aria-label={accountLabel}>
+                        <i className={`bi ${user ? "bi-person-circle" : "bi-box-arrow-in-right"}`} aria-hidden="true" />
+                        <span>{accountLabel}</span>
                     </NavLink>
                     {user && <AccountProfile />}
-                    {user === null && (
-                        <NavLink to="/login" className="sidebar-link" aria-label="Sign in">
-                            <i className="bi bi-box-arrow-in-right" aria-hidden="true" /><span>Sign in</span>
-                        </NavLink>
-                    )}
                 </div>
             </nav>
         </aside>

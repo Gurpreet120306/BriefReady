@@ -8,5 +8,5 @@
 .profile-facts { margin: 23px 0 20px; border-top: 1px solid var(--line); }
 .profile-facts div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding-block: 12px; border-bottom: 1px solid var(--line); }
 .profile-facts dt { font-weight: 650; }
-.profile-facts dd { margin: 0; color: var(--muted); }
+.profile-facts dd { min-width: 0; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .profile-actions { display: flex; flex-wrap: wrap; gap: 9px; }

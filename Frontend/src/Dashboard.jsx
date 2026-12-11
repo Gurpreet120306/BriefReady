@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
+import ClarificationQuestions from "./ClarificationQuestions";
+import { API_BASE_URL } from "./briefApi";
+import { splitBriefRequest } from "./briefClarifications";
+import { useBriefId } from "./briefHistory";
 import "./Dashboard.css";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL ||
-    (import.meta.env.DEV ? "http://localhost:8000" : "");
 
 const exampleBrief = {
     title: "E-commerce website",
@@ -95,18 +96,18 @@ function BriefReadiness({ value, openCount, missing, unclear }) {
 
 export default function Dashboard() {
     const location = useLocation();
-    const [searchParams] = useSearchParams();
-    const { briefId: pathId } = useParams();
     const initialBrief = location.state?.brief ?? null;
-    const briefId = searchParams.get("id") || searchParams.get("briefId") || pathId || location.state?.briefId || initialBrief?.id;
+    const briefId = useBriefId();
     return <BriefWorkspace key={briefId || "example"} briefId={briefId} initialBrief={initialBrief} />;
 }
 
 function BriefWorkspace({ briefId, initialBrief }) {
+    const recordBrief = useOutletContext();
     const [brief, setBrief] = useState(initialBrief);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [rightCollapsed, setRightCollapsed] = useState(false);
+    const gridClassName = `dashboard-grid${rightCollapsed ? " right-sidebar-collapsed" : ""}`;
     const [activeTab, setActiveTab] = useState("checklist");
     const [adding, setAdding] = useState(false);
     const [newDeliverable, setNewDeliverable] = useState("");
@@ -146,7 +147,13 @@ function BriefWorkspace({ briefId, initialBrief }) {
         return () => { cancelled = true; };
     }, [briefId, initialBrief]);
 
+    const title = brief?.title;
+    useEffect(() => {
+        if (briefId && title) recordBrief?.(briefId, title);
+    }, [briefId, title, recordBrief]);
+
     const data = brief || exampleBrief;
+    const { originalRequest, priorAnswers } = splitBriefRequest(data.original_request);
     const readiness = useMemo(() => readinessFor(data), [data]);
     const deliverables = data.deliverables || [];
     const completedCount = deliverables.filter((item) => item.completed).length;
@@ -280,15 +287,9 @@ function BriefWorkspace({ briefId, initialBrief }) {
         }
     }
 
-    async function copyQuestions() {
-        const questions = (data.client_questions || []).map((item, index) => `${String(index + 1).padStart(2, "0")}  ${item.question}`).join("\n");
-        await copyText(questions, "Clarification questions copied.");
-    }
-
     if (briefId && !brief) {
         return (
             <main className="dashboard-page">
-                <div className="workspace-bar">Workspace</div>
                 <div className="dash-card workspace-message" role={error ? "alert" : "status"}>
                     <h1>{error ? "Couldn’t load this brief" : "Loading brief…"}</h1>
                     {error && <><p>{error}. Check the connection and try again.</p><div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard">View example</Link></div></>}
@@ -299,34 +300,33 @@ function BriefWorkspace({ briefId, initialBrief }) {
 
     return (
         <main className="dashboard-page">
-            <nav className="workspace-bar" aria-label="Breadcrumb">
-                <Link to="/">BriefReady</Link><i className="bi bi-chevron-right" aria-hidden="true" /><span aria-current="page">Project workspace</span>
-            </nav>
             <header className="dashboard-heading">
                 <h1>{data.title || "Project brief"}</h1>
-                <div className="dashboard-heading-actions">
-                    <span className="project-state">{briefId ? "Saved project" : "Example project"}</span>
-                    <button className="panel-toggle" type="button" onClick={() => setRightCollapsed((value) => !value)} aria-expanded={!rightCollapsed} aria-controls={rightCollapsed ? undefined : "brief-review"}><i className="bi bi-layout-sidebar-inset-reverse" aria-hidden="true" />{rightCollapsed ? "Show review" : "Hide review"}</button>
-                </div>
             </header>
 
-            <nav className="workspace-index" aria-label="Jump to brief section">
-                <a href="#original-request" onClick={jumpToSection}>Original request</a>
-                <a href="#deliverables" onClick={jumpToSection}>Checklist</a>
-                <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>
-                {!rightCollapsed && <>
-                    <a href="#open-decisions" onClick={jumpToSection}>Open decisions</a>
+            <div className={`workspace-index ${gridClassName}`}>
+                <nav className="workspace-index-links" aria-label="Jump to brief section">
+                    <a href="#original-request" onClick={jumpToSection}>Original request</a>
+                    <a href="#deliverables" onClick={jumpToSection}>Checklist</a>
                     <a href="#clarification-questions" onClick={jumpToSection}>Questions</a>
-                </>}
-            </nav>
+                    {!rightCollapsed && <>
+                        <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>
+                        <a href="#open-decisions" onClick={jumpToSection}>Open decisions</a>
+                    </>}
+                </nav>
+                <div className="workspace-index-actions">
+                    <span className="project-state">{briefId ? "Saved project" : "Example project"}</span>
+                    <button className="panel-toggle" type="button" onClick={() => setRightCollapsed((value) => !value)} aria-expanded={!rightCollapsed} aria-controls="brief-review"><i className="bi bi-layout-sidebar-inset-reverse" aria-hidden="true" />{rightCollapsed ? "Show review" : "Hide review"}</button>
+                </div>
+            </div>
 
             {notice && <div className="dashboard-toast" role="status"><i className="bi bi-check-circle" aria-hidden="true" />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><i className="bi bi-x-lg" aria-hidden="true" /></button></div>}
 
-            <section className={`dashboard-grid${rightCollapsed ? " right-sidebar-collapsed" : ""}`} aria-label="Project brief workspace">
+            <section className={gridClassName} aria-label="Project brief workspace">
                 <div className="dashboard-column dashboard-column-main">
                     <article className="dash-card request-card">
-                        <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(data.original_request || "", "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
-                        <blockquote>“{data.original_request || "No original request was saved with this brief."}”</blockquote>
+                        <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(originalRequest, "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
+                        <blockquote>“{originalRequest || "No original request was saved with this brief."}”</blockquote>
 
                     </article>
 
@@ -354,15 +354,22 @@ function BriefWorkspace({ briefId, initialBrief }) {
                         </> : <div className="checklist-history-panel">{history.length ? <ol className="history-list">{history.map((entry) => <li key={entry.id}><span className="history-dot"><i className="bi bi-check2" aria-hidden="true" /></span><div><strong>{entry.title}</strong><p>{entry.action}</p><time>{entry.at}</time></div></li>)}</ol> : <div className="history-empty"><span className="empty-history-icon"><i className="bi bi-clock-history" aria-hidden="true" /></span><strong>Checklist activity will appear here</strong><p>Add, edit, confirm, or check a deliverable to start the history.</p></div>}</div>}
                     </article>
 
+                    <ClarificationQuestions
+                        briefId={briefId}
+                        items={data.client_questions || []}
+                        originalRequest={originalRequest}
+                        priorAnswers={priorAnswers}
+                    />
+                </div>
+
+                <aside className="dashboard-column dashboard-column-side" id="brief-review" aria-label="Brief review" hidden={rightCollapsed}>
+                    <BriefReadiness value={readiness} openCount={openCount} missing={data.missing_decisions?.length || 0} unclear={data.unclear_wording?.length || 0} />
+
                     <article className="dash-card brief-card">
                         <div className="card-heading"><span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span><div><h2 id="project-brief" tabIndex={-1}>Editable project brief</h2></div><span className="draft-badge"><i className="bi bi-pencil" aria-hidden="true" />Draft</span></div>
                         {editingBrief ? <label className="brief-editor-label" htmlFor="brief-editor">Edit the title and project summary<textarea id="brief-editor" className="brief-editor" value={briefDraft} onChange={(event) => setBriefDraft(event.target.value)} rows={8} /></label> : <div className="brief-copy">{briefText.split("\n\n").map((part, index) => <p key={`${index}-${part}`} className={index === 0 ? "brief-lead" : ""}>{part}</p>)}</div>}
                         <div className="brief-actions">{editingBrief ? <><button className="button button-primary" type="button" onClick={saveBrief}>Save brief</button><button className="button button-quiet" type="button" onClick={() => setEditingBrief(false)}>Cancel</button></> : <><button className="button button-secondary" type="button" onClick={() => { setBriefDraft(briefText); setEditingBrief(true); }}><i className="bi bi-pencil" aria-hidden="true" />Edit brief</button><button className="button button-primary" type="button" onClick={() => copyText(briefText, "Project brief copied.")}><i className="bi bi-copy" aria-hidden="true" />Copy brief</button></>}</div>
                     </article>
-                </div>
-
-                {!rightCollapsed && <aside className="dashboard-column dashboard-column-side" id="brief-review" aria-label="Brief review">
-                    <BriefReadiness value={readiness} openCount={openCount} missing={data.missing_decisions?.length || 0} unclear={data.unclear_wording?.length || 0} />
 
                     <article className="dash-card suggestions-card">
                         <div className="card-heading">
@@ -375,13 +382,7 @@ function BriefWorkspace({ briefId, initialBrief }) {
                             {!openCount && <p className="empty-state">No open decisions.</p>}
                         </div>
                     </article>
-
-                    <article className="dash-card questions-card"><div className="card-heading"><span className="card-icon"><i className="bi bi-patch-question" aria-hidden="true" /></span><div><h2 id="clarification-questions" tabIndex={-1}>Clarification questions</h2></div><span className="count-badge">{data.client_questions?.length || 0}</span></div>
-                        <ol className="questions-list">{(data.client_questions || []).map((item, index) => <li key={`${item.related_topic}-${index}`}><span className="question-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><div><p>{item.question}</p><small>{item.related_topic}</small></div></li>)}</ol>
-                        {!data.client_questions?.length && <p className="empty-state">No clarification questions yet.</p>}
-                        <button className="button button-secondary copy-questions" type="button" onClick={copyQuestions} disabled={!data.client_questions?.length}><i className="bi bi-copy" aria-hidden="true" />Copy questions</button>
-                    </article>
-                </aside>}
+                </aside>
             </section>
 
         </main>

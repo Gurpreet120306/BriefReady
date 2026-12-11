@@ -1,0 +1,29 @@
+import { useLocation, useMatch } from "react-router-dom";
+
+export function useBriefId() {
+    const pathMatch = useMatch("/dashboard/:briefId");
+    const workspaceMatch = useMatch("/dashboard");
+    const { search, state } = useLocation();
+    if (!pathMatch && !workspaceMatch) return undefined;
+
+    const query = new URLSearchParams(search);
+    return query.get("id") || query.get("briefId") || pathMatch?.params.briefId || state?.briefId || state?.brief?.id;
+}
+
+export function getBriefHistoryKey(user) {
+    if (user === null) return "briefready-brief-history:guest";
+
+    const account = user?.id ?? user?.email;
+    return account == null ? null : `briefready-brief-history:account:${account}`;
+}
+
+export function readBriefHistory(storageKey) {
+    if (!storageKey) return [];
+    try {
+        const entries = JSON.parse(localStorage.getItem(storageKey) || "[]");
+        if (!Array.isArray(entries)) return [];
+        return entries.filter((entry) => typeof entry?.id === "string" && typeof entry.title === "string");
+    } catch {
+        return [];
+    }
+}
