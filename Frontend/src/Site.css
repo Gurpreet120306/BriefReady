@@ -35,9 +35,7 @@
 .hero-button-outline { color: var(--red); }
 .hero-button-outline:hover { color: var(--red-hover); background: var(--rose); }
 
-<<<<<<< HEAD
-=======
->>>>>>> 19bcc52547fa2efcc6114ed4cd92095ca98d5b4e
+
 .preview-stage { position: relative; isolation: isolate; min-width: 0; margin: 0 10px 4px 4px; }
 .preview-stage::before, .preview-stage::after { position: absolute; z-index: -1; inset: 0; content: ""; border: 1px solid var(--line); }
 .preview-stage::before { transform: rotate(-3deg) translate(-8px, 9px); background: var(--ochre-paper); }
