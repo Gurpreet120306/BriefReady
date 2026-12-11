@@ -1,0 +1,24 @@
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+export async function authRequest(path, body) {
+    const response = await fetch(`${API_URL}/api/v1/auth${path}`, {
+        credentials: "include",
+        ...(body !== undefined && {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        }),
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        const message = typeof data?.detail === "string"
+            ? data.detail
+            : "Check your details and try again.";
+
+        throw new Error(message);
+    }
+
+    return data;
+}

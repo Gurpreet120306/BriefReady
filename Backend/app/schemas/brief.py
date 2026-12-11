@@ -54,10 +54,18 @@ class ClientQuestion(BaseSchema):
     question: str = Field(min_length=1)
     related_topic: str = Field(min_length=1)
 
+class RecommendedIdea(BaseSchema):
+    title: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
 
 # Structured AI-generated output
 class BriefContent(BaseSchema):
     title: str = Field(min_length=1)
+
+    recommended_ideas: list[RecommendedIdea] = Field(
+        default_factory=list,
+        max_length=5
+    )
 
     confirmed_requirements: list[
         ConfirmedRequirement
@@ -78,6 +86,7 @@ class BriefContent(BaseSchema):
     client_questions: list[
         ClientQuestion
     ] = Field(default_factory=list)
+    
 
 
 # Final API response
