@@ -35,6 +35,9 @@
 .hero-button-outline { color: var(--red); }
 .hero-button-outline:hover { color: var(--red-hover); background: var(--rose); }
 
+<<<<<<< HEAD
+=======
+>>>>>>> 19bcc52547fa2efcc6114ed4cd92095ca98d5b4e
 .preview-stage { position: relative; isolation: isolate; min-width: 0; margin: 0 10px 4px 4px; }
 .preview-stage::before, .preview-stage::after { position: absolute; z-index: -1; inset: 0; content: ""; border: 1px solid var(--line); }
 .preview-stage::before { transform: rotate(-3deg) translate(-8px, 9px); background: var(--ochre-paper); }
@@ -154,4 +157,57 @@
     .steps-grid h3 { margin-top: 0; }
     .steps-grid .step-index { justify-self: start; }
     .site-footer a:not(.site-brand) { margin-left: 0; }
+}
+/* Plus menu and image attachments inside the project request composer */
+.project-request-composer{position:relative;overflow:visible;border:1px solid #dce7eb;border-radius:10px;background:#fcfefe;transition:border-color .16s,box-shadow .16s}
+.project-request-composer:focus-within{border-color:#36bdb0;box-shadow:0 0 0 3px #25ad9f1c}
+.request-form-card .project-request-composer textarea{display:block;min-height:160px;border:0;border-radius:10px 10px 0 0;background:transparent;box-shadow:none;padding:14px 15px 10px}
+.request-form-card .project-request-composer textarea:focus{border-color:transparent;box-shadow:none}
+.composer-toolbar{position:relative;display:flex;align-items:center;gap:9px;min-height:43px;padding:5px 9px;border-top:1px solid #edf2f1}
+.composer-upload{position:relative;display:flex;align-items:center}
+.composer-plus{width:30px;height:30px;display:grid;place-items:center;border:1px solid #e0ebe6;border-radius:50%;background:#fff;color:#27836a;font-size:12px;transition:background .15s,transform .15s,border-color .15s}
+.composer-plus:hover,.composer-plus[aria-expanded="true"]{border-color:#b1d5c4;background:#e9f6ee;transform:rotate(45deg)}
+.composer-plus:focus-visible,.composer-menu button:focus-visible{outline:3px solid #21a88e35;outline-offset:2px}
+.composer-hint{color:#93a09a;font-size:9px}
+.composer-image-count{display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding:4px 8px;border-radius:12px;background:#eaf5ee;color:#39795a;font-size:9px;font-weight:700}
+.composer-menu{position:absolute;z-index:5;bottom:40px;left:0;width:265px;padding:6px;border:1px solid #e1eae4;border-radius:10px;background:#fff;box-shadow:0 14px 35px #173c2826}
+.composer-menu button{width:100%;display:flex;align-items:center;gap:10px;padding:9px;border:0;border-radius:7px;background:transparent;text-align:left}
+.composer-menu button:hover{background:#f3f8f4}
+.composer-menu button>span:first-child{width:31px;height:31px;display:grid;place-items:center;border-radius:8px;background:#e7f4ec;color:#258064;font-size:14px}
+.composer-menu button>span:last-child{display:grid;gap:3px}
+.composer-menu strong{color:#38594a;font-size:10px}
+.composer-menu small{color:#8b9991;font-size:8px}
+.image-upload-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+.image-upload-input:focus-visible ~ .composer-toolbar .composer-plus{outline:3px solid #24a89135;outline-offset:3px}
+.image-attachments{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 2px 0}
+.image-attachment{min-width:0;height:54px;display:flex;align-items:center;gap:8px;padding:5px 7px;border:1px solid #e3ece7;border-radius:8px;background:#fbfdfb}
+.image-attachment img{width:40px;height:40px;flex:0 0 auto;border-radius:5px;object-fit:cover;background:#eef4f0}
+.image-attachment>span{min-width:0;flex:1;overflow:hidden;color:#52645a;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.image-attachment button{width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#89968f;font-size:9px}
+.image-attachment button:hover{background:#fbeeed;color:#a84e49}
+.image-upload-note{display:flex;align-items:center;gap:6px;margin:6px 2px 12px;color:#97a39c;font-size:8px;line-height:1.4}
+.image-upload-note i{color:#7b9b87}
+@media(max-width:680px){.image-upload-note{align-items:flex-start}.composer-menu{width:min(265px,calc(100vw - 60px))}}
+.site-auth-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+}
+
+.site-auth-links a {
+    color: #17324a;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+    .site-auth-links {
+        gap: 4px 8px;
+    }
+
+    .site-auth-links a {
+        font-size: 11px;
+    }
 }

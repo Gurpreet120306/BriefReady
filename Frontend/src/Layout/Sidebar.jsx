@@ -1,8 +1,12 @@
 import { NavLink } from "react-router-dom";
+import AccountProfile from "../AccountProfile";
+import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
 
 export default function Sidebar({ collapsed, onToggle }) {
+    const { user } = useAuth();
+
     return (
         <aside className="app-sidebar">
             <div className="sidebar-topline">
@@ -31,6 +35,12 @@ export default function Sidebar({ collapsed, onToggle }) {
                     <NavLink to="/profile" className="sidebar-link" aria-label="Profile">
                         <i className="bi bi-person-circle" aria-hidden="true" /><span>Profile</span>
                     </NavLink>
+                    {user && <AccountProfile />}
+                    {user === null && (
+                        <NavLink to="/login" className="sidebar-link" aria-label="Sign in">
+                            <i className="bi bi-box-arrow-in-right" aria-hidden="true" /><span>Sign in</span>
+                        </NavLink>
+                    )}
                 </div>
             </nav>
         </aside>

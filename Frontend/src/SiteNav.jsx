@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import AccountProfile from "./AccountProfile";
+import { useAuth } from "./authContext";
 import Brand from "./Brand";
 
 export default function SiteNav() {
     const [menuOpen, setMenuOpen] = useState(false);
     const { pathname, hash } = useLocation();
+    const { user } = useAuth();
     const isHome = pathname === "/";
     const sectionHref = (section) => isHome ? `#${section}` : `/#${section}`;
 
@@ -22,7 +25,13 @@ export default function SiteNav() {
                     <a href={sectionHref("faq")} onClick={() => setMenuOpen(false)}>FAQ</a>
                     <a href={sectionHref("feedback")} onClick={() => setMenuOpen(false)}>Feedback</a>
                 </div>
-                <Link to="/login" className="nav-profile"><i className="bi bi-person" aria-hidden="true" /> Sign in</Link>
+                {user && <AccountProfile />}
+                {user === null && (
+                    <div className="site-auth-links">
+                        <Link to="/login?role=developer" className="nav-profile" onClick={() => setMenuOpen(false)}>Developer Login</Link>
+                        <Link to="/login?role=client" className="nav-profile" onClick={() => setMenuOpen(false)}>Client Login</Link>
+                    </div>
+                )}
             </nav>
         </header>
     );
