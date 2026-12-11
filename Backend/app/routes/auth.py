@@ -32,6 +32,7 @@ class LoginInput(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
     remember: bool = False
+    role: AccountRole | None = None
 
 
 class UserResponse(BaseModel):
@@ -43,6 +44,7 @@ class UserResponse(BaseModel):
 
 async def create_auth_indexes() -> None:
     await users.create_index("email", unique=True)
+    await users.create_index("google_subject", unique=True, sparse=True)
     await sessions.create_index("expires_at", expireAfterSeconds=0)
 
 
@@ -138,20 +140,33 @@ async def login(
     user = await users.find_one({"email": normalize_email(payload.email)})
 
     # Perform the same password check even when the email is unknown.
-    salt = user["password_salt"] if user else bytes(16)
-    expected_hash = user["password_hash"] if user else bytes(64)
+    password_hash = user.get("password_hash") if user else None
+    salt = user["password_salt"] if password_hash else bytes(16)
+    expected_hash = password_hash or bytes(64)
     candidate_hash = await asyncio.to_thread(hash_password, payload.password, salt)
     password_matches = hmac.compare_digest(candidate_hash, expected_hash)
 
-    if user is None or not password_matches:
+    if user is None or not password_hash or not password_matches:
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
 
+    if payload.role is not None and user.get("role") != payload.role:
+        raise HTTPException(
+            status_code=403, detail="Choose the sign-in option for your account role."
+        )
+
+    await create_session(user, request, response, remember=payload.remember)
+    return public_user(user)
+
+
+async def create_session(
+    user: dict, request: Request, response: Response, remember: bool = False
+) -> None:
     previous_token = request.cookies.get(COOKIE_NAME)
     if previous_token:
         await sessions.delete_one({"_id": session_key(previous_token)})
 
     token = secrets.token_urlsafe(32)
-    lifetime = timedelta(days=30) if payload.remember else timedelta(hours=12)
+    lifetime = timedelta(days=30) if remember else timedelta(hours=12)
 
     await sessions.insert_one({
         "_id": session_key(token),
@@ -166,10 +181,9 @@ async def login(
         secure=settings.AUTH_COOKIE_SECURE,
         samesite="lax",
         path="/",
-        max_age=int(lifetime.total_seconds()) if payload.remember else None,
+        max_age=int(lifetime.total_seconds()) if remember else None,
     )
 
-    return public_user(user)
 
 
 async def require_user(request: Request) -> dict:
