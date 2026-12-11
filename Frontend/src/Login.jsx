@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
 import { authRequest, googleAuthUrl } from "./authApi";
+import { useAuth } from "./authContext";
 
 export default function Login() {
     const navigate = useNavigate();
+    const { setUser } = useAuth();
     const { state } = useLocation();
     const [searchParams] = useSearchParams();
 
@@ -43,6 +45,7 @@ export default function Login() {
                 role,
             });
 
+            setUser(user);
             navigate(user.role === "client" ? "/create" : "/dashboard", {
                 replace: true,
             });

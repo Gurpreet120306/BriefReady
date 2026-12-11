@@ -5,6 +5,9 @@ import "./Site.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ||
     (import.meta.env.DEV ? "http://localhost:8000" : "");
+const MAX_ATTACHMENTS = 6;
+const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const MAX_REQUEST_LENGTH = 20000;
 const EXAMPLE_REQUEST = "Build a modern e-commerce website with payment integration. I need it ASAP.";
 
 export default function GenerateBrief() {
@@ -12,62 +15,85 @@ export default function GenerateBrief() {
     const [projectRequest, setProjectRequest] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
-    const [images, setImages] = useState([]);
-    const imageUrls = useRef(new Set());
-    const imageInputRef = useRef(null);
+    const [attachments, setAttachments] = useState([]);
+    const [attachmentError, setAttachmentError] = useState("");
+    const previewUrls = useRef(new Set());
+    const attachmentInputRef = useRef(null);
+    const nextAttachmentId = useRef(0);
 
     useEffect(() => {
-        const urls = imageUrls.current;
+        const urls = previewUrls.current;
         return () => {
             urls.forEach((url) => URL.revokeObjectURL(url));
             urls.clear();
         };
     }, []);
 
-    function addImages(event) {
-        const selected = Array.from(event.target.files || []);
+    function addAttachments(event) {
+        const selected = Array.from(event.target.files);
         event.target.value = "";
         if (!selected.length) return;
-        const available = 6 - images.length;
+
+        const available = MAX_ATTACHMENTS - attachments.length;
         const accepted = [];
         const rejected = [];
-        selected.slice(0, Math.max(available, 0)).forEach((file) => {
-            if (!file.type.startsWith("image/")) rejected.push(`${file.name} is not an image.`);
-            else if (file.size > 8 * 1024 * 1024) rejected.push(`${file.name} is larger than 8 MB.`);
-            else {
-                const previewUrl = URL.createObjectURL(file);
-                imageUrls.current.add(previewUrl);
-                accepted.push({ id: `${file.name}-${file.lastModified}-${Math.random()}`, name: file.name, previewUrl });
+        for (const file of selected) {
+            if (file.size > MAX_FILE_SIZE) {
+                rejected.push(`${file.name} is larger than 8 MB.`);
+                continue;
             }
-        });
-        if (selected.length > Math.max(available, 0)) rejected.push("You can attach up to 6 images.");
-        if (accepted.length) setImages((current) => [...current, ...accepted]);
-        setError(rejected.length ? rejected.join(" ") : "");
+            if (accepted.length === available) {
+                rejected.push(`You can attach up to ${MAX_ATTACHMENTS} files.`);
+                break;
+            }
+            const isImage = file.type.startsWith("image/");
+            const previewUrl = isImage ? URL.createObjectURL(file) : "";
+            if (previewUrl) previewUrls.current.add(previewUrl);
+            const includeText = !isImage && (
+                file.type.startsWith("text/") || /\.(txt|md|csv|tsv|json)$/i.test(file.name)
+            );
+            accepted.push({ id: nextAttachmentId.current++, file, previewUrl, includeText });
+        }
+        setAttachments((current) => [...current, ...accepted]);
+        setAttachmentError(rejected.join(" "));
     }
 
-    function removeImage(id) {
-        const image = images.find((item) => item.id === id);
-        if (image) {
-            URL.revokeObjectURL(image.previewUrl);
-            imageUrls.current.delete(image.previewUrl);
+    function removeAttachment(attachment) {
+        if (attachment.previewUrl) {
+            URL.revokeObjectURL(attachment.previewUrl);
+            previewUrls.current.delete(attachment.previewUrl);
         }
-        setImages((current) => current.filter((item) => item.id !== id));
+        setAttachments((current) => current.filter(({ id }) => id !== attachment.id));
+        setAttachmentError("");
     }
 
     async function generateBrief(event) {
         event.preventDefault();
         const request = projectRequest.trim();
-        if (request.length < 5 || request.length > 20000) {
+        if (request.length < 5 || request.length > MAX_REQUEST_LENGTH) {
             setError("Enter a project request between 5 and 20,000 characters.");
             return;
         }
         setPending(true);
         setError("");
         try {
+            const references = [];
+            for (const { file } of attachments.filter(({ includeText }) => includeText)) {
+                const text = await file.text().then((value) => value.trim()).catch(() => {
+                    throw new Error(`Could not read ${file.name}. Remove it and try again.`);
+                });
+                if (text) references.push(`Reference file: ${file.name}\n${text}`);
+            }
+            const fullRequest = [request, ...references].join("\n\n");
+            if (fullRequest.length > MAX_REQUEST_LENGTH) {
+                setError("The request and text attachments exceed 20,000 characters. Shorten the request or remove a text attachment.");
+                return;
+            }
+
             const response = await fetch(`${API_BASE_URL}/api/v1/briefs/generate`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ project_request: request }),
+                body: JSON.stringify({ project_request: fullRequest }),
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok || !data.id) throw new Error(typeof data.detail === "string" ? data.detail : "The brief could not be generated. Try again.");
@@ -96,16 +122,36 @@ export default function GenerateBrief() {
                             <label htmlFor="project-request">Project request</label>
                             <p className="request-hint" id="project-request-hint">Include the goal, what needs to be delivered, and any constraints you know.</p>
                             <div className="project-request-composer">
-                                <textarea id="project-request" name="project_request" aria-describedby="project-request-hint" value={projectRequest} onChange={(event) => setProjectRequest(event.target.value)} placeholder="Paste or write the request here." rows={8} minLength={5} maxLength={20000} required />
-                                <input ref={imageInputRef} className="image-upload-input" id="project-images" type="file" accept="image/*" multiple onChange={addImages} aria-label="Upload reference images" />
+                                <textarea id="project-request" name="project_request" aria-describedby="project-request-hint" value={projectRequest} onChange={(event) => setProjectRequest(event.target.value)} placeholder="Paste or write the request here." rows={8} minLength={5} maxLength={MAX_REQUEST_LENGTH} required disabled={pending} />
+                                <input ref={attachmentInputRef} type="file" multiple hidden onChange={addAttachments} disabled={pending} />
                                 <div className="composer-toolbar">
-                                    <button type="button" className="composer-plus" onClick={() => imageInputRef.current?.click()} aria-describedby="image-upload-note"><i className="bi bi-paperclip" aria-hidden="true" />Add reference images</button>
-                                    {images.length > 0 && <span className="composer-image-count"><i className="bi bi-paperclip" aria-hidden="true" />{images.length}</span>}
+                                    <button type="button" className="composer-attach" onClick={() => attachmentInputRef.current?.click()} aria-describedby="attachment-note" disabled={pending}>
+                                        <i className="bi bi-paperclip" aria-hidden="true" />
+                                        Add images or files
+                                    </button>
                                 </div>
+                                {attachments.length > 0 && (
+                                    <ul className="brief-attachments" aria-label="Attached files">
+                                        {attachments.map((attachment) => (
+                                            <li className="brief-attachment" key={attachment.id}>
+                                                {attachment.previewUrl
+                                                    ? <img src={attachment.previewUrl} alt="" />
+                                                    : <i className="bi bi-file-earmark" aria-hidden="true" />}
+                                                <span className="brief-attachment-name" title={attachment.file.name}>
+                                                    {attachment.file.name}
+                                                    <small>{attachment.includeText ? "Used for generation" : "Local reference"}</small>
+                                                </span>
+                                                <button type="button" onClick={() => removeAttachment(attachment)} aria-label={`Remove ${attachment.file.name}`} disabled={pending}>
+                                                    <i className="bi bi-x-lg" aria-hidden="true" />
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                             </div>
-                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={() => { setProjectRequest(EXAMPLE_REQUEST); setError(""); }}><i className="bi bi-magic" aria-hidden="true" />Use an example</button><span>{projectRequest.length.toLocaleString()} / 20,000</span></div>
-                            {images.length > 0 && <div className="image-attachments" aria-label="Attached reference images">{images.map((image) => <div className="image-attachment" key={image.id}><img src={image.previewUrl} alt="" /><span title={image.name}>{image.name}</span><button type="button" onClick={() => removeImage(image.id)} aria-label={`Remove ${image.name}`}><i className="bi bi-x-lg" aria-hidden="true" /></button></div>)}</div>}
-                            <p className="image-upload-note" id="image-upload-note"><i className="bi bi-info-circle" aria-hidden="true" />Use up to six images as local references. Brief generation uses the written request.</p>
+                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={() => { setProjectRequest(EXAMPLE_REQUEST); setError(""); }} disabled={pending}><i className="bi bi-magic" aria-hidden="true" />Use an example</button><span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span></div>
+                            <p className="attachment-note" id="attachment-note">Up to six files, 8 MB each. Generation uses the request and plain-text attachments. Images and other files are local references.</p>
+                            {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
                             {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
                             <div className="form-submit-row"><span><i className="bi bi-lock" aria-hidden="true" /> Remove sensitive details before submitting.</span><button type="submit" className="hero-button hero-button-primary" disabled={pending}>{pending ? <><span className="button-spinner" aria-hidden="true" />Preparing your brief…</> : <><i className="bi bi-stars" aria-hidden="true" />Generate a brief<i className="bi bi-arrow-right" aria-hidden="true" /></>}</button></div>
                         </form>

@@ -10,6 +10,8 @@ body:has(.login-page) { min-height: 100dvh; }
 .panel-footer a, .text-link { color: var(--red); font-weight: 650; }
 .panel-footer a:hover, .text-link:hover { text-decoration: underline; }
 .login-card { width: min(100%, 462px); margin: auto; padding-block: clamp(8px, 1.4dvh, 18px); border-block: 1px solid var(--line); }
+.auth-home-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 4px; color: var(--red); font-size: .875rem; font-weight: 650; }
+.auth-home-link:hover { text-decoration: underline; }
 .mobile-brand { display: none; }
 .login-card h1 { margin: 0 0 6px; font-size: clamp(2rem, 3.6vw, 3rem); letter-spacing: -.055em; line-height: 1.06; }
 .form-intro { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }

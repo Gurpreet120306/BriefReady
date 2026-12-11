@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Brand from "./Brand";
 import "./Login.css";
 
@@ -14,6 +15,10 @@ export default function AuthLayout({ heading, title, intro, children }) {
             <section className="login-panel" aria-labelledby="auth-title">
                 <Brand className="mobile-brand" />
                 <div className="login-card">
+                    <Link to="/" className="auth-home-link">
+                        <i className="bi bi-arrow-left" aria-hidden="true" />
+                        Back to home
+                    </Link>
                     <h1 id="auth-title">{title}</h1>
                     {intro && <p className="form-intro">{intro}</p>}
                     {children}
