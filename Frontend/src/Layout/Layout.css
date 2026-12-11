@@ -1,0 +1,12 @@
+.app-shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100dvh; background: var(--sheet); }
+.app-content { min-width: 0; background: var(--paper); }
+@media (width > 700px) {
+    .app-shell.left-sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
+    .left-sidebar-collapsed .sidebar-topline { flex-direction: column; }
+    .left-sidebar-collapsed .sidebar-brand > span:last-child,
+    .left-sidebar-collapsed .sidebar-link span { display: none; }
+    .left-sidebar-collapsed .sidebar-link { justify-content: center; padding: 0; }
+}
+@media (max-width: 700px) {
+    .app-shell { display: block; background: var(--paper); }
+}

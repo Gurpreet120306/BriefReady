@@ -1,0 +1,12 @@
+.profile-page { width: min(100%, 1480px); margin-inline: auto; padding: 0 clamp(16px, 3.4vw, 49px) 40px; }
+.profile-page h1 { margin: clamp(22px, 4vw, 55px) 0 clamp(19px, 2.6vw, 38px); font-size: clamp(2.55rem, 5vw, 5.4rem); line-height: 1.02; letter-spacing: -.065em; }
+.profile-details { max-width: 670px; padding: clamp(16px, 3vw, 34px); border: 1px solid var(--line); background: var(--sheet); }
+.profile-identity { display: flex; align-items: center; gap: 16px; }
+.profile-avatar { display: grid; flex: 0 0 auto; width: 52px; height: 52px; place-items: center; color: var(--red); background: var(--rose); font-size: 1.5rem; }
+.profile-identity h2 { margin: 0; font-size: clamp(1.55rem, 3vw, 2rem); line-height: 1.12; letter-spacing: -.04em; }
+.profile-identity p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+.profile-facts { margin: 23px 0 20px; border-top: 1px solid var(--line); }
+.profile-facts div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.profile-facts dt { font-weight: 650; }
+.profile-facts dd { margin: 0; color: var(--muted); }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 9px; }

@@ -1,36 +1,38 @@
-import { Link } from "react-router-dom";
-import "bootstrap-icons/font/bootstrap-icons.css";
+import { NavLink } from "react-router-dom";
+import Brand from "../Brand";
+import "./Sidebar.css";
 
-export default function Sidebar() {
+export default function Sidebar({ collapsed, onToggle }) {
     return (
-        <div
-            className="col-2 text-white my-1 p-2 d-flex flex-column border border-3 border-dark rounded-4"
-            style={{ height: "98vh" }}
-        >
-            <div className="row">
-                <div className="col p-6 py-3">
-                    <img src="./public/logo.png" alt="" className="img-fluid py-2" />
-                </div>
-                <Link to="/" className="text-white text-decoration-none fs-4 fw-bold text-center border-top border-3 border-dark p-3">Home</Link>
+        <aside className="app-sidebar">
+            <div className="sidebar-topline">
+                <Brand className="sidebar-brand" />
+                <button
+                    className="sidebar-toggle"
+                    type="button"
+                    onClick={onToggle}
+                    aria-label={collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
+                    aria-expanded={!collapsed}
+                    aria-controls="workspace-navigation"
+                >
+                    <i className={`bi ${collapsed ? "bi-chevron-right" : "bi-chevron-left"}`} aria-hidden="true" />
+                </button>
             </div>
-            <div className="row h-50">
-                <div className="col bg-secondary fs-4 fw-bold text-center border-top border-3 border-dark p-3">History</div>
-            </div >
-            <div className="row mt-auto">
-                <div className="card card-translucent" style={{ width: "100%" }}>
-                    <div className="card-body p-2">
-                        <div className="row align-items-center px-3">
-                            <div className="col-3">
-                                <span class="avatar avatar-subtle theme-secondary">JD</span>
-                            </div>
-                            <div className="col-7">
-                                <span className="text-white fw-bold ">John Doe</span>
-                            </div>
-                            <div className="col-2"><i className="bi bi-box-arrow-right"></i></div>
-                        </div>
-                    </div>
+            <nav id="workspace-navigation" className="sidebar-nav" aria-label="Workspace navigation">
+                <div className="sidebar-primary">
+                    <NavLink to="/dashboard" className="sidebar-link" aria-label="Workspace">
+                        <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
+                    </NavLink>
+                    <NavLink to="/create" className="sidebar-link" aria-label="New brief">
+                        <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
+                    </NavLink>
                 </div>
-            </div>
-        </div>
-    )
+                <div className="sidebar-account">
+                    <NavLink to="/profile" className="sidebar-link" aria-label="Profile">
+                        <i className="bi bi-person-circle" aria-hidden="true" /><span>Profile</span>
+                    </NavLink>
+                </div>
+            </nav>
+        </aside>
+    );
 }
