@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     #authentication
     FRONTEND_ORIGIN: str = "http://localhost:5173"
     AUTH_COOKIE_SECURE: bool = True
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
+    OAUTH_SESSION_SECRET: str = ""
 
 
 settings = Settings()

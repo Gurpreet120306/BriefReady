@@ -35,3 +35,26 @@
 .image-upload-note{display:flex;align-items:center;gap:6px;margin:6px 2px 12px;color:#97a39c;font-size:8px;line-height:1.4}
 .image-upload-note i{color:#7b9b87}
 @media(max-width:680px){.image-upload-note{align-items:flex-start}.composer-menu{width:min(265px,calc(100vw - 60px))}}
+.site-auth-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+}
+
+.site-auth-links a {
+    color: #17324a;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+    .site-auth-links {
+        gap: 4px 8px;
+    }
+
+    .site-auth-links a {
+        font-size: 11px;
+    }
+}

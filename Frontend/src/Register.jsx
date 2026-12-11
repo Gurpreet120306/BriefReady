@@ -1,21 +1,28 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { authRequest } from "./authApi";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { authRequest, googleAuthUrl } from "./authApi";
 
 export default function Register() {
     const navigate = useNavigate();
-    const [notice, setNotice] = useState("");
+    const [searchParams] = useSearchParams();
+    const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
+
+    const selectedRole = searchParams.get("role");
+    const role = selectedRole === "developer" || selectedRole === "client"
+        ? selectedRole
+        : null;
+    const loginUrl = role ? `/login?role=${role}` : "/login";
 
     async function handleSubmit(event) {
         event.preventDefault();
-        setNotice("");
+        setError("");
 
         const fields = new FormData(event.currentTarget);
         const password = fields.get("password");
 
         if (password !== fields.get("confirmPassword")) {
-            setNotice("Passwords do not match.");
+            setError("Passwords do not match.");
             return;
         }
 
@@ -26,15 +33,17 @@ export default function Register() {
                 name: fields.get("name").trim(),
                 email: fields.get("email").trim(),
                 password,
-                role: fields.get("role"),
+                role,
             });
 
-            navigate("/login", {
+            navigate(loginUrl, {
                 replace: true,
                 state: { message: "Account created. Sign in to continue." },
             });
-        } catch (error) {
-            setNotice(error.message || "Unable to create your account. Try again.");
+        } catch (registrationError) {
+            setError(
+                registrationError.message || "Unable to create your account. Try again."
+            );
         } finally {
             setPending(false);
         }
@@ -42,7 +51,7 @@ export default function Register() {
 
     return (
         <main className="login-page">
-            <section className="login-story">
+            <section className="login-story" aria-label="About BriefReady">
                 <Link className="brand-lockup" to="/">
                     BriefReady
                 </Link>
@@ -57,90 +66,108 @@ export default function Register() {
 
             <section className="login-panel">
                 <div className="login-card">
-                    <h2>Create your account</h2>
+                    <Link className="mobile-brand" to="/">
+                        BriefReady
+                    </Link>
 
-                    <form className="login-form" onSubmit={handleSubmit}>
-                        <label htmlFor="register-name">Full name</label>
-                        <div className="input-wrap">
-                            <input
-                                id="register-name"
-                                name="name"
-                                type="text"
-                                autoComplete="name"
-                                maxLength={100}
-                                required
-                            />
-                        </div>
+                    {role ? (
+                        <>
+                            <h2>Create your {role} account</h2>
 
-                        <label htmlFor="register-email">Email</label>
-                        <div className="input-wrap">
-                            <input
-                                id="register-email"
-                                name="email"
-                                type="email"
-                                autoComplete="email"
-                                maxLength={254}
-                                required
-                            />
-                        </div>
+                            <a className="google-button" href={googleAuthUrl("register", role)}>
+                                <i className="bi bi-google" aria-hidden="true" />
+                                Continue with Google
+                            </a>
 
-                        <label htmlFor="register-role">I’m joining as a</label>
-                        <select
-                            id="register-role"
-                            name="role"
-                            className="form-select"
-                            defaultValue=""
-                            required
-                        >
-                            <option value="" disabled>Choose your role</option>
-                            <option value="client">Client</option>
-                            <option value="developer">Developer</option>
-                        </select>
+                            <form
+                                key={role}
+                                className="login-form"
+                                onSubmit={handleSubmit}
+                            >
+                                <label htmlFor="register-name">Full name</label>
+                                <div className="input-wrap">
+                                    <input
+                                        id="register-name"
+                                        name="name"
+                                        type="text"
+                                        autoComplete="name"
+                                        maxLength={100}
+                                        required
+                                    />
+                                </div>
 
-                        <label htmlFor="register-password">Password</label>
-                        <div className="input-wrap">
-                            <input
-                                id="register-password"
-                                name="password"
-                                type="password"
-                                autoComplete="new-password"
-                                placeholder="At least 8 characters"
-                                minLength={8}
-                                maxLength={128}
-                                required
-                            />
-                        </div>
+                                <label htmlFor="register-email">Email</label>
+                                <div className="input-wrap">
+                                    <input
+                                        id="register-email"
+                                        name="email"
+                                        type="email"
+                                        autoComplete="email"
+                                        maxLength={254}
+                                        required
+                                    />
+                                </div>
 
-                        <label htmlFor="register-confirm-password">
-                            Confirm password
-                        </label>
-                        <div className="input-wrap">
-                            <input
-                                id="register-confirm-password"
-                                name="confirmPassword"
-                                type="password"
-                                autoComplete="new-password"
-                                minLength={8}
-                                maxLength={128}
-                                required
-                            />
-                        </div>
+                                <label htmlFor="register-password">Password</label>
+                                <div className="input-wrap">
+                                    <input
+                                        id="register-password"
+                                        name="password"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        placeholder="At least 8 characters"
+                                        minLength={8}
+                                        maxLength={128}
+                                        required
+                                    />
+                                </div>
 
-                        <button
-                            className="sign-in-button"
-                            type="submit"
-                            disabled={pending}
-                        >
-                            {pending ? "Creating account…" : "Create account"}
-                        </button>
+                                <label htmlFor="register-confirm-password">
+                                    Confirm password
+                                </label>
+                                <div className="input-wrap">
+                                    <input
+                                        id="register-confirm-password"
+                                        name="confirmPassword"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        minLength={8}
+                                        maxLength={128}
+                                        required
+                                    />
+                                </div>
 
-                        {notice && (
-                            <p className="login-notice" role="alert">{notice}</p>
-                        )}
-                    </form>
+                                <button
+                                    className="sign-in-button"
+                                    type="submit"
+                                    disabled={pending}
+                                >
+                                    {pending ? "Creating account…" : "Create account"}
+                                </button>
+
+                                {error && (
+                                    <p className="login-notice" role="alert">
+                                        {error}
+                                    </p>
+                                )}
+                            </form>
+                        </>
+                    ) : (
+                        <>
+                            <h2>Choose how you’ll use BriefReady</h2>
+                            <div className="d-flex flex-wrap gap-3">
+                                <Link to="/register?role=developer">
+                                    Join as a developer
+                                </Link>
+                                <Link to="/register?role=client">
+                                    Join as a client
+                                </Link>
+                            </div>
+                        </>
+                    )}
 
                     <p className="signup-prompt">
-                        Already have an account? <Link to="/login">Sign in</Link>
+                        Already have an account? <Link to={loginUrl}>Sign in</Link>
                     </p>
                 </div>
             </section>

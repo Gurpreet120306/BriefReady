@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { authRequest } from "./authApi";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "./authContext";
+import { authRequest, googleAuthUrl } from "./authApi";
 
 function BrandMark() {
     return (
@@ -23,18 +24,33 @@ function BrandMark() {
 export default function Login() {
     const navigate = useNavigate();
     const { state } = useLocation();
+    const [searchParams] = useSearchParams();
+
     const [showPassword, setShowPassword] = useState(false);
     const [notice, setNotice] = useState(state?.message || "");
     const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
 
-    async function handleSubmit(event) {
-        event.preventDefault();
+    const selectedRole = searchParams.get("role");
+    const role = ["developer", "client"].includes(selectedRole)
+        ? selectedRole
+        : null;
+    const registerUrl = role ? `/register?role=${role}` : "/register";
+
+    let heading = "Sign in to your workspace";
+    if (role === "developer") heading = "Developer sign-in";
+    if (role === "client") heading = "Client sign-in";
+
+    function clearMessages() {
         setNotice("");
         setError("");
+    }
+
+    async function handleSubmit(event) {
+        event.preventDefault();
+        clearMessages();
 
         const fields = new FormData(event.currentTarget);
-
         setPending(true);
 
         try {
@@ -42,6 +58,7 @@ export default function Login() {
                 email: fields.get("email").trim(),
                 password: fields.get("password"),
                 remember: fields.has("remember"),
+                role,
             });
 
             navigate(user.role === "client" ? "/create" : "/dashboard", {
@@ -80,12 +97,34 @@ export default function Login() {
                         <span>BriefReady</span>
                     </Link>
 
-                    <h2>Sign in to your workspace</h2>
+                    <nav className="d-flex flex-wrap gap-3 mb-3" aria-label="Sign-in options">
+                        <Link
+                            to="/login?role=developer"
+                            aria-current={role === "developer" ? "page" : undefined}
+                            className={role === "developer" ? "fw-bold" : undefined}
+                            onClick={clearMessages}
+                        >
+                            Developer Login
+                        </Link>
+                        <Link
+                            to="/login?role=client"
+                            aria-current={role === "client" ? "page" : undefined}
+                            className={role === "client" ? "fw-bold" : undefined}
+                            onClick={clearMessages}
+                        >
+                            Client Login
+                        </Link>
+                    </nav>
+
+                    <h2>{heading}</h2>
 
                     {notice && (
                         <p className="login-notice" role="status">{notice}</p>
                     )}
-
+                    <a className="google-button" href={googleAuthUrl("login", role)}>
+                        <i className="bi bi-google" aria-hidden="true" />
+                        Continue with Google
+                    </a>
                     <form className="login-form" onSubmit={handleSubmit}>
                         <label htmlFor="login-email">Email</label>
                         <div className="input-wrap">
@@ -148,7 +187,7 @@ export default function Login() {
                     </form>
 
                     <p className="signup-prompt">
-                        Need an account? <Link to="/register">Create an account</Link>
+                        Need an account? <Link to={registerUrl}>Create an account</Link>
                     </p>
                 </div>
 

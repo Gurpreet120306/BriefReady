@@ -1,0 +1,76 @@
+.account-profile {
+    min-width: 0;
+    color: #20352f;
+}
+
+.account-profile-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.account-profile-avatar {
+    display: grid;
+    flex: 0 0 34px;
+    place-items: center;
+    height: 34px;
+    border-radius: 50%;
+    background: #dff2e9;
+    color: #21634e;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.account-profile-copy {
+    display: grid;
+    min-width: 0;
+}
+
+.account-profile-copy strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.account-profile-copy small {
+    color: #566c62;
+    font-size: 11px;
+}
+
+.account-profile-sign-out {
+    display: grid;
+    flex: 0 0 32px;
+    place-items: center;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #21634e;
+}
+
+.account-profile-sign-out:hover {
+    background: #edf6f1;
+}
+
+.account-profile-sign-out:focus-visible {
+    outline: 2px solid #21634e;
+    outline-offset: 2px;
+}
+
+.account-profile-error {
+    margin: 4px 0 0;
+    color: #a12626;
+    font-size: 12px;
+}
+
+.left-sidebar-collapsed .sidebar-profile .account-profile-copy {
+    display: none;
+}
+
+.left-sidebar-collapsed .sidebar-profile .account-profile-row {
+    flex-direction: column;
+    gap: 4px;
+}
