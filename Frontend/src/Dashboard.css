@@ -6,18 +6,18 @@
 .dashboard-heading h1 { margin: 0; font-size: clamp(2.55rem, 5vw, 5.4rem); line-height: 1.02; letter-spacing: -.065em; }
 .brief-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .project-state, .draft-badge, .count-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; color: var(--red); background: var(--rose); font-size: .75rem; font-weight: 650; }
-.workspace-index { margin: 0 0 19px; }
-.workspace-index-links { display: flex; flex-wrap: wrap; gap: 5px 8px; }
-.workspace-index a { flex: 1 1 auto; }
-.workspace-index :is(a, .panel-toggle) { display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 38px; padding-inline: 10px; border: 1px solid var(--line); border-bottom: 2px solid var(--field-line); background: var(--sheet); color: var(--ink); font-size: .875rem; font-weight: 650; }
+.workspace-index { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin: 0 0 19px; }
+.workspace-index-links, .workspace-index-view-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.workspace-index-links { flex: 1 1 0; min-width: 0; }
+.workspace-index-view-group, .workspace-index a { flex: 1 1 auto; }
+.workspace-index :is(a, .panel-toggle) { display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 38px; padding-inline: 6px; border: 1px solid var(--line); border-bottom: 2px solid var(--field-line); background: var(--sheet); color: var(--ink); font-size: .875rem; font-weight: 650; }
 .workspace-index :is(a, .panel-toggle):hover { background: var(--ochre-paper); color: var(--red); }
-.workspace-index-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; justify-self: end; gap: 8px; }
+.workspace-index-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-inline-start: auto; gap: 8px; }
 .workspace-index .panel-toggle { gap: 7px; white-space: nowrap; }
 .dashboard-page h2[tabindex] { scroll-margin-top: 18px; }
 .dashboard-page h2[tabindex]:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(265px, 1fr); gap: clamp(17px, 3vw, 40px); align-items: start; }
 .dashboard-grid.right-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
-.workspace-index.right-sidebar-collapsed { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
 .dashboard-column { display: grid; min-width: 0; }
 .dashboard-column-main { border: 1px solid var(--line); background: var(--sheet); container: workspace-sheet / inline-size; }
 .dashboard-column-side { gap: 20px; }
@@ -40,8 +40,8 @@
 .checklist-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .completion-count { color: var(--red); font-weight: 750; font-variant-numeric: tabular-nums; }
 .completion-count span { color: var(--muted); font-size: .82rem; font-weight: 500; }
-.checklist-tabs { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); background: var(--paper); }
-.checklist-tabs button { display: inline-flex; align-items: center; gap: 5px; min-height: 38px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 650; }
+.checklist-tabs { display: flex; flex-wrap: wrap; max-width: 100%; gap: 3px; padding: 3px; border: 1px solid var(--line); background: var(--paper); }
+.checklist-tabs button { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 5px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 650; }
 .checklist-tabs button.active { border-color: var(--line); color: var(--red); background: var(--rose); }
 .checklist-tabs button:not(.active):hover { color: var(--ink); background: var(--line); }
 progress { display: block; width: 100%; accent-color: var(--red); }
@@ -132,21 +132,12 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .dashboard-toast button { min-width: 38px; min-height: 38px; margin-left: auto; border: 0; background: var(--paper); color: var(--ink); }
 .workspace-message { margin-top: 20px; border: 1px solid var(--line); background: var(--sheet); }
 .workspace-message p { margin: 0; color: var(--muted); }
-@media (width > 1010px) {
-    .dashboard-grid:not(.right-sidebar-collapsed):has(.questions-footer) { align-items: stretch; }
-    .dashboard-column-main:has(.questions-footer) { grid-template-rows: auto auto 1fr; }
-    .dashboard-column-side { align-content: start; }
-    .questions-card:has(.questions-footer), .clarification-form { display: flex; flex-direction: column; }
-    .clarification-form { flex: 1; }
-    .questions-footer { margin-top: auto; }
-}
 @media (max-width: 1010px) {
     .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
-    .workspace-index { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
     .suggestion-list { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
 }
-@media (max-width: 520px) {
-    .workspace-index, .workspace-index.right-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+@media (max-width: 760px) {
+    .workspace-index-links { flex-basis: 100%; }
 }
 @container workspace-sheet (max-width: 440px) {
     .deliverables-table-head, .deliverables-list li { grid-template-columns: minmax(0, 1fr) auto; }

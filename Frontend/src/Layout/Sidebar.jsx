@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, NavLink, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
@@ -6,7 +7,7 @@ import "./Sidebar.css";
 
 export default function Sidebar({ collapsed, onToggle, history, activeBriefId }) {
     const { user } = useAuth();
-    const accountLabel = user ? "Profile" : "Sign in";
+    const [historyOpen, setHistoryOpen] = useState(true);
     const workspaceActive = Boolean(useMatch("/dashboard")) && !activeBriefId;
 
     const brand = <Brand key="brand" className="sidebar-brand" />;
@@ -40,32 +41,44 @@ export default function Sidebar({ collapsed, onToggle, history, activeBriefId })
                 </div>
                 {history && (
                     <section className="sidebar-history" aria-labelledby="sidebar-history-heading">
-                        <h2 id="sidebar-history-heading">History</h2>
-                        {history.length ? (
-                            <ul className="sidebar-history-list">
-                                {history.map(({ id, title }) => (
-                                    <li key={id}>
-                                        <Link
-                                            className={`sidebar-link${activeBriefId === id ? " active" : ""}`}
-                                            to={`/dashboard?id=${encodeURIComponent(id)}`}
-                                            aria-current={activeBriefId === id ? "page" : undefined}
-                                            title={title}
-                                        >
-                                            <i className="bi bi-chat-left-text" aria-hidden="true" />
-                                            <span>{title}</span>
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : <p>No previous briefs yet.</p>}
+                        <h2 id="sidebar-history-heading">
+                            <button
+                                className="sidebar-history-toggle"
+                                type="button"
+                                aria-expanded={historyOpen}
+                                aria-controls="sidebar-history-items"
+                                onClick={() => setHistoryOpen((open) => !open)}
+                            >
+                                History<i className={`bi ${historyOpen ? "bi-chevron-up" : "bi-chevron-down"}`} aria-hidden="true" />
+                            </button>
+                        </h2>
+                        <div className="sidebar-history-items" id="sidebar-history-items" hidden={!historyOpen}>
+                            {history.length ? (
+                                <ul className="sidebar-history-list">
+                                    {history.map(({ id, title }) => (
+                                        <li key={id}>
+                                            <Link
+                                                className={`sidebar-link${activeBriefId === id ? " active" : ""}`}
+                                                to={`/dashboard?id=${encodeURIComponent(id)}`}
+                                                aria-current={activeBriefId === id ? "page" : undefined}
+                                                title={title}
+                                            >
+                                                <i className="bi bi-chat-left-text" aria-hidden="true" />
+                                                <span>{title}</span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : <p>No previous briefs yet.</p>}
+                        </div>
                     </section>
                 )}
                 <div className="sidebar-account">
-                    <NavLink to={user ? "/profile" : "/login"} className="sidebar-link" aria-label={accountLabel}>
-                        <i className={`bi ${user ? "bi-person-circle" : "bi-box-arrow-in-right"}`} aria-hidden="true" />
-                        <span>{accountLabel}</span>
-                    </NavLink>
-                    {user && <AccountProfile />}
+                    {user ? <AccountProfile linkToProfile /> : (
+                        <NavLink to="/login" className="sidebar-link" aria-label="Sign in">
+                            <i className="bi bi-box-arrow-in-right" aria-hidden="true" /><span>Sign in</span>
+                        </NavLink>
+                    )}
                 </div>
             </nav>
         </aside>

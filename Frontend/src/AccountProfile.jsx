@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "./authContext";
 import "./AccountProfile.css";
 
-export default function AccountProfile() {
+export default function AccountProfile({ linkToProfile = false }) {
     const { user, signOut } = useAuth();
     const navigate = useNavigate();
     const [error, setError] = useState("");
@@ -28,7 +28,7 @@ export default function AccountProfile() {
 
         try {
             await signOut();
-            navigate("/login", { replace: true });
+            navigate("/", { replace: true });
         } catch (signOutError) {
             setError(signOutError.message || "Could not sign out. Try again.");
         } finally {
@@ -36,17 +36,26 @@ export default function AccountProfile() {
         }
     }
 
-    return (
-        <div className="account-profile">
-            <div className="account-profile-row">
-                <span className="account-profile-avatar" aria-hidden="true">
-                    {initials || <i className="bi bi-person-fill" />}
-                </span>
+    const identity = (
+        <>
+            <span className="account-profile-avatar" aria-hidden="true">
+                {initials || <i className="bi bi-person-fill" />}
+            </span>
+            <span className="account-profile-copy">
+                <strong title={user.name}>{user.name}</strong>
+                <small>{roleLabel}</small>
+            </span>
+        </>
+    );
 
-                <div className="account-profile-copy">
-                    <strong title={user.name}>{user.name}</strong>
-                    <small>{roleLabel}</small>
-                </div>
+    return (
+        <div className={`account-profile${linkToProfile ? " sidebar-profile" : ""}`}>
+            <div className="account-profile-row">
+                {linkToProfile ? (
+                    <NavLink className="account-profile-identity account-profile-link" to="/profile" aria-label={`Profile for ${user.name}`} title="Profile">
+                        {identity}
+                    </NavLink>
+                ) : <div className="account-profile-identity">{identity}</div>}
 
                 <button
                     type="button"
