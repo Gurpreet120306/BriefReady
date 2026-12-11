@@ -9,11 +9,6 @@ export default function AuthLayout({ heading, title, intro, children }) {
                 <div className="story-content">
                     <h2>{heading}</h2>
                     <p>Keep client requests, open decisions, and deliverables in one workspace.</p>
-                    <div className="login-example paper-note note-unclear">
-                        <span className="preview-label"><i className="bi bi-file-earmark-text" aria-hidden="true" /> Example project brief</span>
-                        <strong>E-commerce website</strong>
-                        <p>Payment integration · Delivery date to confirm</p>
-                    </div>
                 </div>
             </section>
             <section className="login-panel" aria-labelledby="auth-title">

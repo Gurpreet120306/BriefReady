@@ -16,8 +16,8 @@ STRICT RULES:
 3. Every confirmed requirement must contain an
    exact quotation from the original request.
 
-4. Never invent features, budgets, deadlines,
-   technologies, pages or deliverables.
+4. Never invent confirmed requirements, budgets, deadlines, technologies,
+   pages, or deliverables. Put optional features only in recommended_ideas.
 
 5. Identify vague or ambiguous phrases and explain
    why they require clarification.
@@ -51,6 +51,7 @@ REQUIRED JSON STRUCTURE:
             "source_quote": "Exact original quotation"
         }
     ],
+    
     "unclear_wording": [
         {
             "quote": "Exact ambiguous phrase",
@@ -76,6 +77,12 @@ REQUIRED JSON STRUCTURE:
             "question": "Clarification question?",
             "related_topic": "Relevant decision topic"
         }
+    ],
+    "recommended_ideas": [
+        {
+            "title": "Short optional idea",
+            "reason": "Why it fits this project and when it would be valuable"
+        }
     ]
 }
 
@@ -90,6 +97,18 @@ SYSTEM_PROMPT += """
 
 ADDITIONAL REQUIREMENT ANALYSIS RULES:
 
+- Treat a short request such as "Build an e-commerce website" as a valid
+  project idea. Capture the overall project goal using the customer's words.
+- Use confirmed_requirements for what the customer explicitly asked for.
+  Include an exact source quotation for every confirmed requirement.
+- Use missing_decisions for information needed to define the project,
+  such as product types, target markets, fulfillment, or payment methods.
+- Use recommended_ideas for up to five optional improvements specific
+  to the project. Explain why each fits. Use conditional language when
+  the benefit depends on a fact the customer has not provided.
+- Omit ideas that are already requested, explicitly excluded, or irrelevant.
+  If there are no useful recommendations, return an empty array.
+- Keep recommendations out of confirmed_requirements and deliverables.
 - Separate confirmed actions from ambiguous attributes.
 - Keep original source quotations unchanged.
 - Do not include unresolved attributes in confirmed
@@ -112,3 +131,4 @@ Confirmed deliverable: Website.
 Missing decisions: Pages, functionality, content
 responsibilities, deadline and acceptance criteria.
 """
+

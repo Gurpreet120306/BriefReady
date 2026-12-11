@@ -1,25 +1,50 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import { authRequest } from "./authApi";
 
 export default function Register() {
+    const navigate = useNavigate();
     const [showPasswords, setShowPasswords] = useState(false);
     const [passwordError, setPasswordError] = useState("");
     const [notice, setNotice] = useState("");
+    const [pending, setPending] = useState(false);
     const passwordType = showPasswords ? "text" : "password";
 
-    function handleSubmit(event) {
+    async function handleSubmit(event) {
         event.preventDefault();
+        setPasswordError("");
+        setNotice("");
+
         const form = event.currentTarget;
         const details = new FormData(form);
-        if (details.get("password") !== details.get("confirmPassword")) {
+        const password = details.get("password");
+
+        if (password !== details.get("confirmPassword")) {
             setPasswordError("Enter the same password in both fields.");
             form.elements.confirmPassword.focus();
             return;
         }
-        form.reset();
-        setShowPasswords(false);
-        setNotice("Account creation is unavailable in this preview.");
+
+        setPending(true);
+
+        try {
+            await authRequest("/register", {
+                name: details.get("name").trim(),
+                email: details.get("email").trim(),
+                password,
+                role: details.get("role"),
+            });
+
+            navigate("/login", {
+                replace: true,
+                state: { message: "Account created. Sign in to continue." },
+            });
+        } catch (error) {
+            setNotice(error.message || "Unable to create your account. Try again.");
+        } finally {
+            setPending(false);
+        }
     }
 
     return (
@@ -44,6 +69,14 @@ export default function Register() {
                     </div>
                 </div>
                 <div className="auth-field">
+                    <label htmlFor="register-role">I&rsquo;m joining as a</label>
+                    <select id="register-role" name="role" className="form-select" defaultValue="" required>
+                        <option value="" disabled>Choose your role</option>
+                        <option value="client">Client</option>
+                        <option value="developer">Developer</option>
+                    </select>
+                </div>
+                <div className="auth-field">
                     <label htmlFor="register-password">Password</label>
                     <div className="input-wrap">
                         <i className="bi bi-lock" aria-hidden="true" />
@@ -62,8 +95,10 @@ export default function Register() {
                     </div>
                     {passwordError && <p id="register-password-error" className="field-error" role="alert">{passwordError}</p>}
                 </div>
-                <button type="submit" className="sign-in-button">Create account <i className="bi bi-arrow-right" aria-hidden="true" /></button>
-                {notice && <p className="login-notice" role="status">{notice}</p>}
+                <button type="submit" className="sign-in-button" disabled={pending}>
+                    {pending ? "Creating account…" : "Create account"} <i className="bi bi-arrow-right" aria-hidden="true" />
+                </button>
+                {notice && <p className="field-error" role="alert">{notice}</p>}
             </form>
             <p className="signup-prompt">Already have an account? <Link className="text-link" to="/login">Sign in</Link></p>
         </AuthLayout>

@@ -6,12 +6,16 @@ from app.routes.briefs import router as briefs_router
 
 from app.config import settings
 from app.database import connect_database, close_database
+from app.routes.auth import create_auth_indexes, router as auth_router
+
+
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
         await connect_database()
+        await create_auth_indexes()
         yield
     finally:
         await close_database()
@@ -23,6 +27,9 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Add alongside your existing app.include_router calls.
+app.include_router(auth_router, prefix="/api/v1")
+
 app.include_router(
     briefs_router,
     prefix="/api/v1"
@@ -30,11 +37,8 @@ app.include_router(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000"
-    ],
-    allow_credentials=False,
+    allow_origins=[settings.FRONTEND_ORIGIN],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
 )

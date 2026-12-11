@@ -1,15 +1,39 @@
 import { useState } from "react";
-
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import { authRequest } from "./authApi";
 
 export default function Login() {
+    const navigate = useNavigate();
+    const { state } = useLocation();
     const [showPassword, setShowPassword] = useState(false);
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(state?.message || "");
+    const [error, setError] = useState("");
+    const [pending, setPending] = useState(false);
 
-    function handleSubmit(event) {
+    async function handleSubmit(event) {
         event.preventDefault();
-        setNotice("Sign-in is unavailable in this preview.");
+        setNotice("");
+        setError("");
+
+        const fields = new FormData(event.currentTarget);
+        setPending(true);
+
+        try {
+            const user = await authRequest("/login", {
+                email: fields.get("email").trim(),
+                password: fields.get("password"),
+                remember: fields.has("remember"),
+            });
+
+            navigate(user.role === "client" ? "/create" : "/dashboard", {
+                replace: true,
+            });
+        } catch (signInError) {
+            setError(signInError.message || "Unable to sign in. Try again.");
+        } finally {
+            setPending(false);
+        }
     }
 
     return (
@@ -33,8 +57,11 @@ export default function Login() {
                 <div className="input-wrap"><i className="bi bi-lock" aria-hidden="true" /><input id="login-password" name="password" type={showPassword ? "text" : "password"} placeholder="Enter your password" autoComplete="current-password" required minLength={8} /><button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"}><i className={`bi ${showPassword ? "bi-eye-slash" : "bi-eye"}`} aria-hidden="true" /></button></div>
 
                 <label className="remember-row"><input type="checkbox" name="remember" /><span>Keep me signed in</span></label>
-                <button type="submit" className="sign-in-button">Sign in <i className="bi bi-arrow-right" aria-hidden="true" /></button>
+                <button type="submit" className="sign-in-button" disabled={pending}>
+                    {pending ? "Signing in…" : "Sign in"} <i className="bi bi-arrow-right" aria-hidden="true" />
+                </button>
                 {notice && <p className="login-notice" role="status"><i className="bi bi-info-circle" aria-hidden="true" />{notice}</p>}
+                {error && <p className="field-error" role="alert">{error}</p>}
             </form>
             <p className="signup-prompt">Need an account? <Link className="text-link" to="/register">Create an account</Link></p>
         </AuthLayout>

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
         env_file=".env",
         extra="ignore"
     )
+    #authentication
+    FRONTEND_ORIGIN: str = "http://localhost:5173"
+    AUTH_COOKIE_SECURE: bool = True
 
 
 settings = Settings()
