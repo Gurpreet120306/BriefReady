@@ -2,6 +2,7 @@
 import httpx
 
 from app.config import settings
+import logging
 
 
 async def generate_ai_response(
@@ -42,7 +43,12 @@ async def generate_ai_response(
             headers=headers,
             json=payload
         )
-
+        if response.is_error:
+            logging.getLogger(__name__).warning(
+                "AI provider returned HTTP %s for model %s",
+                response.status_code,
+                settings.AI_MODEL,
+            )
         response.raise_for_status()
 
         data = response.json()
