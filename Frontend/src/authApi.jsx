@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000" : "");
+const API_URL = import.meta.env.VITE_API_URL || "";
 
 export function googleAuthUrl(flow, role) {
     const params = new URLSearchParams({ flow });
