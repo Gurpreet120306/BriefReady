@@ -1,14 +1,26 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, NavLink, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle, history, activeBriefId }) {
+export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryEntry, activeBriefId }) {
     const { user } = useAuth();
+    const historyToggle = useRef(null);
     const [historyOpen, setHistoryOpen] = useState(true);
     const workspaceActive = Boolean(useMatch("/dashboard")) && !activeBriefId;
+
+    function removeHistoryEntry(event, id) {
+        const button = event.currentTarget;
+        if (button.matches(":focus-visible")) {
+            const row = button.closest("li");
+            const adjacentRow = row.nextElementSibling ?? row.previousElementSibling;
+            const focusTarget = adjacentRow?.querySelector("a") ?? historyToggle.current;
+            focusTarget?.focus();
+        }
+        onRemoveHistoryEntry(id);
+    }
 
     const brand = <Brand key="brand" className="sidebar-brand" />;
     const toggle = (
@@ -52,6 +64,7 @@ export default function Sidebar({ collapsed, onToggle, history, activeBriefId })
                     <section className="sidebar-history" aria-labelledby="sidebar-history-heading">
                         <h2 id="sidebar-history-heading">
                             <button
+                                ref={historyToggle}
                                 className="sidebar-history-toggle"
                                 type="button"
                                 aria-expanded={historyOpen}
@@ -65,7 +78,7 @@ export default function Sidebar({ collapsed, onToggle, history, activeBriefId })
                             {history.length ? (
                                 <ul className="sidebar-history-list">
                                     {history.map(({ id, title }) => (
-                                        <li key={id}>
+                                        <li key={id} className="sidebar-history-row">
                                             <Link
                                                 className={`sidebar-link${activeBriefId === id ? " active" : ""}`}
                                                 to={`/dashboard?id=${encodeURIComponent(id)}`}
@@ -75,6 +88,15 @@ export default function Sidebar({ collapsed, onToggle, history, activeBriefId })
                                                 <i className="bi bi-chat-left-text" aria-hidden="true" />
                                                 <span>{title}</span>
                                             </Link>
+                                            <button
+                                                className="sidebar-history-remove"
+                                                type="button"
+                                                aria-label={`Remove ${title} from history`}
+                                                title="Remove from history"
+                                                onClick={(event) => removeHistoryEntry(event, id)}
+                                            >
+                                                <span aria-hidden="true">×</span>
+                                            </button>
                                         </li>
                                     ))}
                                 </ul>

@@ -7,7 +7,8 @@ export function useBriefId() {
     if (!pathMatch && !workspaceMatch) return undefined;
 
     const query = new URLSearchParams(search);
-    return query.get("id") || query.get("briefId") || pathMatch?.params.briefId || state?.briefId || state?.brief?.id;
+    const id = query.get("id") || query.get("briefId") || pathMatch?.params.briefId || state?.briefId || state?.brief?.id;
+    return id == null ? undefined : String(id);
 }
 
 export function getBriefHistoryKey(user) {
@@ -22,7 +23,9 @@ export function readBriefHistory(storageKey) {
     try {
         const entries = JSON.parse(localStorage.getItem(storageKey) || "[]");
         if (!Array.isArray(entries)) return [];
-        return entries.filter((entry) => typeof entry?.id === "string" && typeof entry.title === "string");
+        return entries.filter((entry) => (
+            typeof entry?.id === "string" && (entry.removed === true || typeof entry.title === "string")
+        ));
     } catch {
         return [];
     }
