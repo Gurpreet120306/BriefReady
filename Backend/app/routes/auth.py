@@ -77,7 +77,7 @@ def public_user(user: dict) -> UserResponse:
 
 
 def require_trusted_origin(request: Request) -> None:
-    if request.headers.get("origin") != settings.FRONTEND_ORIGIN:
+    if request.headers.get("origin") not in settings.trusted_frontend_origins:
         raise HTTPException(
             status_code=403,
             detail="Request origin is not allowed.",

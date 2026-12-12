@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = ""
     OAUTH_SESSION_SECRET: str = ""
+    DEV_FRONTEND_ORIGIN: str = ""
+
+    @property
+    def trusted_frontend_origins(self) -> list[str]:
+        origins = [self.FRONTEND_ORIGIN]
+        if self.DEV_FRONTEND_ORIGIN:
+            origins.append(self.DEV_FRONTEND_ORIGIN)
+        return origins
 
 
 settings = Settings()
