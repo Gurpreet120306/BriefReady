@@ -606,7 +606,6 @@ function BriefWorkspace({ briefId }) {
         <main className="dashboard-page">
             <header className="dashboard-heading">
                 <h1>{data.title || "Project brief"}</h1>
-                <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief ?? ""} />
             </header>
 
             <nav className="workspace-index" aria-label="Project brief navigation">
@@ -673,6 +672,9 @@ function BriefWorkspace({ briefId }) {
                         <h3 className="brief-title">{data.title}</h3>
                         {briefBody && <p className="brief-summary">{briefBody}</p>}
                     </div>
+                    <footer className="brief-card-footer">
+                        <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief ?? ""} />
+                    </footer>
                     <div id="brief-decisions" className="decisions-popover" popover="auto" role="region" aria-labelledby="brief-decisions-title">
                         <header className="decisions-popover-heading">
                             <h3 id="brief-decisions-title">Open decisions</h3>

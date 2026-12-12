@@ -124,8 +124,17 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                             reset();
                             textInput.current?.focus({ preventScroll: true });
                         }}>Reset</button>
-                        <button type="submit" className="button button-primary" disabled={busy || !hasChanges}>
-                            {pending ? "Applying changes…" : "Apply changes"}<i className="bi bi-arrow-right" aria-hidden="true" />
+                        <button
+                            type="submit"
+                            className="button button-primary request-composer-submit"
+                            aria-label={pending ? "Applying changes" : "Apply changes"}
+                            aria-busy={pending}
+                            disabled={busy || !hasChanges}
+                        >
+                            <span className="request-composer-submit-label" aria-hidden="true">
+                                {pending ? "Applying changes…" : "Apply changes"}
+                            </span>
+                            <i className="bi bi-arrow-right" aria-hidden="true" />
                         </button>
                     </div>
                 </div>

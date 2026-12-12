@@ -202,6 +202,12 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .brief-actions { margin-top: 12px; }
 
 .brief-card-heading { gap: 6px; }
+.brief-card-footer {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    margin-block-start: 12px;
+}
 .brief-heading-title { display: flex; align-items: baseline; gap: 8px; }
 .brief-readiness-details { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
 .brief-readiness-ring {
@@ -428,15 +434,34 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     text-decoration: underline;
     text-underline-offset: 4px;
 }
-.request-composer-actions .button-primary {
-    gap: 10px;
-    min-height: 40px;
-    padding: 0 14px;
+.request-composer-actions .request-composer-submit {
+    justify-content: center;
+    gap: 0;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
     border-color: #972617;
-    border-radius: 7px;
+    border-radius: 999px;
     background: linear-gradient(#b23924, #9e2614);
     color: #fff;
-    font-size: .96rem;
+    font-size: .875rem;
+}
+.request-composer-submit-label {
+    max-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.request-composer-actions .request-composer-submit:is(:hover, :focus-visible, [aria-busy="true"]) {
+    gap: 8px;
+    padding-inline: 12px;
+    border-radius: 7px;
+}
+.request-composer-submit:is(:hover, :focus-visible, [aria-busy="true"]) .request-composer-submit-label {
+    max-inline-size: 10rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .request-composer-submit { transition: gap .16s ease, padding .16s ease, border-radius .16s ease; }
+    .request-composer-submit-label { transition: max-inline-size .16s ease; }
 }
 .request-composer-actions .button-primary:hover:not(:disabled) { background: #902213; }
 .request-changes button:disabled { cursor: default; }
