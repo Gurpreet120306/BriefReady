@@ -1,4 +1,4 @@
-.projects-library { width: min(100%, 1360px); min-height: 100dvh; margin-inline: auto; padding: clamp(28px, 5vw, 76px) clamp(16px, 5vw, 76px) 48px; }
+.projects-library { width: min(100%, 1360px); min-height: var(--viewport-block-size); margin-inline: auto; padding: clamp(28px, 5vw, 76px) clamp(16px, 5vw, 76px) 48px; }
 .library-header, .library-toolbar, .library-header-actions, .library-view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .library-header, .library-toolbar { justify-content: space-between; }
 .library-header h1 { margin: 0; font-size: clamp(2.75rem, 5vw, 5rem); line-height: 1; letter-spacing: -.055em; }

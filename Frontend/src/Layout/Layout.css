@@ -1,4 +1,4 @@
-.app-shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100dvh; background: var(--sheet); }
+.app-shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: var(--viewport-block-size); background: var(--sheet); }
 .app-content { min-width: 0; background: var(--paper); }
 @media (width > 700px) {
     .app-shell.left-sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
