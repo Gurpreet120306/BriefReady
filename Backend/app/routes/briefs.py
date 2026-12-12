@@ -1,15 +1,19 @@
 
+from typing import Annotated
+
 import httpx
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import ValidationError
 from pymongo.errors import PyMongoError
 
+from app.routes.auth import require_trusted_origin, require_user
 from app.schemas.brief import (
     BriefRequest,
     BriefResponse,
     BriefContent,
-    BriefUpdate
+    BriefUpdate,
+    ProjectPage
 )
 
 from app.services.analyzer import (
@@ -26,7 +30,8 @@ from app.repositories.brief_repository import (
     create_brief,
     get_brief,
     update_brief,
-    delete_brief
+    delete_brief,
+    list_projects
 )
 
 
@@ -36,14 +41,27 @@ router = APIRouter(
 )
 
 
+CurrentUser = Annotated[dict, Depends(require_user)]
+
+
+@router.get("", response_model=ProjectPage)
+async def list_project_endpoint(
+    user: CurrentUser,
+    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+):
+    return await list_projects(user["_id"], page)
+
+
 # Generate a new brief
 @router.post(
     "/generate",
     response_model=BriefResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_trusted_origin)],
 )
 async def generate_brief_endpoint(
-    request: BriefRequest
+    request: BriefRequest,
+    user: CurrentUser
 ):
 
     try:
@@ -54,7 +72,8 @@ async def generate_brief_endpoint(
 
         saved_brief = await create_brief(
             request.project_request,
-            brief
+            brief,
+            user["_id"]
         )
 
         return saved_brief
@@ -83,9 +102,9 @@ async def generate_brief_endpoint(
     "/{brief_id}",
     response_model=BriefResponse
 )
-async def retrieve_brief_endpoint(brief_id: str):
+async def retrieve_brief_endpoint(brief_id: str, user: CurrentUser):
 
-    brief = await get_brief(brief_id)
+    brief = await get_brief(brief_id, user["_id"])
 
     if brief is None:
         raise HTTPException(
@@ -99,14 +118,16 @@ async def retrieve_brief_endpoint(brief_id: str):
 # Update an existing brief
 @router.patch(
     "/{brief_id}",
-    response_model=BriefResponse
+    response_model=BriefResponse,
+    dependencies=[Depends(require_trusted_origin)],
 )
 async def update_brief_endpoint(
     brief_id: str,
-    request: BriefUpdate
+    request: BriefUpdate,
+    user: CurrentUser
 ):
 
-    existing = await get_brief(brief_id)
+    existing = await get_brief(brief_id, user["_id"])
 
     if existing is None:
         raise HTTPException(
@@ -167,7 +188,8 @@ async def update_brief_endpoint(
         brief_id,
         updated_content,
         new_status,
-        request.version
+        request.version,
+        user["_id"]
     )
 
     if updated is None:
@@ -180,10 +202,10 @@ async def update_brief_endpoint(
 
 
 # Delete a brief
-@router.delete("/{brief_id}")
-async def delete_brief_endpoint(brief_id: str):
+@router.delete("/{brief_id}", dependencies=[Depends(require_trusted_origin)])
+async def delete_brief_endpoint(brief_id: str, user: CurrentUser):
 
-    deleted = await delete_brief(brief_id)
+    deleted = await delete_brief(brief_id, user["_id"])
 
     if not deleted:
         raise HTTPException(

@@ -1,6 +1,8 @@
 
 import asyncio
 
+from bson import ObjectId
+
 from app.database import connect_database, close_database
 
 from app.services.analyzer import analyze_request
@@ -20,6 +22,7 @@ async def main():
     await connect_database()
 
     brief_id = None
+    owner_id = ObjectId()
 
     try:
 
@@ -31,7 +34,7 @@ async def main():
 
         print("\n2. Saving brief to MongoDB...")
 
-        saved = await create_brief(request, brief)
+        saved = await create_brief(request, brief, owner_id)
 
         brief_id = saved.id
 
@@ -40,7 +43,7 @@ async def main():
 
         print("\n3. Retrieving brief...")
 
-        retrieved = await get_brief(brief_id)
+        retrieved = await get_brief(brief_id, owner_id)
 
         assert retrieved is not None
 
@@ -60,7 +63,8 @@ async def main():
             brief_id,
             edited,
             "draft",
-            retrieved.version
+            retrieved.version,
+            owner_id
         )
 
         assert updated is not None
@@ -71,10 +75,10 @@ async def main():
 
         print("\n5. Deleting test brief...")
 
-        deleted = await delete_brief(brief_id)
+        deleted = await delete_brief(brief_id, owner_id)
 
         assert deleted is True
-        assert await get_brief(brief_id) is None
+        assert await get_brief(brief_id, owner_id) is None
 
         print("Deleted:", deleted)
 
@@ -83,7 +87,7 @@ async def main():
     finally:
 
         if brief_id:
-            await delete_brief(brief_id)
+            await delete_brief(brief_id, owner_id)
 
         await close_database()
 

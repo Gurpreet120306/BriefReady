@@ -35,6 +35,15 @@ export default function Sidebar({ collapsed, onToggle, history, activeBriefId })
                     <Link to="/dashboard" className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined} aria-label="Workspace">
                         <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
                     </Link>
+                    {user && (
+                        <NavLink
+                            to="/projects"
+                            className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}
+                            aria-label="My Projects"
+                        >
+                            <i className="bi bi-folder2-open" aria-hidden="true" /><span>My Projects</span>
+                        </NavLink>
+                    )}
                     <NavLink to="/create" className="button button-primary sidebar-new-brief" aria-label="New brief">
                         <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
                     </NavLink>

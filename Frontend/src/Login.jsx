@@ -46,7 +46,11 @@ export default function Login() {
             });
 
             setUser(user);
-            navigate(user.role === "client" ? "/create" : "/dashboard", {
+            const returnTo = state?.returnTo;
+            const canReturn = typeof returnTo === "string" &&
+                /^\/(?:create|projects|dashboard)(?:[/?]|$)/.test(returnTo) &&
+                !returnTo.includes("\\");
+            navigate(canReturn ? returnTo : user.role === "client" ? "/create" : "/dashboard", {
                 replace: true,
             });
         } catch (signInError) {

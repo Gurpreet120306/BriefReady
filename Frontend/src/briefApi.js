@@ -7,6 +7,7 @@ export async function requestGeneratedBrief(projectRequest, signal) {
     try {
         response = await fetch(`${API_BASE_URL}/api/v1/briefs/generate`, {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ project_request: projectRequest }),
             signal,

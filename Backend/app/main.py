@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
+from app.repositories.brief_repository import create_project_indexes
 from app.routes.briefs import router as briefs_router
 
 from app.config import settings
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
     try:
         await connect_database()
         await create_auth_indexes()
+        await create_project_indexes()
         yield
     finally:
         await close_database()

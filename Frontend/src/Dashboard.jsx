@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
 import ProjectDocuments from "./ProjectDocuments";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
 import { API_BASE_URL } from "./briefApi";
+import RequireSession from "./RequireSession";
 import { splitBriefRequest } from "./briefClarifications";
 import { useBriefId } from "./briefHistory";
 import "./Dashboard.css";
@@ -103,15 +104,16 @@ function BriefReadiness({ value, openCount, missing, unclear }) {
 }
 
 export default function Dashboard() {
-    const location = useLocation();
-    const initialBrief = location.state?.brief ?? null;
     const briefId = useBriefId();
-    return <BriefWorkspace key={briefId || "example"} briefId={briefId} initialBrief={initialBrief} />;
+    if (briefId) {
+        return <RequireSession><BriefWorkspace key={briefId} briefId={briefId} /></RequireSession>;
+    }
+    return <BriefWorkspace key="example" />;
 }
 
-function BriefWorkspace({ briefId, initialBrief }) {
+function BriefWorkspace({ briefId }) {
     const recordBrief = useOutletContext();
-    const [brief, setBrief] = useState(initialBrief);
+    const [brief, setBrief] = useState(null);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -150,9 +152,9 @@ function BriefWorkspace({ briefId, initialBrief }) {
     }, [history, historyStorageKey]);
 
     useEffect(() => {
-        if (initialBrief || !briefId) return undefined;
+        if (!briefId) return undefined;
         let cancelled = false;
-        fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`)
+        fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`, { credentials: "include" })
             .then(async (response) => {
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
@@ -161,7 +163,7 @@ function BriefWorkspace({ briefId, initialBrief }) {
             .then((result) => { if (!cancelled) setBrief(result); })
             .catch((fetchError) => { if (!cancelled) setError(fetchError.message); });
         return () => { cancelled = true; };
-    }, [briefId, initialBrief]);
+    }, [briefId]);
 
     const title = brief?.title;
     useEffect(() => {
@@ -205,6 +207,7 @@ function BriefWorkspace({ briefId, initialBrief }) {
         try {
             const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`, {
                 method: "PATCH",
+                credentials: "include",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ version: data.version, deliverables: nextItems, confirmed_requirements: nextRequirements }),
             });
@@ -338,6 +341,7 @@ function BriefWorkspace({ briefId, initialBrief }) {
             try {
                 const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`, {
                     method: "PATCH",
+                    credentials: "include",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ version: data.version, title }),
                 });

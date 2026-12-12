@@ -99,6 +99,18 @@ class BriefResponse(BriefContent):
     updated_at: datetime
 
 
+class ProjectSummary(BaseSchema):
+    id: str
+    title: str
+    status: Literal["draft", "final"]
+    updated_at: datetime
+
+
+class ProjectPage(BaseSchema):
+    items: list[ProjectSummary]
+    has_more: bool
+
+
 # User-edited brief
 
 class BriefUpdate(BaseSchema):
