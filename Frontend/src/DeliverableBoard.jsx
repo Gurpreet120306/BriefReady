@@ -60,7 +60,7 @@ export default function DeliverableBoard({
                 return (
                     <section
                         key={stage}
-                        className={`board-lane board-lane-${stage}${targetStage === stage ? " is-drop-target" : ""}`}
+                        className={`paper-note board-lane board-lane-${stage}${targetStage === stage ? " is-drop-target" : ""}`}
                         aria-labelledby={`board-lane-${stage}`}
                         onDragOver={(event) => {
                             if (draggedIndex.current === null || saving) return;

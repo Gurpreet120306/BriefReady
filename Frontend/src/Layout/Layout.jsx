@@ -13,7 +13,7 @@ export default function Layout() {
     const storageKey = getBriefHistoryKey(user);
     const storedHistory = useMemo(() => readBriefHistory(storageKey), [storageKey]);
     const changedHistory = sessionHistory[storageKey];
-    const history = storageKey ? changedHistory ?? storedHistory : null;
+    const history = storageKey ? (changedHistory ?? storedHistory).filter((entry) => !entry.removed) : null;
 
     useEffect(() => {
         if (!storageKey || !changedHistory) return;
@@ -28,6 +28,7 @@ export default function Layout() {
         if (!storageKey) return;
         setSessionHistory((current) => {
             const entries = current[storageKey] ?? storedHistory;
+            if (entries.some((entry) => entry.id === id && entry.removed)) return current;
             if (entries[0]?.id === id && entries[0].title === title) return current;
             return {
                 ...current,
@@ -36,12 +37,22 @@ export default function Layout() {
         });
     }, [storageKey, storedHistory]);
 
+    function removeHistoryEntry(id) {
+        if (!storageKey) return;
+        setSessionHistory((current) => ({
+            ...current,
+            // Keep only the ID so opening this project cannot restore the deleted history entry.
+            [storageKey]: [{ id, removed: true }, ...(current[storageKey] ?? storedHistory).filter((entry) => entry.id !== id)],
+        }));
+    }
+
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
             <Sidebar
                 collapsed={leftCollapsed}
                 onToggle={() => setLeftCollapsed((value) => !value)}
                 history={history}
+                onRemoveHistoryEntry={removeHistoryEntry}
                 activeBriefId={activeBriefId}
             />
             <div className="app-content"><Outlet context={recordBrief} /></div>

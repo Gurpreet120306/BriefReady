@@ -49,11 +49,13 @@ function generateProjectDocument(type, brief, originalRequest, answers, summary)
 
 export default function ProjectDocuments({ brief, originalRequest, answers, summary }) {
     const dialog = useRef(null);
+    const exportOptions = useRef(null);
     const [documentPreview, setDocumentPreview] = useState(null);
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState("");
 
     function openDocument(type) {
+        exportOptions.current?.hidePopover();
         setExportError("");
         setDocumentPreview(generateProjectDocument(type, brief, originalRequest, answers, summary));
         dialog.current?.showModal();
@@ -83,9 +85,17 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
 
     return (
         <>
-            <div className="project-document-actions">
-                <button type="button" className="button button-primary" onClick={() => openDocument("brief")}><i className="bi bi-file-earmark-text" aria-hidden="true" />Generate brief</button>
-                <button type="button" className="button button-secondary" onClick={() => openDocument("srs")}><i className="bi bi-file-earmark-code" aria-hidden="true" />Generate SRS document</button>
+            <button type="button" className="button button-primary project-export-button" popoverTarget="project-export-options">
+                <i className="bi bi-box-arrow-up" aria-hidden="true" />Export
+                <i className="bi bi-chevron-down project-export-chevron" aria-hidden="true" />
+            </button>
+            <div ref={exportOptions} id="project-export-options" className="project-export-options" popover="auto" role="group" aria-label="Export a document">
+                <button type="button" onClick={() => openDocument("brief")}>
+                    <i className="bi bi-file-earmark-text" aria-hidden="true" />Project brief
+                </button>
+                <button type="button" onClick={() => openDocument("srs")}>
+                    <i className="bi bi-file-earmark-code" aria-hidden="true" />SRS document
+                </button>
             </div>
             <dialog ref={dialog} className="project-document-dialog" aria-labelledby="project-document-title">
                 <header className="card-heading">

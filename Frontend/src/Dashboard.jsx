@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
 import ProjectDocuments from "./ProjectDocuments";
+import RequestChanges from "./RequestChanges";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
 import { API_BASE_URL } from "./briefApi";
 import RequireSession from "./RequireSession";
@@ -50,14 +51,14 @@ const exampleBrief = {
     ],
 };
 
-function toBriefText(brief) {
+function getBriefContent(brief) {
     const items = (brief.deliverables || []).map((item) => item.title.trim()).filter(Boolean);
     const open = [
-        ...(brief.unclear_wording || []).map((item) => item.reason),
-        ...(brief.missing_decisions || []).map((item) => item.description),
-    ];
-    const scope = items.length ? items.join(", ") : brief.title;
-    return `${brief.title}\n\n${scope}.${open.length ? `\n\nTo be confirmed\n${open.map((item) => `• ${item}`).join("\n")}` : ""}`;
+        ...(brief.unclear_wording || []).map(({ quote, reason }) => [quote, reason].filter(Boolean).join(": ")),
+        ...(brief.missing_decisions || []).map(({ topic, description }) => [topic, description].filter(Boolean).join(": ")),
+    ].filter(Boolean);
+    const scope = items.length ? `${items.join(", ")}.` : "";
+    return { scope, open };
 }
 
 function readinessFor(brief) {
@@ -68,15 +69,15 @@ function readinessFor(brief) {
     return total ? Math.round(((confirmed + unclear * 0.6) / total) * 100) : 0;
 }
 
-function DecisionNote({ kind, title, decisions, titleField, detailField }) {
+function DecisionGroup({ kind, title, decisions, titleField, detailField }) {
     if (!decisions?.length) return null;
 
     return (
-        <section className={`paper-note note-${kind} decision-note`}>
+        <section className={`decision-group decision-group-${kind}`}>
             <h3>{title}</h3>
             <ul>{decisions.map((item, index) => (
                 <li key={`${item[titleField]}-${index}`}>
-                    <strong>{item[titleField]}</strong>
+                    <strong className="decision-tag">{item[titleField]}</strong>
                     <p>{item[detailField]}</p>
                 </li>
             ))}</ul>
@@ -92,14 +93,31 @@ function jumpToSection(event) {
     target.scrollIntoView({ block: "start" });
 }
 
-function BriefReadiness({ value, openCount, missing, unclear }) {
+function OverviewTile({ name, label, icon, expanded, onToggle, children, panel, accessibleLabel }) {
+    const triggerId = `overview-tile-${name}`;
+    const panelId = `overview-panel-${name}`;
+
     return (
-        <article className="dash-card score-card">
-            <h2>Brief readiness</h2>
-            <div className="score-line"><span>{openCount ? `${openCount} open decisions` : "No open decisions"}</span><strong>{value}%</strong></div>
-            <progress max="100" value={value} aria-label="Brief readiness" />
-            <p>{missing} missing · {unclear} unclear</p>
-        </article>
+        <div className={`dashboard-tile-shell dashboard-${name}-tile${expanded ? " is-expanded" : ""}`}>
+            <button
+                id={triggerId}
+                type="button"
+                className="dashboard-tile"
+                aria-expanded={expanded}
+                aria-controls={panelId}
+                aria-label={accessibleLabel}
+                onClick={() => onToggle(name)}
+            >
+                <span className="dashboard-tile-title">
+                    <i className={`bi ${icon}`} aria-hidden="true" />{label}
+                    <i className="bi bi-chevron-down dashboard-tile-chevron" aria-hidden="true" />
+                </span>
+                {children}
+            </button>
+            <section id={panelId} className="dashboard-tile-panel" aria-labelledby={triggerId} hidden={!expanded}>
+                {panel}
+            </section>
+        </div>
     );
 }
 
@@ -129,9 +147,11 @@ function BriefWorkspace({ briefId }) {
     const saveInFlight = useRef(false);
     const boardKey = `briefready-deliverable-board-${briefId || "example"}`;
     const [board, setBoard] = useState(() => readBoard(boardKey));
-    const [editingBrief, setEditingBrief] = useState(false);
-    const [briefDraft, setBriefDraft] = useState("");
-    const [editedBrief, setEditedBrief] = useState("");
+    const [expandedTile, setExpandedTile] = useState("");
+    const [selectedSuggestions, setSelectedSuggestions] = useState([]);
+    const [revisionPending, setRevisionPending] = useState(false);
+    const [briefDraft, setBriefDraft] = useState(null);
+    const [editedBrief, setEditedBrief] = useState(null);
     const historyStorageKey = `briefready-checklist-history-${briefId || "example"}`;
     const [history, setHistory] = useState(() => {
         try {
@@ -178,9 +198,23 @@ function BriefWorkspace({ briefId }) {
     const deliverableTitles = new Set(deliverables.map(({ title }) => normalizedTitle(title)));
     const recommendations = [...new Map(recommendationsFor(data).map((idea) => [normalizedTitle(idea.title), idea]))]
         .filter(([key]) => !deliverableTitles.has(key) && !board.dismissed.includes(key));
-    const completedCount = deliverables.filter((item) => item.completed).length;
-    const openCount = (data.unclear_wording?.length || 0) + (data.missing_decisions?.length || 0);
-    const briefText = editedBrief || toBriefText(data);
+    const scopeItems = [...new Map([
+        ...deliverables.map(({ title }) => title),
+        ...(data.confirmed_requirements || []).map(({ requirement }) => requirement),
+    ].filter((item) => typeof item === "string" && item.trim())
+        .map((item) => [normalizedTitle(item), item.trim()])).values()];
+    const scopeTitles = new Set(scopeItems.map(normalizedTitle));
+    const newSuggestions = recommendations.filter(([key]) => !scopeTitles.has(key)).map(([, { title }]) => title);
+    const missingCount = data.missing_decisions?.length || 0;
+    const unclearCount = data.unclear_wording?.length || 0;
+    const openCount = missingCount + unclearCount;
+    const decisionSummary = openCount
+        ? `${missingCount} missing · ${unclearCount} unclear`
+        : "No open decisions";
+    const { scope, open } = getBriefContent(data);
+    const confirmationText = open.length ? ["To be confirmed", ...open.map((item) => `• ${item}`)].join("\n") : "";
+    const briefBody = editedBrief ?? [scope, confirmationText].filter(Boolean).join("\n\n");
+    const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
     const recordActivity = useCallback((title, action) => {
         setHistory((previous) => [{ id: `${Date.now()}-${Math.random()}`, title, action, at: new Date().toLocaleString() }, ...previous].slice(0, 100));
@@ -327,6 +361,45 @@ function BriefWorkspace({ briefId }) {
         setEditingIndex(-1);
     }
 
+    function toggleSuggestion(action, title) {
+        setSelectedSuggestions((current) => {
+            const previous = current.find((item) => item.title === title);
+            const remaining = current.filter((item) => item.title !== title);
+            return previous?.action === action ? remaining : [...remaining, { action, title }];
+        });
+    }
+
+    function focusOverviewTile(tile) {
+        requestAnimationFrame(() => {
+            const trigger = document.getElementById(`overview-tile-${tile}`);
+            trigger?.focus({ preventScroll: true });
+            trigger?.scrollIntoView({ block: "nearest" });
+        });
+    }
+
+    function toggleOverviewTile(tile) {
+        if (tile === "edit") setBriefDraft((draft) => draft ?? briefText);
+        setExpandedTile((current) => current === tile ? "" : tile);
+        focusOverviewTile(tile);
+    }
+
+    function showOverviewTile(tile) {
+        if (tile === "edit") setBriefDraft((draft) => draft ?? briefText);
+        setExpandedTile(tile);
+        focusOverviewTile(tile);
+    }
+
+    function selectChecklistView(view) {
+        setActiveTab(view);
+        showOverviewTile("checklist");
+    }
+
+    function closeBriefEditor() {
+        setBriefDraft(null);
+        setExpandedTile("");
+        focusOverviewTile("edit");
+    }
+
     async function saveBrief() {
         if (saveInFlight.current) return;
         const [titleLine, ...body] = briefDraft.split("\n");
@@ -334,7 +407,7 @@ function BriefWorkspace({ briefId }) {
         const nextText = body.join("\n").trim();
         setBrief({ ...data, title });
         setEditedBrief(nextText);
-        setEditingBrief(false);
+        closeBriefEditor();
         if (briefId && data.version) {
             saveInFlight.current = true;
             setSaving(true);
@@ -387,42 +460,23 @@ function BriefWorkspace({ briefId }) {
             </div>
         </form>
     );
-    const checklist = (
-        <article className={`dash-card checklist-card${activeTab === "board" ? " board-card-wide" : ""}`}>
-            <div className="checklist-title-row">
-                <div className="checklist-title">
-                    <span className="card-icon"><i className="bi bi-list-check" aria-hidden="true" /></span>
-                    <div>
-                        <h2 id="deliverables" tabIndex={-1}>Deliverables checklist</h2>
-                        <p>Edit the proposed work, confirm scope, then track delivery.</p>
-                    </div>
-                </div>
-                <div className="checklist-header-actions">
-                    <span className="completion-count">{completedCount}<span> / {deliverables.length} done</span></span>
-                    {activeTab === "board" && !adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={saving}>
-                        <i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable
-                    </button>}
-                </div>
-            </div>
-            <progress className="checklist-progress" max={deliverables.length || 1} value={completedCount} aria-label="Deliverables completed" />
+    const decisionGroups = (
+        <>
+            <DecisionGroup kind="unclear" title="Unclear wording" decisions={data.unclear_wording} titleField="quote" detailField="reason" />
+            <DecisionGroup kind="missing" title="Missing details" decisions={data.missing_decisions} titleField="topic" detailField="description" />
+            {!openCount && <p className="empty-state">No open decisions.</p>}
+        </>
+    );
 
+    const checklist = (
+        <article className={`dash-card checklist-card${activeTab === "board" ? " checklist-board-card" : ""}`}>
             {activeTab === "board" && (
                 <>
                     {adding && addForm}
-                    <section className="board-recommendations" aria-labelledby="board-recommendations-title">
-                        <h3 id="board-recommendations-title"><i className="bi bi-stars" aria-hidden="true" />AI recommendations</h3>
-                        {recommendations.length ? <ul>{recommendations.map(([key, idea]) => (
-                            <li key={key}>
-                                <div className="board-recommendation-copy">
-                                    <h4>{idea.title}</h4>
-                                    {idea.reason && <p>{idea.reason}</p>}
-                                </div>
-                                <button type="button" className="icon-button board-recommendation-dismiss" onClick={() => setBoard((current) => ({ ...current, dismissed: [...current.dismissed, key] }))} aria-label={`Dismiss recommendation: ${idea.title}`}><i className="bi bi-x-lg" aria-hidden="true" /></button>
-                                <button type="button" className="button button-secondary board-recommendation-add" onClick={() => acceptRecommendation(idea.title)} disabled={saving}>Add to board</button>
-                            </li>
-                        ))}</ul> : <p className="empty-state">No recommendations to review.</p>}
-                    </section>
                     <div className="board-top-controls">
+                        {!adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={saving}>
+                            <i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable
+                        </button>}
                         <button
                             type="button"
                             className={`button board-optimize${board.optimized ? " is-active" : ""}`}
@@ -446,6 +500,21 @@ function BriefWorkspace({ briefId }) {
                         onToggleComplete={toggleComplete}
                         onSubtasks={(key, subtasks) => updateBoardCard(key, { subtasks })}
                     />
+                    <section className="board-recommendations" aria-labelledby="board-recommendations-title">
+                        <h3 id="board-recommendations-title"><i className="bi bi-stars" aria-hidden="true" />AI recommendations</h3>
+                        {recommendations.length ? <ul>{recommendations.map(([key, idea]) => (
+                            <li key={key}>
+                                <div className="board-recommendation-copy">
+                                    <h4>{idea.title}</h4>
+                                    {idea.reason && <p>{idea.reason}</p>}
+                                </div>
+                                <div className="board-recommendation-actions">
+                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={saving} aria-label={`Add ${idea.title} to board`}>Add</button>
+                                    <button type="button" className="icon-button" onClick={() => setBoard((current) => ({ ...current, dismissed: [...current.dismissed, key] }))} aria-label={`Dismiss recommendation: ${idea.title}`}><i className="bi bi-x-lg" aria-hidden="true" /></button>
+                                </div>
+                            </li>
+                        ))}</ul> : <p className="empty-state">No recommendations to review.</p>}
+                    </section>
                 </>
             )}
             {activeTab === "checklist" ? <>
@@ -470,29 +539,122 @@ function BriefWorkspace({ briefId }) {
         </article>
     );
 
+    const suggestionTiles = [
+        { name: "new-suggestions", action: "Add", label: "New suggestions", icon: "bi-plus-circle", options: newSuggestions, empty: "No new suggestions for this brief." },
+        { name: "edit-suggestions", action: "Edit", label: "Edit suggestions", icon: "bi-pencil-square", options: scopeItems, empty: "No scope items to edit." },
+        { name: "remove-suggestions", action: "Remove", label: "Remove suggestions", icon: "bi-dash-circle", options: scopeItems, empty: "No scope items to remove." },
+    ];
+    const suggestionCards = Object.fromEntries(suggestionTiles.map(({ name, action, label, icon, options, empty }) => {
+        const selectedCount = selectedSuggestions.filter((item) => item.action === action).length;
+        return [name, (
+            <OverviewTile key={name} name={name} label={label} icon={icon}
+                expanded={expandedTile === name} onToggle={toggleOverviewTile}
+                panel={(
+                    <div className="dash-card dashboard-suggestion-options">
+                        {options.length ? options.map((title) => (
+                            <button key={title} type="button" disabled={saving || revisionPending}
+                                aria-pressed={selectedSuggestions.some((item) => item.action === action && item.title === title)}
+                                onClick={() => toggleSuggestion(action, title)}>
+                                {title}
+                            </button>
+                        )) : <p className="empty-state">{empty}</p>}
+                    </div>
+                )}
+            >
+                <span className="dashboard-tile-detail">
+                    {selectedCount ? `${selectedCount} selected` : `${options.length} available`}
+                </span>
+            </OverviewTile>
+        )];
+    }));
+
+    const overviewTiles = {
+        ...suggestionCards,
+        checklist: (
+            <OverviewTile
+                key="checklist"
+                name="checklist"
+                label="Deliverables checklist"
+                icon="bi-list-check"
+                expanded={expandedTile === "checklist"}
+                onToggle={toggleOverviewTile}
+                panel={checklist}
+            />
+        ),
+        edit: (
+            <OverviewTile
+                key="edit"
+                name="edit"
+                label="Edit brief"
+                icon="bi-pencil"
+                expanded={expandedTile === "edit"}
+                onToggle={toggleOverviewTile}
+                panel={(
+                    <div className="dash-card">
+                        <label className="brief-editor-label" htmlFor="brief-editor">
+                            Edit the title and project summary
+                            <span className="brief-editor-size" data-draft={briefDraft ?? ""}>
+                                <textarea id="brief-editor" className="brief-editor" value={briefDraft ?? ""} onChange={(event) => setBriefDraft(event.target.value)} rows={1} />
+                            </span>
+                        </label>
+                        <div className="brief-actions">
+                            <button className="button button-primary" type="button" onClick={saveBrief} disabled={saving}>Save brief</button>
+                            <button className="button button-quiet" type="button" onClick={closeBriefEditor}>Cancel</button>
+                        </div>
+                    </div>
+                )}
+            />
+        ),
+        readiness: (
+            <OverviewTile
+                key="readiness"
+                name="readiness"
+                label="Readiness score"
+                icon="bi-bar-chart"
+                expanded={expandedTile === "readiness"}
+                onToggle={toggleOverviewTile}
+                accessibleLabel={`Readiness score, ${readiness}%`}
+                panel={(
+                    <div className="dash-card">
+                        <dl className="dashboard-readiness-breakdown">
+                            <div><dt>Confirmed requirements</dt><dd>{data.confirmed_requirements?.length || 0}</dd></div>
+                            <div><dt>Missing details</dt><dd>{missingCount}</dd></div>
+                            <div><dt>Unclear wording</dt><dd>{unclearCount}</dd></div>
+                        </dl>
+                    </div>
+                )}
+            >
+                <span className="brief-readiness-ring" style={{ "--brief-readiness-value": `${readiness}%` }} aria-hidden="true">{readiness}%</span>
+            </OverviewTile>
+        ),
+    };
+    const visibleTiles = suggestionTiles.map(({ name }) => name);
+    if (!rightCollapsed) visibleTiles.push("readiness");
+    const orderedTiles = expandedTile ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
+
     return (
         <main className="dashboard-page">
             <header className="dashboard-heading">
                 <h1>{data.title || "Project brief"}</h1>
-                <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief} />
+                <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief ?? ""} />
             </header>
 
             <div className="workspace-index">
                 <nav className="workspace-index-links" aria-label="Jump to brief section">
                     <a href="#original-request" onClick={jumpToSection}>Original request</a>
-                    <a href="#deliverables" onClick={jumpToSection}>Checklist</a>
+                    <button className="workspace-section-button" type="button" aria-controls="overview-panel-checklist" aria-expanded={expandedTile === "checklist"} onClick={() => showOverviewTile("checklist")}>Checklist</button>
                     <a href="#clarification-questions" onClick={jumpToSection}>Questions</a>
                     {!rightCollapsed && <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>}
                     <div className="workspace-index-view-group">
-                        {!rightCollapsed && <a href="#open-decisions" onClick={jumpToSection}>Open decisions</a>}
+                        {!rightCollapsed && <button className="workspace-decisions" type="button" popoverTarget="brief-decisions">Open decisions</button>}
                         <div className="checklist-tabs" role="group" aria-label="Checklist views">
-                            <button type="button" aria-pressed={activeTab === "board"} className={activeTab === "board" ? "active" : ""} onClick={() => setActiveTab("board")}>
+                            <button type="button" aria-pressed={activeTab === "board"} className={activeTab === "board" ? "active" : ""} onClick={() => selectChecklistView("board")}>
                                 <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
                             </button>
-                            <button type="button" aria-pressed={activeTab === "checklist"} className={activeTab === "checklist" ? "active" : ""} onClick={() => setActiveTab("checklist")}>
+                            <button type="button" aria-pressed={activeTab === "checklist"} className={activeTab === "checklist" ? "active" : ""} onClick={() => selectChecklistView("checklist")}>
                                 <i className="bi bi-list-check" aria-hidden="true" />List
                             </button>
-                            <button type="button" aria-pressed={activeTab === "activity"} className={activeTab === "activity" ? "active" : ""} onClick={() => setActiveTab("activity")}>
+                            <button type="button" aria-pressed={activeTab === "activity"} className={activeTab === "activity" ? "active" : ""} onClick={() => selectChecklistView("activity")}>
                                 <i className="bi bi-clock-history" aria-hidden="true" />History <span>{history.length}</span>
                             </button>
                         </div>
@@ -500,23 +662,77 @@ function BriefWorkspace({ briefId }) {
                 </nav>
                 <div className="workspace-index-actions">
                     {briefId && <span className="project-state">Saved project</span>}
-                    <button className="panel-toggle" type="button" onClick={() => setRightCollapsed((value) => !value)} aria-expanded={!rightCollapsed} aria-controls="brief-review"><i className="bi bi-layout-sidebar-inset-reverse" aria-hidden="true" />{rightCollapsed ? "Show review" : "Hide review"}</button>
+                    <button className="panel-toggle" type="button" onClick={() => {
+                        setRightCollapsed((value) => !value);
+                        setExpandedTile((tile) => tile === "edit" || tile === "readiness" ? "" : tile);
+                    }} aria-expanded={!rightCollapsed} aria-controls="brief-review"><i className="bi bi-layout-sidebar-inset-reverse" aria-hidden="true" />{rightCollapsed ? "Show review" : "Hide review"}</button>
                 </div>
             </div>
 
             {notice && <div className="dashboard-toast" role="status"><i className="bi bi-check-circle" aria-hidden="true" />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><i className="bi bi-x-lg" aria-hidden="true" /></button></div>}
 
             <section className={gridClassName} aria-label="Project brief workspace">
-                {activeTab === "board" && checklist}
-                <div className="dashboard-column dashboard-column-main">
-                    <article className="dash-card request-card">
-                        <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(originalRequest, "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
-                        <blockquote>“{originalRequest || "No original request was saved with this brief."}”</blockquote>
+                <article className="dash-card request-card workspace-text-card">
+                    <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(originalRequest, "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
+                    <blockquote className="workspace-text">“{originalRequest || "No original request was saved with this brief."}”</blockquote>
+                    <RequestChanges
+                        originalRequest={originalRequest}
+                        priorAnswers={priorAnswers}
+                        briefText={briefText}
+                        selected={selectedSuggestions}
+                        onToggleSuggestion={toggleSuggestion}
+                        onClearSuggestions={() => setSelectedSuggestions([])}
+                        pending={revisionPending}
+                        setPending={setRevisionPending}
+                        disabled={saving}
+                        onApplyExample={briefId ? undefined : (revision, revisedRequest) => {
+                            setBrief((current) => ({ ...(current || exampleBrief), original_request: revisedRequest }));
+                            setEditedBrief([briefBody, "Requested changes", revision].filter(Boolean).join("\n\n"));
+                            setNotice("Changes applied to the example brief.");
+                        }}
+                    />
+                </article>
 
-                    </article>
+                <article className="dash-card brief-card workspace-text-card" id="brief-review" hidden={rightCollapsed}>
+                    <header className="card-heading brief-card-heading">
+                        <div>
+                            <div className="brief-heading-title">
+                                <span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span>
+                                <h2 id="project-brief" tabIndex={-1}>Editable project brief</h2>
+                            </div>
+                            <p className="brief-readiness-details">
+                                {decisionSummary}
+                            </p>
+                        </div>
+                        <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(briefText, "Project brief copied.")}>
+                            <i className="bi bi-copy" aria-hidden="true" />
+                        </button>
+                        <button className="icon-button" type="button" aria-label="Edit project brief" onClick={() => showOverviewTile("edit")}>
+                            <i className="bi bi-pencil-square" aria-hidden="true" />
+                        </button>
+                    </header>
+                    <div className="brief-copy">
+                        <h3 className="brief-title">{data.title}</h3>
+                        {briefBody && <p className="brief-summary">{briefBody}</p>}
+                    </div>
+                    <div id="brief-decisions" className="decisions-popover" popover="auto" role="region" aria-labelledby="brief-decisions-title">
+                        <header className="decisions-popover-heading">
+                            <h3 id="brief-decisions-title">Open decisions</h3>
+                            <button type="button" className="icon-button" popoverTarget="brief-decisions" popoverTargetAction="hide" aria-label="Close decisions">
+                                <i className="bi bi-x-lg" aria-hidden="true" />
+                            </button>
+                        </header>
+                        <div className="decisions-popover-content">
+                            {decisionGroups}
+                        </div>
+                    </div>
+                </article>
 
-                    {activeTab !== "board" && checklist}
+                <div className="dashboard-summary" role="group" aria-label="Brief overview">
+                    {orderedTiles.map((tile) => overviewTiles[tile])}
+                </div>
 
+                <div className="dashboard-detail dashboard-questions-full">
                     <ClarificationQuestions
                         briefId={briefId}
                         items={data.client_questions || []}
@@ -524,28 +740,6 @@ function BriefWorkspace({ briefId }) {
                         priorAnswers={priorAnswers}
                     />
                 </div>
-
-                <aside className="dashboard-column dashboard-column-side" id="brief-review" aria-label="Brief review" hidden={rightCollapsed}>
-                    <BriefReadiness value={readiness} openCount={openCount} missing={data.missing_decisions?.length || 0} unclear={data.unclear_wording?.length || 0} />
-
-                    <article className="dash-card brief-card">
-                        <div className="card-heading"><span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span><div><h2 id="project-brief" tabIndex={-1}>Editable project brief</h2></div><span className="draft-badge"><i className="bi bi-pencil" aria-hidden="true" />Draft</span></div>
-                        {editingBrief ? <label className="brief-editor-label" htmlFor="brief-editor">Edit the title and project summary<textarea id="brief-editor" className="brief-editor" value={briefDraft} onChange={(event) => setBriefDraft(event.target.value)} rows={8} /></label> : <div className="brief-copy">{briefText.split("\n\n").map((part, index) => <p key={`${index}-${part}`} className={index === 0 ? "brief-lead" : ""}>{part}</p>)}</div>}
-                        <div className="brief-actions">{editingBrief ? <><button className="button button-primary" type="button" onClick={saveBrief} disabled={saving}>Save brief</button><button className="button button-quiet" type="button" onClick={() => setEditingBrief(false)}>Cancel</button></> : <><button className="button button-secondary" type="button" onClick={() => { setBriefDraft(briefText); setEditingBrief(true); }}><i className="bi bi-pencil" aria-hidden="true" />Edit brief</button><button className="button button-primary" type="button" onClick={() => copyText(briefText, "Project brief copied.")}><i className="bi bi-copy" aria-hidden="true" />Copy brief</button></>}</div>
-                    </article>
-
-                    <article className="dash-card suggestions-card">
-                        <div className="card-heading">
-                            <span className="card-icon"><i className="bi bi-lightbulb" aria-hidden="true" /></span>
-                            <h2 id="open-decisions" tabIndex={-1}>Open decisions</h2>
-                        </div>
-                        <div className="suggestion-list">
-                            <DecisionNote kind="unclear" title="Unclear wording" decisions={data.unclear_wording} titleField="quote" detailField="reason" />
-                            <DecisionNote kind="missing" title="Missing details" decisions={data.missing_decisions} titleField="topic" detailField="description" />
-                            {!openCount && <p className="empty-state">No open decisions.</p>}
-                        </div>
-                    </article>
-                </aside>
             </section>
 
         </main>
