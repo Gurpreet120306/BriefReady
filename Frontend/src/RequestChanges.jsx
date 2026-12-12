@@ -104,29 +104,31 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                     <i className="bi bi-stars" aria-hidden="true" />
                     <textarea ref={textInput} value={changes} onChange={(event) => setChanges(event.target.value)} disabled={busy} rows={2} maxLength={MAX_REQUEST_LENGTH} aria-label="Describe changes to the brief" placeholder="Describe changes to the brief…" />
                 </div>
-                <div className="request-composer-attachment">
-                    <input ref={fileInput} type="file" accept=".txt,.md,.csv,.json" hidden onChange={attachFile} />
-                    <button type="button" className="icon-button" aria-label="Attach a text reference" title="Attach a text reference" disabled={busy} onClick={() => fileInput.current?.click()}>
-                        <i className="bi bi-paperclip" aria-hidden="true" />
-                    </button>
-                    {attachment && (
-                        <>
-                            <span>{attachment.name}</span>
-                            <button type="button" className="icon-button" aria-label="Remove attachment" disabled={busy} onClick={() => setAttachment(null)}>
-                                <i className="bi bi-x-lg" aria-hidden="true" />
-                            </button>
-                        </>
-                    )}
+                <div className="request-composer-footer">
+                    <div className="request-composer-attachment">
+                        <input ref={fileInput} type="file" accept=".txt,.md,.csv,.json" hidden onChange={attachFile} />
+                        <button type="button" className="icon-button" aria-label="Attach a text reference" title="Attach a text reference" disabled={busy} onClick={() => fileInput.current?.click()}>
+                            <i className="bi bi-paperclip" aria-hidden="true" />
+                        </button>
+                        {attachment && (
+                            <>
+                                <span>{attachment.name}</span>
+                                <button type="button" className="icon-button" aria-label="Remove attachment" disabled={busy} onClick={() => setAttachment(null)}>
+                                    <i className="bi bi-x-lg" aria-hidden="true" />
+                                </button>
+                            </>
+                        )}
+                    </div>
+                    <div className="request-composer-actions">
+                        <button type="button" className="request-composer-reset" disabled={busy || !(selected.length || changes || attachment || error)} onClick={() => {
+                            reset();
+                            textInput.current?.focus({ preventScroll: true });
+                        }}>Reset</button>
+                        <button type="submit" className="button button-primary" disabled={busy || !hasChanges}>
+                            {pending ? "Applying changes…" : "Apply changes"}<i className="bi bi-arrow-right" aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
-            </div>
-            <div className="request-composer-actions">
-                <button type="button" className="request-composer-reset" disabled={busy || !(selected.length || changes || attachment || error)} onClick={() => {
-                    reset();
-                    textInput.current?.focus({ preventScroll: true });
-                }}>Reset</button>
-                <button type="submit" className="button button-primary" disabled={busy || !hasChanges}>
-                    {pending ? "Applying changes…" : "Apply changes"}<i className="bi bi-arrow-right" aria-hidden="true" />
-                </button>
             </div>
             {error && <p className="questions-error" role="alert">{error}</p>}
         </form>

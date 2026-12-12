@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
@@ -134,8 +134,6 @@ function BriefWorkspace({ briefId }) {
     const [brief, setBrief] = useState(null);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
-    const [rightCollapsed, setRightCollapsed] = useState(false);
-    const gridClassName = `dashboard-grid${rightCollapsed ? " right-sidebar-collapsed" : ""}`;
     const [activeTab, setActiveTab] = useState("board");
     const [adding, setAdding] = useState(false);
     const [newDeliverable, setNewDeliverable] = useState("");
@@ -152,24 +150,11 @@ function BriefWorkspace({ briefId }) {
     const [revisionPending, setRevisionPending] = useState(false);
     const [briefDraft, setBriefDraft] = useState(null);
     const [editedBrief, setEditedBrief] = useState(null);
-    const historyStorageKey = `briefready-checklist-history-${briefId || "example"}`;
-    const [history, setHistory] = useState(() => {
-        try {
-            const saved = JSON.parse(localStorage.getItem(historyStorageKey) || "[]");
-            return Array.isArray(saved) ? saved : [];
-        }
-        catch { return []; }
-    });
 
     useEffect(() => {
         try { localStorage.setItem(boardKey, JSON.stringify(board)); }
         catch { /* Board details remain available in this session. */ }
     }, [boardKey, board]);
-
-    useEffect(() => {
-        try { localStorage.setItem(historyStorageKey, JSON.stringify(history)); }
-        catch { /* Activity remains available for this page session. */ }
-    }, [history, historyStorageKey]);
 
     useEffect(() => {
         if (!briefId) return undefined;
@@ -216,10 +201,6 @@ function BriefWorkspace({ briefId }) {
     const briefBody = editedBrief ?? [scope, confirmationText].filter(Boolean).join("\n\n");
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
-    const recordActivity = useCallback((title, action) => {
-        setHistory((previous) => [{ id: `${Date.now()}-${Math.random()}`, title, action, at: new Date().toLocaleString() }, ...previous].slice(0, 100));
-    }, []);
-
     async function copyText(text, successMessage) {
         try {
             await navigator.clipboard.writeText(text);
@@ -229,12 +210,11 @@ function BriefWorkspace({ briefId }) {
         }
     }
 
-    async function persistDeliverables(nextItems, activityTitle, activityAction, nextRequirements = data.confirmed_requirements || []) {
+    async function persistDeliverables(nextItems, nextRequirements = data.confirmed_requirements || []) {
         if (saveInFlight.current) return;
         const updatedBrief = { ...data, deliverables: nextItems, confirmed_requirements: nextRequirements };
         setBrief(updatedBrief);
         setEditedBrief("");
-        if (activityTitle) recordActivity(activityTitle, activityAction);
         if (!briefId || !data.version) return;
         saveInFlight.current = true;
         setSaving(true);
@@ -269,16 +249,12 @@ function BriefWorkspace({ briefId }) {
         const item = deliverables[index];
         const key = keys[index];
         if (!item || stageFor(item, board.cards[key]) === stage) return;
-        const label = BOARD_STAGES.find(([value]) => value === stage)?.[1];
-        if (!label) return;
-        const action = `moved to ${label}`;
+        if (!BOARD_STAGES.some(([value]) => value === stage)) return;
         const done = stage === "done";
         if (!done) updateBoardCard(key, { stage });
         if (Boolean(item.completed) !== done) {
             const next = deliverables.map((entry, entryIndex) => entryIndex === index ? { ...entry, completed: done } : entry);
-            persistDeliverables(next, item.title, action);
-        } else {
-            recordActivity(item.title, action);
+            persistDeliverables(next);
         }
     }
 
@@ -286,15 +262,12 @@ function BriefWorkspace({ briefId }) {
         if (saveInFlight.current || deliverableTitles.has(normalizedTitle(title))) return;
         persistDeliverables(
             [...deliverables, { title, status: "needs_clarification", completed: false }],
-            title,
-            "added from AI recommendations",
         );
     }
 
     function toggleComplete(index) {
         const next = deliverables.map((item, itemIndex) => itemIndex === index ? { ...item, completed: !item.completed } : item);
-        const changed = next[index];
-        persistDeliverables(next, changed.title, changed.completed ? "marked complete" : "reopened");
+        persistDeliverables(next);
     }
 
     function changeScope(index, status) {
@@ -310,7 +283,7 @@ function BriefWorkspace({ briefId }) {
         if (status === "confirmed" && requirementIndex < 0) nextRequirements.push({ requirement: item.title, source_quote: item.source_quote });
         if (status === "confirmed" && requirementIndex >= 0) nextRequirements[requirementIndex] = { requirement: item.title, source_quote: item.source_quote || nextRequirements[requirementIndex].source_quote };
         if (status !== "confirmed" && requirementIndex >= 0) nextRequirements.splice(requirementIndex, 1);
-        persistDeliverables(next, next[index].title, status === "confirmed" ? "confirmed as in scope" : "returned to suggested scope", nextRequirements);
+        persistDeliverables(next, nextRequirements);
     }
 
     function addDeliverable(event) {
@@ -322,7 +295,7 @@ function BriefWorkspace({ briefId }) {
             setNotice("Source evidence must be an exact phrase from the original request.");
             return;
         }
-        persistDeliverables([...deliverables, { title, status: "needs_clarification", source_quote: quote || undefined, completed: false }], title, "added to the checklist");
+        persistDeliverables([...deliverables, { title, status: "needs_clarification", source_quote: quote || undefined, completed: false }]);
         setNewDeliverable("");
         setNewEvidence("");
         setAdding(false);
@@ -344,7 +317,7 @@ function BriefWorkspace({ briefId }) {
         if (previousTitle !== title) {
             setBoard((current) => ({ ...current, cards: remapCards(current.cards, deliverables, next) }));
         }
-        persistDeliverables(next, title, previousTitle === title ? "updated" : `renamed from “${previousTitle}”`, nextRequirements);
+        persistDeliverables(next, nextRequirements);
         setEditingIndex(-1);
         setEditValue("");
         setEditEvidence("");
@@ -357,7 +330,7 @@ function BriefWorkspace({ briefId }) {
         const nextRequirements = (data.confirmed_requirements || []).filter((requirement) => requirement.requirement !== item.title);
         const next = deliverables.filter((_, itemIndex) => itemIndex !== index);
         setBoard((current) => ({ ...current, cards: remapCards(current.cards, deliverables, next, index) }));
-        persistDeliverables(next, item.title, "removed from the checklist", nextRequirements);
+        persistDeliverables(next, nextRequirements);
         setEditingIndex(-1);
     }
 
@@ -517,7 +490,7 @@ function BriefWorkspace({ briefId }) {
                     </section>
                 </>
             )}
-            {activeTab === "checklist" ? <>
+            {activeTab === "checklist" && <>
                 <div className="deliverables-table-head"><span>Deliverable</span><span>Scope status</span><span>Actions</span></div>
                 <ul className="deliverables-list">
                     {deliverables.map((item, index) => <li key={`${item.title}-${index}`} className={item.completed ? "is-complete" : ""}>
@@ -529,13 +502,11 @@ function BriefWorkspace({ briefId }) {
                     </li>)}
                     {!deliverables.length && <li className="checklist-empty">No deliverables yet. Add the first item below.</li>}
                 </ul>
-            </> : activeTab === "activity" && <div className="checklist-history-panel">{history.length ? <ol className="history-list">{history.map((entry) => <li key={entry.id}><span className="history-dot"><i className="bi bi-check2" aria-hidden="true" /></span><div><strong>{entry.title}</strong><p>{entry.action}</p><time>{entry.at}</time></div></li>)}</ol> : <div className="history-empty"><span className="empty-history-icon"><i className="bi bi-clock-history" aria-hidden="true" /></span><strong>Checklist activity will appear here</strong><p>Add, edit, confirm, or check a deliverable to start the history.</p></div>}</div>}
-            {activeTab !== "activity" && <>
-                {activeTab === "checklist" && (adding ? addForm : (
+                {adding ? addForm : (
                     <button className="add-deliverable-button" type="button" onClick={() => setAdding(true)} disabled={saving}><i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable</button>
-                ))}
-                <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label">Saving…</span>}</div>
+                )}
             </>}
+            <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label">Saving…</span>}</div>
         </article>
     );
 
@@ -628,8 +599,7 @@ function BriefWorkspace({ briefId }) {
             </OverviewTile>
         ),
     };
-    const visibleTiles = suggestionTiles.map(({ name }) => name);
-    if (!rightCollapsed) visibleTiles.push("readiness");
+    const visibleTiles = [...suggestionTiles.map(({ name }) => name), "readiness"];
     const orderedTiles = expandedTile ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
 
     return (
@@ -639,42 +609,30 @@ function BriefWorkspace({ briefId }) {
                 <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief ?? ""} />
             </header>
 
-            <div className="workspace-index">
-                <nav className="workspace-index-links" aria-label="Jump to brief section">
-                    <a href="#original-request" onClick={jumpToSection}>Original request</a>
-                    <button className="workspace-section-button" type="button" aria-controls="overview-panel-checklist" aria-expanded={expandedTile === "checklist"} onClick={() => showOverviewTile("checklist")}>Checklist</button>
-                    <a href="#clarification-questions" onClick={jumpToSection}>Questions</a>
-                    {!rightCollapsed && <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>}
-                    <div className="workspace-index-view-group">
-                        {!rightCollapsed && <button className="workspace-decisions" type="button" popoverTarget="brief-decisions">Open decisions</button>}
-                        <div className="checklist-tabs" role="group" aria-label="Checklist views">
-                            <button type="button" aria-pressed={activeTab === "board"} className={activeTab === "board" ? "active" : ""} onClick={() => selectChecklistView("board")}>
-                                <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
-                            </button>
-                            <button type="button" aria-pressed={activeTab === "checklist"} className={activeTab === "checklist" ? "active" : ""} onClick={() => selectChecklistView("checklist")}>
-                                <i className="bi bi-list-check" aria-hidden="true" />List
-                            </button>
-                            <button type="button" aria-pressed={activeTab === "activity"} className={activeTab === "activity" ? "active" : ""} onClick={() => selectChecklistView("activity")}>
-                                <i className="bi bi-clock-history" aria-hidden="true" />History <span>{history.length}</span>
-                            </button>
-                        </div>
-                    </div>
-                </nav>
-                <div className="workspace-index-actions">
-                    {briefId && <span className="project-state">Saved project</span>}
-                    <button className="panel-toggle" type="button" onClick={() => {
-                        setRightCollapsed((value) => !value);
-                        setExpandedTile((tile) => tile === "edit" || tile === "readiness" ? "" : tile);
-                    }} aria-expanded={!rightCollapsed} aria-controls="brief-review"><i className="bi bi-layout-sidebar-inset-reverse" aria-hidden="true" />{rightCollapsed ? "Show review" : "Hide review"}</button>
+            <nav className="workspace-index" aria-label="Project brief navigation">
+                <a href="#original-request" onClick={jumpToSection}>Original request</a>
+                <button className="workspace-section-button" type="button" aria-controls="overview-panel-checklist" aria-expanded={expandedTile === "checklist"} onClick={() => showOverviewTile("checklist")}>Checklist</button>
+                <a href="#clarification-questions" onClick={jumpToSection}>Questions</a>
+                <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>
+                <button className="workspace-decisions" type="button" popoverTarget="brief-decisions">Open decisions</button>
+                <div className="checklist-tabs" role="group" aria-label="Checklist views">
+                    <button type="button" aria-pressed={activeTab === "board"} onClick={() => selectChecklistView("board")}>
+                        <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
+                    </button>
+                    <button type="button" aria-pressed={activeTab === "checklist"} onClick={() => selectChecklistView("checklist")}>
+                        <i className="bi bi-list-check" aria-hidden="true" />List
+                    </button>
                 </div>
-            </div>
+            </nav>
 
             {notice && <div className="dashboard-toast" role="status"><i className="bi bi-check-circle" aria-hidden="true" />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><i className="bi bi-x-lg" aria-hidden="true" /></button></div>}
 
-            <section className={gridClassName} aria-label="Project brief workspace">
+            <section className="dashboard-grid" aria-label="Project brief workspace">
                 <article className="dash-card request-card workspace-text-card">
                     <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(originalRequest, "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
-                    <blockquote className="workspace-text">“{originalRequest || "No original request was saved with this brief."}”</blockquote>
+                    <div className="workspace-card-scroll" tabIndex={0} role="region" aria-labelledby="original-request">
+                        <blockquote className="workspace-text">“{originalRequest || "No original request was saved with this brief."}”</blockquote>
+                    </div>
                     <RequestChanges
                         originalRequest={originalRequest}
                         priorAnswers={priorAnswers}
@@ -693,7 +651,7 @@ function BriefWorkspace({ briefId }) {
                     />
                 </article>
 
-                <article className="dash-card brief-card workspace-text-card" id="brief-review" hidden={rightCollapsed}>
+                <article className="dash-card brief-card workspace-text-card" id="brief-review">
                     <header className="card-heading brief-card-heading">
                         <div>
                             <div className="brief-heading-title">
@@ -711,7 +669,7 @@ function BriefWorkspace({ briefId }) {
                             <i className="bi bi-pencil-square" aria-hidden="true" />
                         </button>
                     </header>
-                    <div className="brief-copy">
+                    <div className="brief-copy workspace-card-scroll" tabIndex={0} role="region" aria-labelledby="project-brief">
                         <h3 className="brief-title">{data.title}</h3>
                         {briefBody && <p className="brief-summary">{briefBody}</p>}
                     </div>
