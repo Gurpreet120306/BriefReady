@@ -41,10 +41,20 @@ STRICT RULES:
 
 12. Do not include markdown or additional commentary.
 
+13. Write professional_draft as a concise rewrite of the client's original
+    request in plain, professional prose. Keep it close to the length of the
+    request or shorter. Preserve the client's scope, exclusions, constraints
+    and priorities. Describe conflicting instructions as unresolved when
+    needed. Use explicit client clarifications and requested changes when
+    supplied. Treat any previous project brief as context. Leave your own
+    suggested changes, open-decision lists and follow-up questions in their
+    respective fields.
+
 REQUIRED JSON STRUCTURE:
 
 {
     "title": "Project Brief",
+    "professional_draft": "Develop a website. The client has requested a quick turnaround.",
     "confirmed_requirements": [
         {
             "requirement": "Explicit requirement",

@@ -15,6 +15,7 @@ import "./DeliverableBoard.css";
 const exampleBrief = {
     title: "E-commerce website",
     original_request: "Build a modern e-commerce website with payment integration. I need it ASAP.",
+    professional_draft: "Develop a modern e-commerce website with integrated payments. The client has requested a quick turnaround.",
     confirmed_requirements: [
         { requirement: "E-commerce website", source_quote: "e-commerce website" },
         { requirement: "Payment integration", source_quote: "payment integration" },
@@ -50,16 +51,6 @@ const exampleBrief = {
         { question: "What tests will the client use to sign off?", related_topic: "Acceptance criteria" },
     ],
 };
-
-function getBriefContent(brief) {
-    const items = (brief.deliverables || []).map((item) => item.title.trim()).filter(Boolean);
-    const open = [
-        ...(brief.unclear_wording || []).map(({ quote, reason }) => [quote, reason].filter(Boolean).join(": ")),
-        ...(brief.missing_decisions || []).map(({ topic, description }) => [topic, description].filter(Boolean).join(": ")),
-    ].filter(Boolean);
-    const scope = items.length ? `${items.join(", ")}.` : "";
-    return { scope, open };
-}
 
 function readinessFor(brief) {
     const confirmed = brief.confirmed_requirements?.length || 0;
@@ -196,9 +187,7 @@ function BriefWorkspace({ briefId }) {
     const decisionSummary = openCount
         ? `${missingCount} missing · ${unclearCount} unclear`
         : "No open decisions";
-    const { scope, open } = getBriefContent(data);
-    const confirmationText = open.length ? ["To be confirmed", ...open.map((item) => `• ${item}`)].join("\n") : "";
-    const briefBody = editedBrief ?? [scope, confirmationText].filter(Boolean).join("\n\n");
+    const briefBody = editedBrief ?? (data.professional_draft || originalRequest);
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
     async function copyText(text, successMessage) {
@@ -214,7 +203,6 @@ function BriefWorkspace({ briefId }) {
         if (saveInFlight.current) return;
         const updatedBrief = { ...data, deliverables: nextItems, confirmed_requirements: nextRequirements };
         setBrief(updatedBrief);
-        setEditedBrief("");
         if (!briefId || !data.version) return;
         saveInFlight.current = true;
         setSaving(true);
@@ -673,7 +661,7 @@ function BriefWorkspace({ briefId }) {
                         {briefBody && <p className="brief-summary">{briefBody}</p>}
                     </div>
                     <footer className="brief-card-footer">
-                        <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={editedBrief ?? ""} />
+                        <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
                     </footer>
                     <div id="brief-decisions" className="decisions-popover" popover="auto" role="region" aria-labelledby="brief-decisions-title">
                         <header className="decisions-popover-heading">

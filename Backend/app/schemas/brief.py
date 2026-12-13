@@ -61,6 +61,7 @@ class RecommendedIdea(BaseSchema):
 # Structured AI-generated output
 class BriefContent(BaseSchema):
     title: str = Field(min_length=1)
+    professional_draft: str = Field(default="", max_length=20000)
 
     recommended_ideas: list[RecommendedIdea] = Field(
         default_factory=list,

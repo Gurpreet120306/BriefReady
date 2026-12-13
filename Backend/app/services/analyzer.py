@@ -42,7 +42,7 @@ async def analyze_request(
         if last_error is not None:
             user_payload["retry_instruction"] = (
                 "Previous output failed validation. "
-                "Return a corrected JSON brief. "
+                "Return a corrected JSON brief with a nonempty professional_draft. "
                 "Ensure all quotations exist exactly "
                 "in the original project request."
             )
@@ -61,6 +61,8 @@ async def analyze_request(
             brief = BriefContent.model_validate_json(
                 raw_response
             )
+            if not brief.professional_draft:
+                raise BriefValidationError("A professional draft is required.")
 
             # Validate evidence and business rules
             validated_brief = validate_brief(

@@ -5,7 +5,6 @@
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: clamp(20px, 3vw, 40px) 16px; }
 .dashboard-heading h1 { min-width: 0; margin: 0; font-size: clamp(1.65rem, 3.2vw, 3.4rem); line-height: 1.02; letter-spacing: -.065em; }
 .brief-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.count-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; color: var(--red); background: var(--rose); font-size: .75rem; font-weight: 650; }
 .workspace-index {
     display: flex;
     flex-wrap: wrap;
@@ -50,8 +49,6 @@
 }
 .dashboard-detail > .dash-card, .dashboard-tile-shell { background: var(--sheet); }
 .dashboard-questions-full { grid-column: 1 / -1; }
-.dashboard-decision-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
-.dashboard-decision-groups > p { margin: 0; }
 .dashboard-readiness-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; margin: 0; }
 .dashboard-readiness-breakdown > div { padding: 10px 12px; border: 1px solid var(--line); background: var(--paper); }
 .dashboard-readiness-breakdown dt { color: var(--muted); font-size: .85rem; }
@@ -115,6 +112,7 @@
     background: color-mix(in oklch, var(--paper), var(--sheet) 65%);
 }
 .workspace-text-card > .card-heading { flex-shrink: 0; }
+.request-card.workspace-text-card { background: #fff; }
 .workspace-card-scroll {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -388,7 +386,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     background: transparent;
     color: var(--ink);
     font: 400 .98rem/1.4 var(--body-font);
-    resize: vertical;
+    resize: none;
 }
 .request-composer textarea::placeholder { color: #716964; }
 .request-composer-footer {

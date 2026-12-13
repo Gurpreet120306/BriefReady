@@ -7,12 +7,14 @@ from app.database import briefs_collection
 from app.schemas.brief import BriefContent, BriefResponse, ProjectPage, ProjectSummary
 
 PROJECTS_PER_PAGE = 25
+professional_drafts = briefs_collection.database["brief_professional_drafts"]
 
 
-def serialize_brief(document: dict) -> BriefResponse:
+def serialize_brief(document: dict, professional_draft: str = "") -> BriefResponse:
     document = document.copy()
     document["id"] = str(document.pop("_id"))
     document.pop("owner_id", None)
+    document["professional_draft"] = professional_draft
     return BriefResponse.model_validate(document)
 
 
@@ -30,9 +32,11 @@ async def create_brief(
     owner_id: ObjectId,
 ) -> BriefResponse:
     now = datetime.now(timezone.utc)
+    brief_id = ObjectId()
 
     document = {
-        **brief.model_dump(),
+        **brief.model_dump(exclude={"professional_draft"}),
+        "_id": brief_id,
         "original_request": original_request,
         "owner_id": owner_id,
         "status": "draft",
@@ -41,9 +45,15 @@ async def create_brief(
         "updated_at": now,
     }
 
-    result = await briefs_collection.insert_one(document)
-    document["_id"] = result.inserted_id
-    return serialize_brief(document)
+    # Keep the stored brief readable by versions without professional drafts.
+    if brief.professional_draft:
+        await professional_drafts.insert_one({
+            "_id": brief_id,
+            "owner_id": owner_id,
+            "text": brief.professional_draft,
+        })
+    await briefs_collection.insert_one(document)
+    return serialize_brief(document, brief.professional_draft)
 
 
 async def list_projects(owner_id: ObjectId, page: int) -> ProjectPage:
@@ -82,7 +92,13 @@ async def get_brief(brief_id: str, owner_id: ObjectId) -> BriefResponse | None:
         "owner_id": owner_id,
     })
 
-    return serialize_brief(document) if document is not None else None
+    if document is None:
+        return None
+    draft = await professional_drafts.find_one(
+        {"_id": document["_id"], "owner_id": owner_id},
+        {"text": 1},
+    )
+    return serialize_brief(document, draft["text"] if draft is not None else "")
 
 
 async def update_brief(
@@ -103,7 +119,7 @@ async def update_brief(
         },
         {
             "$set": {
-                **changes.model_dump(),
+                **changes.model_dump(exclude={"professional_draft"}),
                 "status": status,
                 "updated_at": datetime.now(timezone.utc),
             },
@@ -112,7 +128,7 @@ async def update_brief(
         return_document=ReturnDocument.AFTER,
     )
 
-    return serialize_brief(document) if document is not None else None
+    return serialize_brief(document, changes.professional_draft) if document is not None else None
 
 
 async def delete_brief(brief_id: str, owner_id: ObjectId) -> bool:
@@ -124,4 +140,6 @@ async def delete_brief(brief_id: str, owner_id: ObjectId) -> bool:
         "owner_id": owner_id,
     })
 
+    if result.deleted_count == 1:
+        await professional_drafts.delete_one({"_id": ObjectId(brief_id), "owner_id": owner_id})
     return result.deleted_count == 1
