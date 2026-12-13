@@ -1,3 +1,4 @@
+import { copyBrief, evidence } from "./briefEvidence.js";
 import { openWorkspace, saveSection, patchChecklist } from "./workspace";
 import { useAuth } from "./authContext";
 import { readBriefRevision, saveBriefRevision } from "./briefRevision";
@@ -312,7 +313,7 @@ function scoreBrief(summary, data, answers = [], pairs = []) {
     // Milestones are local review guidelines. Scores keep growing beyond them.
     const label=!total?"Needs detail":total<15?"Early draft":total<30?"Developing":
         unresolved.length||weak.length||!clearCount||!sum("evidence")||!actors||!goal?"Needs review":"Ready for review";
-    return {total,label,checks,unresolved:unresolved.length,unclear:unclear.length,topics:topics.size};
+    return {total,label,checks,openTopics:unresolved.map(([,label])=>label),unresolved:unresolved.length,unclear:unclear.length,topics:topics.size};
 }
 
 
@@ -605,6 +606,8 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const scoreChange = previousScore === null ? null : readiness.total - previousScore;
     const scoreNote = scoreChange === null ? "" : scoreChange === 0 ? "Score unchanged"
         : (scoreChange > 0 ? "+" : "−") + Math.abs(scoreChange) + (Math.abs(scoreChange) === 1 ? " point" : " points");
+    const latestPairs = localRevision.readinessAnswers ?? priorAnswers;
+    const exportFacts = evidence(data, originalRequest, latestPairs, briefBody);
     const decisionSummary = [readiness.total+" points", readiness.label, scoreNote].filter(Boolean).join(" · ");
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
     const excludedSuggestionTitles = JSON.stringify([...new Set([
@@ -945,6 +948,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     />
                     <section className="board-recommendations" aria-labelledby="board-recommendations-title">
                         <h3 id="board-recommendations-title"><i className="bi bi-stars" aria-hidden="true" />AI recommendations</h3>
+                        <p className="questions-note">Proposed — Requires client approval</p>
                         {recommendations.length ? <ul>{recommendations.map(([key, idea]) => (
                             <li key={key}>
                                 <div className="board-recommendation-copy">
@@ -1013,6 +1017,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 {suggestionLabel(action, title)}
                             </button>
                         ))}
+                        {action === "Add" && options.length > 0 && <p className="questions-note">Proposed — Requires client approval</p>}
                         {action === "Add" && refreshingSuggestions ? (
                             <p className="empty-state" role="status">Generating suggestions from the updated brief…</p>
                         ) : action === "Add" && refreshError ? (
@@ -1046,6 +1051,9 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 panel={(
                     <div className="dash-card dashboard-readiness-panel" style={{gap:12}}>
                         <h3 style={{margin:0}}>Readiness benchmark</h3>
+                        <p style={{margin:0}}>These points measure how clearly the brief describes the goal, users, scope and testable outcomes. They do not indicate client approval.</p>
+                        {readiness.openTopics.length > 0 && <p style={{margin:0}}>Clarify next · {readiness.openTopics.slice(0,5).join(" · ")}</p>}
+                        <p style={{margin:0}}>Answer open questions and replace vague phrases with observable outcomes. Review the checks below for missing details.</p>
                         <div style={{display:"grid",gap:10}}>
                             {readiness.checks.map(({label,earned,note})=>(
                                 <div key={label} style={{borderTop:"1px solid var(--line)",paddingTop:10}}>
@@ -1199,7 +1207,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 {decisionSummary}
                             </p>
                         </div>
-                        <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(briefText, "Project brief copied.")}>
+                        <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(copyBrief(data, exportFacts), "Project brief copied.")}>
                             <i className="bi bi-copy" aria-hidden="true" />
                         </button>
                         <button className="icon-button" type="button" aria-label="Edit project brief" aria-haspopup="dialog" aria-controls="brief-editor-dialog" onClick={showBriefEditor}>
@@ -1233,7 +1241,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         </div>}
                     </div>
                     <div className="brief-export-dock">
-                    <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
+                    <ProjectDocuments brief={data} originalRequest={originalRequest} answers={latestPairs} summary={briefBody} edited={localRevision.summary !== undefined && !localRevision.suggestionSentences?.length} />
                     </div>
                 </article>
 

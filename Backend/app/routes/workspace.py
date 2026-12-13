@@ -128,7 +128,7 @@ async def ideas(pid: str, body: Ideas, user: User):
     if count <= 0:
         raise HTTPException(409, "All 12 fresh suggestions have been generated.")
     excluded = set(map(key, body.previous + [s["text"] for s in w["suggestions"]]))
-    prompt = f"Suggest {count} concrete new improvements in recommended_ideas. Exclude {sorted(excluded)}. Project brief:\n{body.brief}"
+    prompt = f"Suggest {count} distinct optional improvements in recommended_ideas. Avoid excluded, existing, future-only or rejected scope. Do not assume approval, costs or delivery dates. Exclude {sorted(excluded)}. Project brief:\n{body.brief}"
     if len(prompt)>20000:
         raise HTTPException(422,"Brief and suggestion history too long.")
     try:
