@@ -13,10 +13,11 @@ import RequireSession from "./RequireSession";
 import { splitBriefRequest } from "./briefClarifications";
 import { useBriefId } from "./briefHistory";
 import { exampleBriefs } from "./exampleBriefs";
+import { generateFreshSuggestions, MAX_GENERATED_SUGGESTIONS, MIN_READY_SUGGESTIONS } from "./freshSuggestions";
 import "./Dashboard.css";
 import "./DeliverableBoard.css";
 
-function integrateSuggestions(summary, highlights = new Set()) {
+function integrateSuggestions(summary, highlights = new Set(), targets = new Map()) {
     // Read both newly submitted changes and older saved suggestion blocks.
     const [draft, ...requests] = summary.split(/\r?\n\r?\nRequested changes\r?\n\r?\n/);
     const additions = new Set();
@@ -46,13 +47,20 @@ function integrateSuggestions(summary, highlights = new Set()) {
     const original = parts.slice();
     for (const title of additions) {
         const key = title.toLowerCase().replace(/[.!?]+$/, "");
-        if (!key || parts.join("").toLowerCase().includes(key)) continue;
+        if (!key) continue;
+        const currentDraft = parts.join("");
+        const existing = currentDraft.toLowerCase().indexOf(key);
+        if (existing >= 0) {
+            targets.set(normalizedTitle(title), currentDraft.slice(existing, existing + key.length));
+            continue;
+        }
         const label = /^[A-Z][a-z]/.test(title) ? title[0].toLowerCase() + title.slice(1) : title;
         const [sentence, related] = phrases.get(key) || [
             "The project should include " + label.replace(/[.!?]+$/, "") + ".",
             null,
         ];
-        if (parts.join("").includes(sentence)) continue;
+        targets.set(normalizedTitle(title), sentence);
+        if (currentDraft.includes(sentence)) continue;
         highlights.add(sentence);
         const words = key.match(/\p{L}{4,}/gu) || [];
         let best = 0;
@@ -89,15 +97,45 @@ function suggestionTarget(text, title) {
     return best;
 }
 
+function prepareScopeEdit(item) {
+    const wording = item.replacement.trim();
+    const currentLabel = item.label || item.title;
+    const quantity = /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)*)(\s+)([\p{L}][\p{L}-]*)/u;
+    const previous = currentLabel.match(quantity);
+    const next = wording.match(new RegExp(`^${quantity.source}$`, "u"));
+    const numberOnly = /^\d+(?:[.,]\d+)*$/.test(wording);
+    const sameUnit = next && previous && next[3].toLowerCase() === previous[3].toLowerCase();
+    if (!numberOnly && !sameUnit) return { ...item, replacement: wording, updatedLabel: wording, updatedTarget: wording };
+
+    const targetMatch = previous && [...item.target.matchAll(new RegExp(quantity.source, "gu"))].filter((match) => (
+        match[1] === previous[1] && match[3].toLowerCase() === previous[3].toLowerCase()
+    ));
+    if (!targetMatch || targetMatch.length !== 1) {
+        throw new Error("Couldn’t identify the quantity to change. Use the pencil button to edit the brief directly.");
+    }
+
+    const match = targetMatch[0];
+    const [target, , spacing, unit] = match;
+    const value = numberOnly ? wording : next[1];
+    const replacement = value + spacing + unit;
+    return {
+        ...item,
+        target,
+        replacement,
+        updatedTarget: item.target.slice(0, match.index) + replacement + item.target.slice(match.index + target.length),
+        updatedLabel: currentLabel.slice(0, previous.index) + value + currentLabel.slice(previous.index + previous[1].length),
+    };
+}
+
 function reviseScope(text, selected) {
     const changes = selected.filter(item => item.action !== "Add").map(item => {
         const target = item.target.trim();
         const start = text.indexOf(target);
         if (!target || start < 0 || start !== text.lastIndexOf(target))
-            throw new Error("Enter a unique phrase from the brief for “" + item.title + "”.");
+            throw new Error("Couldn’t identify unique wording for “" + item.title + "”. Use the pencil button to make this change directly.");
         const replacement = item.action === "Edit" ? item.replacement.trim() : "";
         if (item.action === "Edit" && (!replacement || replacement === target))
-            throw new Error("Enter new wording for “" + item.title + "”.");
+            throw new Error("Enter different wording for “" + item.title + "” in the change box.");
         return { start, end: start + target.length, replacement };
     }).sort((a,b) => b.start - a.start);
     let boundary = text.length;
@@ -398,6 +436,8 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const [board, setBoard] = useState(() => readBoard(boardKey));
     const [expandedTile, setExpandedTile] = useState("");
     const [selectedSuggestions, setSelectedSuggestions] = useState([]);
+    const [suggestionRefresh, setSuggestionRefresh] = useState({ key: "", error: "" });
+    const [suggestionRetry, setSuggestionRetry] = useState(0);
     const [revisionPending, setRevisionPending] = useState(false);
     const [briefDraft, setBriefDraft] = useState({ title: "", summary: "" });
     const [localRevision, setLocalRevision] = useState(() => readBriefRevision(briefId));
@@ -469,33 +509,57 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const deliverableTitles = new Set(deliverables.map(({ title }) => normalizedTitle(title)));
     const recommendations = [...new Map(recommendationsFor(data).map((idea) => [normalizedTitle(idea.title), idea]))]
         .filter(([key]) => !deliverableTitles.has(key) && !board.dismissed.includes(key));
-    const scopeItems = [...new Map([
-        ...deliverables.map(({ title }) => title),
-        ...(data.confirmed_requirements || []).map(({ requirement }) => requirement),
-    ].filter((item) => typeof item === "string" && item.trim())
-        .map((item) => [normalizedTitle(item), item.trim()])).values()];
-    const scopeTitles = new Set(scopeItems.map(normalizedTitle));
-    const applied = new Set(localRevision.appliedSuggestions || []);
     const history = priorAnswers.find(item => item.question === "Requested brief changes")?.answer || "";
-    for (const row of history.split(/\r?\n/)) {
-        if (row.startsWith("• Add: ")) applied.add("Add:" + normalizedTitle(row.slice(7)));
+    const applied = new Set(localRevision.appliedSuggestions || []);
+    const addedSuggestions = new Map();
+    for (const block of history.split(/\r?\n\r?\n/)) {
+        if (!block.startsWith("Selected improvements:\n")) continue;
+        for (const row of block.split(/\r?\n/).slice(1)) {
+            if (!row.startsWith("• Add: ")) continue;
+            const title = row.slice(7).trim();
+            if (!title) continue;
+            const key = normalizedTitle(title);
+            addedSuggestions.set(key, title);
+            applied.add("Add:" + key);
+        }
     }
+    const scopeItems = new Map([
+        ...[...deliverables.map(({ title }) => title), ...(data.confirmed_requirements || []).map(({ requirement }) => requirement)]
+            .filter((title) => typeof title === "string" && title.trim())
+            .map((title) => [normalizedTitle(title), title.trim()]),
+        ...addedSuggestions,
+    ]);
     const available = (action, title) => !applied.has(action + ":" + normalizedTitle(title));
-    const newSuggestions = recommendations.filter(([key]) => !scopeTitles.has(key) && available("Add", key)).map(([, { title }]) => title);
-    const removable = scopeItems.filter(title => available("Remove", title));
-    const editable = removable.filter(title => available("Edit", title));
+    const pendingSuggestions = (ideas) => [...new Map(ideas.map(({ title }) => [normalizedTitle(title), title]))]
+        .filter(([key]) => !scopeItems.has(key) && !board.dismissed.includes(key) && available("Add", key))
+        .map(([, title]) => title);
+    const recommendedTitles = pendingSuggestions(recommendations.map(([, idea]) => idea));
+    const freshTitles = localRevision.freshSuggestions || [];
+    const newSuggestions = [...new Set([...recommendedTitles,
+        ...pendingSuggestions(freshTitles.map(title => ({ title }))),
+    ])];
+    const removable = [...scopeItems.values()].filter(title => available("Remove", title));
     const missingCount = data.missing_decisions?.length || 0;
     const unclearCount = data.unclear_wording?.length || 0;
     const openCount = missingCount + unclearCount;
     const requestText = originalRequest || "No original request was saved with this brief.";
     const generatedBrief = data.professional_draft?.trim();
     const highlights = new Set(localRevision.suggestionSentences || []);
-    // Recover additions saved before this dashboard tracked highlights.
-    if (!localRevision.suggestionSentences && localRevision.summary) {
-        const blocks = history.split(/\r?\n\r?\n/).filter(block => block.startsWith("Selected improvements:"));
-        if (blocks.length) integrateSuggestions([generatedBrief || originalRequest, ...blocks].join("\n\nRequested changes\n\n"), highlights);
+    const suggestionTargets = new Map();
+    // Recover the exact wording of additions from revisions saved before targets were stored.
+    const untrackedAdditions = [...addedSuggestions].filter(([key]) => !localRevision.addedSuggestionTargets?.[key]);
+    if (untrackedAdditions.length) {
+        const additions = untrackedAdditions.map(([, title]) => "• Add: " + title).join("\n");
+        integrateSuggestions(
+            (generatedBrief || originalRequest) + "\n\nRequested changes\n\nSelected improvements:\n" + additions,
+            localRevision.suggestionSentences ? new Set() : highlights,
+            suggestionTargets,
+        );
     }
-    const briefBase = integrateSuggestions(localRevision.summary ?? (generatedBrief || originalRequest), highlights);
+    for (const [key, target] of Object.entries(localRevision.addedSuggestionTargets || {})) {
+        suggestionTargets.set(key, target);
+    }
+    const briefBase = integrateSuggestions(localRevision.summary ?? (generatedBrief || originalRequest), highlights, suggestionTargets);
     const activeHighlights = [...highlights].filter(sentence => briefBase.includes(sentence));
     const answerBullets = clarificationBullets(localRevision, data.client_questions || [], priorAnswers);
     const briefBody = [briefBase, answerBullets.map(answer => "• " + answer).join("\n")].filter(Boolean).join("\n\n");
@@ -518,6 +582,51 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         : (scoreChange > 0 ? "+" : "−") + Math.abs(scoreChange) + (Math.abs(scoreChange) === 1 ? " point" : " points");
     const decisionSummary = [readiness.total+" points", readiness.label, scoreNote].filter(Boolean).join(" · ");
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
+    const excludedSuggestionTitles = JSON.stringify([...new Set([
+        ...recommendationsFor(data).map(({ title }) => title),
+        ...scopeItems.values(),
+        ...board.dismissed,
+        ...(localRevision.seenSuggestions || []),
+        ...freshTitles,
+    ])]);
+    const remainingSuggestionBudget = MAX_GENERATED_SUGGESTIONS - freshTitles.length;
+    const refillCount = Math.min(remainingSuggestionBudget, MIN_READY_SUGGESTIONS - newSuggestions.length);
+    const refreshKey = briefId && brief && briefBody.trim() && refillCount > 0 && !revisionPending && !saving
+        ? JSON.stringify([briefText, excludedSuggestionTitles, refillCount, suggestionRetry])
+        : "";
+    const refreshError = suggestionRefresh.key === refreshKey ? suggestionRefresh.error : "";
+    const refreshingSuggestions = Boolean(refreshKey && !refreshError);
+
+    useEffect(() => {
+        if (!refreshKey) return undefined;
+        let current = true;
+        // Defer the request so React's development effect replay does not send it twice.
+        const timer = window.setTimeout(async () => {
+            setSuggestionRefresh({ key: refreshKey, error: "" });
+            const [currentBrief, excludedTitles, count] = JSON.parse(refreshKey);
+            const previous = JSON.parse(excludedTitles);
+            try {
+                const titles = await generateFreshSuggestions(briefId, currentBrief, previous, count, () => current);
+                if (!current) return;
+                const latest = readBriefRevision(briefId);
+                const savedTitles = latest.freshSuggestions || [];
+                const seen = new Set([...(latest.seenSuggestions || []), ...savedTitles].map(normalizedTitle));
+                const additions = titles.filter(title => !seen.has(normalizedTitle(title)))
+                    .slice(0, Math.max(0, MAX_GENERATED_SUGGESTIONS - savedTitles.length));
+                setLocalRevision(saveBriefRevision(briefId, {
+                    freshSuggestions: [...savedTitles, ...additions],
+                    seenSuggestions: [...new Set([...(latest.seenSuggestions || []), ...previous, ...additions])],
+                }));
+            } catch (error) {
+                if (current) setSuggestionRefresh({ key: refreshKey, error: error.message });
+            }
+        }, 0);
+        return () => {
+            current = false;
+            window.clearTimeout(timer);
+        };
+    }, [briefId, refreshKey]);
+
 
     function showNotice(message, kind = "success") {
         setNotice({ message, kind });
@@ -660,17 +769,23 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         setEditingIndex(-1);
     }
 
+    function suggestionLabel(action, title) {
+        const key = normalizedTitle(title);
+        return action === "Add" ? title : localRevision.editedSuggestionLabels?.[key] || localRevision.editedPhrases?.[key] || title;
+    }
+
     function toggleSuggestion(action, title) {
         setSelectedSuggestions((current) => {
             const previous = current.find((item) => item.title === title);
-            const remaining = current.filter((item) => item.title !== title);
-            const target = localRevision.editedPhrases?.[normalizedTitle(title)] || suggestionTarget(briefBase, title);
-            return previous?.action === action ? remaining : [...remaining, { action, title, target, replacement: "" }];
+            const remaining = current.filter((item) => item.title !== title &&
+                !(action === "Edit" && item.action === "Edit"));
+            const key = normalizedTitle(title);
+            const trackedTarget = localRevision.editedPhrases?.[key] || suggestionTargets.get(key);
+            const target = addedSuggestions.has(key)
+                ? trackedTarget && briefBase.includes(trackedTarget) ? trackedTarget : ""
+                : trackedTarget || suggestionTarget(briefBase, title);
+            return previous?.action === action ? remaining : [...remaining, { action, title, target, label: suggestionLabel(action, title) }];
         });
-    }
-
-    function changePhrase(title, field, value) {
-        setSelectedSuggestions(items => items.map(item => item.title === title ? { ...item, [field]: value } : item));
     }
 
     function focusOverviewTile(tile) {
@@ -860,7 +975,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
 
     const suggestionTiles = [
         { name: "new-suggestions", action: "Add", label: "New suggestions", icon: "bi-plus-circle", options: newSuggestions, empty: "No new suggestions for this brief." },
-        { name: "edit-suggestions", action: "Edit", label: "Edit suggestions", icon: "bi-pencil-square", options: editable, empty: "No scope items to edit." },
+        { name: "edit-suggestions", action: "Edit", label: "Edit suggestions", icon: "bi-pencil-square", options: removable, empty: "No scope items to edit." },
         { name: "remove-suggestions", action: "Remove", label: "Remove suggestions", icon: "bi-dash-circle", options: removable, empty: "No scope items to remove." },
     ];
     const suggestionCards = Object.fromEntries(suggestionTiles.map(({ name, action, label, icon, options, empty }) => {
@@ -868,16 +983,26 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         return [name, (
             <OverviewTile key={name} name={name} label={label} icon={icon}
                 expanded={expandedTile === name} onToggle={toggleOverviewTile}
-                detail={`${options.length} available`}
+                detail={`${options.length} available${action === "Add" && refreshingSuggestions ? " · Generating with AI…" : ""}`}
                 panel={(
                     <div className="dash-card dashboard-suggestion-options">
-                        {options.length ? options.map((title) => (
+                        {options.map((title) => (
                             <button key={title} type="button" disabled={saving || revisionPending}
                                 aria-pressed={selectedSuggestions.some((item) => item.action === action && item.title === title)}
                                 onClick={() => toggleSuggestion(action, title)}>
-                                {title}
+                                {suggestionLabel(action, title)}
                             </button>
-                        )) : <p className="empty-state">{empty}</p>}
+                        ))}
+                        {action === "Add" && refreshingSuggestions ? (
+                            <p className="empty-state" role="status">Generating suggestions from the updated brief…</p>
+                        ) : action === "Add" && refreshError ? (
+                            <>
+                                <p className="empty-state" role="alert">{refreshError}</p>
+                                <button type="button" onClick={() => setSuggestionRetry((attempt) => attempt + 1)}>Retry AI suggestions</button>
+                            </>
+                        ) : action === "Add" && briefId && remainingSuggestionBudget <= 0 ? (
+                            <p className="empty-state">This project has reached its limit of {MAX_GENERATED_SUGGESTIONS} AI suggestions.</p>
+                        ) : !options.length && <p className="empty-state">{empty}</p>}
                     </div>
                 )}
             >
@@ -956,8 +1081,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
             )}
 
             <section className="workspace-brief-page" hidden={view !== "brief"} aria-label="Project brief workspace">
-                <article className="dash-card request-card workspace-text-card" aria-labelledby="request-preview-title"
-                    style={selectedSuggestions.some(item => item.action !== "Add") ? { maxBlockSize: "none" } : undefined}>
+                <article className="dash-card request-card workspace-text-card" aria-labelledby="request-preview-title">
                     <header className="card-heading request-card-heading">
                         <span className="card-icon"><i className="bi bi-chat-left-text" aria-hidden="true" /></span>
                         <h2 id="request-preview-title">Request</h2>
@@ -966,25 +1090,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         </button>
                     </header>
                     <RequestPreview request={requestText} />
-                    {selectedSuggestions.some(item => item.action !== "Add") && (
-                        <div style={{maxHeight:"12rem", overflowY:"auto", flexShrink:0, marginBottom:8}}>
-                            {selectedSuggestions.filter(item => item.action !== "Add").map(item => (
-                                <fieldset key={item.title} disabled={revisionPending || saving}
-                                    style={{border:"1px solid #dfcbb8", borderRadius:10, padding:10, minWidth:0}}>
-                                    <legend>{item.action} · {item.title}</legend>
-                                    <label>Exact wording to {item.action === "Edit" ? "replace" : "remove"}
-                                        <textarea rows={2} style={{display:"block",width:"100%",font:"inherit",boxSizing:"border-box"}}
-                                            placeholder="Paste a unique phrase from the editable brief"
-                                            value={item.target} onChange={e => changePhrase(item.title,"target",e.target.value)} />
-                                    </label>
-                                    {item.action === "Edit" && <label>New wording
-                                        <textarea rows={2} style={{display:"block",width:"100%",font:"inherit",boxSizing:"border-box"}}
-                                            value={item.replacement} onChange={e => changePhrase(item.title,"replacement",e.target.value)} />
-                                    </label>}
-                                </fieldset>
-                            ))}
-                        </div>
-                    )}
                     <RequestChanges
                         originalRequest={originalRequest}
                         priorAnswers={priorAnswers}
@@ -995,27 +1100,30 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         pending={revisionPending}
                         setPending={setRevisionPending}
                         disabled={saving}
-                        onApply={(revision, revisedRequest) => {
-                            const revised = reviseScope(briefBase, selectedSuggestions);
+                        onApply={({ request, selections, notes }) => {
+                            const changes = selections.map((item) => item.action === "Edit" ? prepareScopeEdit(item) : item);
+                            const revised = reviseScope(briefBase, changes);
                             const nextHighlights = new Set(activeHighlights.filter(sentence => revised.includes(sentence)));
                             const completed = new Set(applied);
                             const editedPhrases = { ...localRevision.editedPhrases };
+                            const editedSuggestionLabels = { ...localRevision.editedSuggestionLabels };
                             const removed = [];
-                            for (const item of selectedSuggestions) {
+                            for (const item of changes) {
                                 const key = normalizedTitle(item.title);
-                                completed.add(item.action + ":" + key);
+                                if (item.action !== "Edit") completed.add(item.action + ":" + key);
                                 if (item.action === "Edit") {
-                                    editedPhrases[key] = item.replacement.trim();
-                                    nextHighlights.add(editedPhrases[key]);
+                                    editedPhrases[key] = item.updatedTarget;
+                                    editedSuggestionLabels[key] = item.updatedLabel;
+                                    nextHighlights.add(item.replacement);
                                 }
                                 if (item.action === "Remove") removed.push(item.target.trim());
                             }
-                            const extra = selectedSuggestions.length ? revision.split("\n\n").slice(1).join("\n\n") : revision;
-                            const additions = selectedSuggestions.filter(item => item.action === "Add").map(item => "• Add: " + item.title);
-                            const notes = [additions.length ? "Selected improvements:\n" + additions.join("\n") : "", extra].filter(Boolean).join("\n\n");
-                            const summary = notes ? integrateSuggestions(revised + "\n\nRequested changes\n\n" + notes, nextHighlights) : revised;
-                            updateRevision({ request: revisedRequest, summary, suggestionSentences: [...nextHighlights],
-                                appliedSuggestions: [...completed], editedPhrases, removed });
+                            const additions = selections.filter(item => item.action === "Add").map(item => "• Add: " + item.title);
+                            const summaryNotes = [additions.length ? "Selected improvements:\n" + additions.join("\n") : "", notes].filter(Boolean).join("\n\n");
+                            const nextTargets = new Map(suggestionTargets);
+                            const summary = summaryNotes ? integrateSuggestions(revised + "\n\nRequested changes\n\n" + summaryNotes, nextHighlights, nextTargets) : revised;
+                            updateRevision({ request, summary, suggestionSentences: [...nextHighlights],
+                                appliedSuggestions: [...completed], addedSuggestionTargets: Object.fromEntries(nextTargets), editedPhrases, editedSuggestionLabels, removed });
                             showNotice(briefId ? "Changes saved to this project in this browser." : "Changes applied to the example brief.");
                         }}
                     />

@@ -1,10 +1,20 @@
 .project-export-button {
-    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     anchor-name: --project-export;
-    padding-inline: 12px;
-    border-radius: 6px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--red);
+    border-radius: 999px;
+    background: var(--brick-fill);
+    color: var(--field);
+    box-shadow: var(--paper-shadow);
+    font-size: 1rem;
+    font-weight: 650;
 }
-.project-export-chevron { font-size: .7rem; }
+.project-export-button:hover { background: var(--red-hover); }
 .project-export-options {
     min-width: 172px;
     max-width: calc(100% - 24px);

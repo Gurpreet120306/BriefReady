@@ -40,8 +40,16 @@
 .workspace-index a:hover { background: var(--ochre-paper); color: var(--red); }
 .workspace-index a[aria-current="page"] { background: var(--rose); color: var(--red); }
 .workspace-index a:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
-.brief-export-dock { display: flex; justify-content: flex-end; flex: none; margin-block-start: 8px; }
-.brief-export-dock .project-export-button { min-width: 44px; height: 44px; gap: 0; padding: 0 12px; border-radius: 999px; box-shadow: var(--paper-shadow); }
+.brief-card {
+    --brief-card-inset: clamp(15px, 2.2vw, 28px);
+    position: relative;
+}
+.brief-export-dock {
+    position: absolute;
+    inset-inline-end: calc(var(--brief-card-inset) + 6px);
+    inset-block-end: var(--brief-card-inset);
+    z-index: 1;
+}
 .dashboard-page h2[tabindex] { scroll-margin-top: 18px; }
 .dashboard-page h2[tabindex]:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
 .workspace-brief-page:not([hidden]) {
@@ -325,7 +333,19 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .checklist-footnote { margin-top: 10px; }
 .checklist-footnote i { margin-right: 5px; }
 .saving-label { margin-left: 8px; color: var(--red); font-weight: 650; }
-.brief-copy { display: grid; align-content: start; gap: 10px; font-size: .95rem; line-height: 1.55; }
+.brief-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 10px;
+    min-inline-size: 0;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    padding-block-end: 52px;
+    padding-inline-end: 4px;
+    font-size: .95rem;
+    line-height: 1.55;
+}
 .brief-copy p { margin: 0; }
 .brief-title { margin: 0; font: 500 clamp(1.2rem, 1.8vw, 1.45rem)/1.25 var(--heading-font); text-wrap: wrap; }
 .brief-summary { white-space: pre-wrap; }
@@ -577,7 +597,8 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     font-size: .875rem;
     white-space: nowrap;
 }
-:is(.project-export-button, .request-composer-submit):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
+.project-export-button:is(:hover, :focus-visible) .expand-button-label,
+.request-composer-submit:is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
     max-inline-size: 10rem;
     margin-inline-start: 6px;
     visibility: visible;
@@ -594,3 +615,4 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 
 .dashboard-suggestion-options { max-height: 240px; overflow: auto; }
 .dashboard-suggestion-options p { margin: 0; }
+

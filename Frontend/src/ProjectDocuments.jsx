@@ -1,53 +1,12 @@
 import { srsPreview, srsPdf } from "./srsExport";
-import { useRef, useState } from "react";
-import { createDocx, createPdf } from "./projectFileExports";
+import { useEffect, useRef, useState } from "react";
+import { createDocx } from "./projectFileExports";
 import { API_BASE_URL } from "./briefApi";
 
-function items(values) {
-    return values.length ? values.map((value) => "- " + value).join("\n") : "- None recorded.";
-}
-
-function openDecisions(brief) {
-    return [
-        ...(brief.unclear_wording || []).map(({ quote, reason }) => `“${quote}” — ${reason}`),
-        ...(brief.missing_decisions || []).map(({ topic, description }) => `${topic}: ${description}`),
-    ];
-}
-
-function clarificationText(answers) {
-    return answers.map(({ question, answer }) => `${question} — ${answer}`);
-}
-
-function generateProjectDocument(type, brief, originalRequest, answers, summary) {
-    const deliverables = brief.deliverables || [];
-    const confirmed = [...new Set([
-        ...(brief.confirmed_requirements || []).map(({ requirement }) => requirement),
-        ...deliverables.filter(({ status }) => status === "confirmed").map(({ title }) => title),
-    ].filter(Boolean))];
-    const suggested = deliverables.filter(({ status }) => status !== "confirmed").map(({ title }) => title);
-    const decisions = openDecisions(brief);
-
-    const sections = type === "srs" ? [
-        ["Purpose and scope", originalRequest || "No original request was saved."],
-        ["Confirmed requirements", confirmed.map((requirement, index) => `REQ-${String(index + 1).padStart(2, "0")}: ${requirement}`)],
-        ["Proposed scope", suggested],
-        ["Answered clarifications", clarificationText(answers)],
-        ["Open decisions", decisions],
-    ] : [
-        ["Project summary", summary || originalRequest || "No project summary was saved."],
-        ["Confirmed scope", confirmed],
-        ["Suggested deliverables", suggested],
-        ["Answered clarifications", clarificationText(answers)],
-        ["Open decisions", decisions],
-    ];
-    const label = type === "srs" ? "Software Requirements Specification" : "Project brief";
-    const slug = (brief.title || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
-    const title = brief.title || "Project";
-    const content = [`# ${title}`, label, ...sections.map(([heading, body]) => (
-        `## ${heading}\n\n${Array.isArray(body) ? items(body) : body}`
-    ))].join("\n\n");
-    return { type, title, label, sections, content, filename: `${slug}-${type}` };
-}
+const DOCUMENT_GENERATORS = {
+    brief: { label: "Generate AI brief", title: "AI-generated project brief", path: "build-document", icon: "bi-file-earmark-text" },
+    srs: { label: "Generate AI SRS", title: "AI-generated SRS", path: "srs", icon: "bi-file-earmark-code" },
+};
 
 export default function ProjectDocuments({ brief, originalRequest, answers, summary }) {
     const dialog = useRef(null);
@@ -55,96 +14,72 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
     const [documentPreview, setDocumentPreview] = useState(null);
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState("");
+    const [documentType, setDocumentType] = useState("brief");
     const [generating, setGenerating] = useState(false);
     const running = useRef(null);
-    const cached = useRef(null);
+    const generator = DOCUMENT_GENERATORS[documentType];
 
-    async function generateSrs() {
-        if (generating || exporting) return;
-        const controller = new AbortController();
-        running.current = controller;
-        setGenerating(true);
-        setExportError("");
-        try {
-            if (!brief.id) throw new Error("Save the project first.");
-            const response = await fetch(API_BASE_URL + "/api/v1/briefs/" + encodeURIComponent(brief.id) + "/srs", {
-                method:"POST", credentials:"include", signal:controller.signal,
-                headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({summary,version:brief.version,original:originalRequest || "",
-                    clarifications:clarificationText(answers.filter(a=>!["Requested brief changes","Current project brief"].includes(a.question))).join("\n")}),
-            });
-            const data = await response.json().catch(()=>null);
-            if (!response.ok || !data?.functions?.length) throw new Error(typeof data?.detail==="string" ? data.detail : "Check the SRS service and project length.");
-            if (!controller.signal.aborted) setDocumentPreview(srsPreview(data,brief));
-        } catch(error) {
-            if (!controller.signal.aborted) setExportError(error.message);
-        } finally {
-            if (running.current === controller) setGenerating(false);
-        }
-    }
+    useEffect(() => () => running.current?.abort(), []);
 
-    async function buildBrief() {
+    async function generateDocument(type) {
+        if (exporting || running.current) return;
         exportOptions.current?.hidePopover();
-        running.current?.abort();
-        const controller = new AbortController();
-        running.current = controller;
+        setDocumentType(type);
         setDocumentPreview(null);
         setExportError("");
+        if (!dialog.current.open) dialog.current.showModal();
+
+        if (!brief.id) {
+            setExportError("Save a project before generating this document.");
+            return;
+        }
+
+        const controller = new AbortController();
+        running.current = controller;
         setGenerating(true);
-        dialog.current?.showModal();
         try {
-            if (!brief.id) throw new Error("Save a project before creating a client project brief.");
-            const body = JSON.stringify({
-                summary, version: brief.version, original: originalRequest || "",
-                clarifications: clarificationText(answers.filter(a => !["Requested brief changes", "Current project brief"].includes(a.question))).join("\n"),
+            const clarifications = answers
+                .filter(({ question }) => !["Requested brief changes", "Current project brief"].includes(question))
+                .map(({ question, answer }) => `${question} — ${answer}`)
+                .join("\n");
+            const path = DOCUMENT_GENERATORS[type].path;
+            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(brief.id)}/${path}`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ summary, version: brief.version, original: originalRequest || "", clarifications }),
+                signal: controller.signal,
             });
-            const key = "briefready-client:" + brief.id;
-            if (cached.current?.source === key + body) {
-                setDocumentPreview(cached.current.preview);
-                return;
-            }
-            const response = await fetch(API_BASE_URL + "/api/v1/briefs/" + encodeURIComponent(brief.id) + "/build-document", {
-                method: "POST", credentials: "include", headers: {"Content-Type":"application/json"},
-                body, signal: controller.signal,
-            });
-            const doc = await response.json().catch(() => null);
+            const data = await response.json().catch(() => null);
             if (controller.signal.aborted) return;
-            if ([429,502,503,504].includes(response.status) && summary?.trim()) {
-                const basic = basicPreview(brief, summary);
-                basic.warning = typeof doc?.detail === "string" ? doc.detail : "Build service unavailable (HTTP " + response.status + ").";
-                setDocumentPreview(basic);
-                return;
+            const valid = type === "brief" ? data?.overview?.length : data?.functions?.length;
+            if (!response.ok || !valid) {
+                throw new Error(typeof data?.detail === "string" ? data.detail : "The AI document could not be generated. Try again.");
             }
-            if (!response.ok || !doc?.overview) throw new Error(typeof doc?.detail === "string" ? doc.detail : "Check your sign-in, brief length and build export API.");
-            const preview = clientPreview(doc, brief.title);
-            cached.current = {source:key + body, preview};
-            setDocumentPreview(preview);
+            setDocumentPreview(type === "brief" ? clientPreview(data, brief.title) : srsPreview(data, brief));
         } catch (error) {
-            if (controller.signal.aborted) return;
-            if (error instanceof TypeError && summary?.trim()) {
-                const basic = basicPreview(brief, summary);
-                basic.warning = "Could not complete the build export. Check the backend connection.";
-                setDocumentPreview(basic);
-            } else setExportError(error.message || "Unable to generate the client brief.");
+            if (!controller.signal.aborted) setExportError(error.message || "The AI document could not be generated.");
         } finally {
-            if (running.current === controller) setGenerating(false);
+            if (running.current === controller) {
+                running.current = null;
+                setGenerating(false);
+            }
         }
     }
 
-    function openDocument(type) {
-        exportOptions.current?.hidePopover();
-        setExportError("");
-        setDocumentPreview(generateProjectDocument(type, brief, originalRequest, answers, summary));
-        dialog.current?.showModal();
+    function cancelGeneration() {
+        if (dialog.current?.open) return;
+        running.current?.abort();
+        running.current = null;
+        setGenerating(false);
     }
 
     async function downloadDocument(format) {
         setExporting(true);
         setExportError("");
         try {
-            const file = documentPreview.type === "ai-srs" && format === "pdf" ? await srsPdf(documentPreview)
-                : documentPreview.type === "build" ? await buildPdf(documentPreview)
-                : format === "pdf" ? await createPdf(documentPreview)
+            const file = format === "pdf"
+                ? await (documentPreview.type === "ai-srs" ? srsPdf(documentPreview) : buildPdf(documentPreview))
                 : format === "docx" ? await createDocx(documentPreview)
                 : new Blob([documentPreview.content], { type: "text/markdown;charset=utf-8" });
             const url = URL.createObjectURL(file);
@@ -164,51 +99,36 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
 
     return (
         <>
-            <button type="button" className="button button-primary project-export-button" popoverTarget="project-export-options" aria-label="Export" title="Export">
+            <button type="button" className="project-export-button" popoverTarget="project-export-options" aria-label="Export">
                 <i className="bi bi-box-arrow-up" aria-hidden="true" />
                 <span className="expand-button-label" aria-hidden="true">Export</span>
             </button>
             <div ref={exportOptions} id="project-export-options" className="project-export-options" popover="auto" role="group" aria-label="Export a document">
-                <button type="button" onClick={buildBrief}>
-                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />Client project brief (AI)
-                </button>
-                <button type="button" onClick={() => openDocument("brief")}>
-                    <i className="bi bi-file-earmark-text" aria-hidden="true" />Project brief
-                </button>
-                <button type="button" onClick={() => openDocument("srs")}>
-                    <i className="bi bi-file-earmark-code" aria-hidden="true" />SRS document
-                </button>
+                {Object.entries(DOCUMENT_GENERATORS).map(([type, { label, icon }]) => (
+                    <button key={type} type="button" onClick={() => generateDocument(type)}>
+                        <i className={`bi ${icon}`} aria-hidden="true" />{label}
+                    </button>
+                ))}
             </div>
-            <dialog ref={dialog} className="project-document-dialog" aria-labelledby="project-document-title" onClose={() => running.current?.abort()}>
+            <dialog ref={dialog} className="project-document-dialog" aria-labelledby="project-document-title" onClose={cancelGeneration}>
                 <header className="card-heading">
-                    <h2 id="project-document-title">{documentPreview?.label || "Client project brief"}</h2>
+                    <h2 id="project-document-title">{generator.title}</h2>
                     <button type="button" className="icon-button" onClick={() => dialog.current.close()} aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
                 </header>
-                {generating && <p role="status">{documentPreview ? "Generating requirements and acceptance tests…" : "Preparing your client project brief…"}</p>}
-                {!documentPreview && exportError && <p role="alert">{exportError} <button type="button" onClick={buildBrief}>Retry</button></p>}
+                {generating && <p role="status">{documentType === "brief" ? "Generating your project brief…" : "Generating your SRS…"}</p>}
+                {!documentPreview && exportError && (
+                    <>
+                        <p className="project-download-status" role="alert">{exportError}</p>
+                        {brief.id && <button className="button button-secondary" type="button" onClick={() => generateDocument(documentType)}>Retry</button>}
+                    </>
+                )}
                 {documentPreview && (
                     <>
-                        {documentPreview.warning && <div role="alert" style={{padding:12, background:"var(--rose)",borderRadius:8}}>
-                            {documentPreview.warning} This basic PDF contains the editable brief only.
-                            <button type="button" disabled={exporting} className="button button-secondary" onClick={buildBrief}>Retry AI generation</button>
-                        </div>}
-                        {documentPreview.type === "srs" && (
-                            <section aria-label="Engineering template" style={{padding:16,background:"var(--rose)",borderRadius:10}}>
-                                <button type="button" className="button button-primary" disabled={generating || exporting} onClick={generateSrs}>Generate SRS from this brief (AI)</button>
-                                <p>Uses the saved editable text and clarifications. Review the draft before sharing.</p>
-                                <h3 style={{margin:0}}>Reusable SRS template</h3>
-                                <p style={{margin:"8px 0 12px"}}>15 fillable pages with example requirements, test cases and approval records. Download a copy for your team.</p>
-                                <a className="button button-primary" href={import.meta.env.BASE_URL + "SRS-Template.pdf"} download="SRS-Template.pdf">
-                                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />Download SRS template
-                                </a>
-                            </section>
-                        )}
-                        {documentPreview.type === "srs" && <h3 style={{margin:"12px 0 0"}}>Current project specification</h3>}
                         <pre>{documentPreview.content}</pre>
                         <div className="brief-actions">
                             <button type="button" className="button button-primary" disabled={exporting || generating} onClick={() => downloadDocument("pdf")}>Download PDF</button>
-                            {documentPreview.type !== "build" && <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("docx")}>Download Word (.docx)</button>}
-                            {["srs","ai-srs"].includes(documentPreview.type) && <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("md")}>Download Markdown</button>}
+                            <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("docx")}>Download Word (.docx)</button>
+                            {documentPreview.type === "ai-srs" && <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("md")}>Download Markdown</button>}
                         </div>
                         {exporting && <p className="project-download-status" role="status">Creating file…</p>}
                         {exportError && <p className="project-download-status" role="alert">{exportError}</p>}
@@ -217,10 +137,6 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
             </dialog>
         </>
     );
-}
-
-function basicPreview(brief, summary) {
-    return { type:"basic", title:brief.title || "Project brief", label:"Basic project brief", sections:[["Summary",summary]], content:summary, filename:"basic-project-brief" };
 }
 
 async function buildPdf(preview) {
@@ -244,16 +160,22 @@ async function buildPdf(preview) {
 
 function clientPreview(doc, project) {
     const name = !project || /^project brief$/i.test(project) ? "" : project;
-    const content = [
-        doc.subtitle, "At a glance", ...doc.overview, "The problem and the goal", doc.problem, doc.goal, doc.success,
-        "What you will get", ...doc.features.map(row=>row.join(" · ")), "What is not included", "Proposed, for your agreement", doc.excluded, doc.later,
-        "How it will work", doc.journey.join(" → "), "Timeline",
-        ...doc.phases.map((row,i)=>["Discovery","Design","Build","Testing","Launch","Support"][i]+" · "+row.join(" · ")),
-        "Responsibilities", ...doc.responsibilities.map(row=>row.join(" · ")), "Investment", ...doc.costs,
-        "Risks and assumptions", ...doc.risks.map(row=>row.join(" · ")), "Keeping in touch", ...doc.contact,
-        "Next steps and sign-off", ...doc.actions
-    ].join("\n\n");
-    return {type:"build",label:"Client project brief",doc,name,content,
+    const phaseNames = ["Discovery", "Design", "Build", "Testing", "Launch", "Support"];
+    const sections = [
+        ["At a glance", [doc.subtitle, ...doc.overview].join("\n\n")],
+        ["The problem and the goal", [doc.problem, doc.goal, doc.success].join("\n\n")],
+        ["What you will get", doc.features.map((row) => row.join(" · "))],
+        ["What is not included", ["Proposed, for your agreement", doc.excluded, doc.later].join("\n\n")],
+        ["How it will work", doc.journey.join(" → ")],
+        ["Timeline", doc.phases.map((row, index) => [phaseNames[index], ...row].join(" · "))],
+        ["Responsibilities", doc.responsibilities.map((row) => row.join(" · "))],
+        ["Investment", doc.costs],
+        ["Risks and assumptions", doc.risks.map((row) => row.join(" · "))],
+        ["Keeping in touch", doc.contact],
+        ["Next steps and sign-off", doc.actions],
+    ];
+    const content = sections.map(([heading, body]) => [heading, ...(Array.isArray(body) ? body : [body])].join("\n\n")).join("\n\n");
+    return { type: "build", label: "Client project brief", title: name || "Project brief", doc, name, sections, content,
         filename:(name || "Project").replace(/[^\p{L}\p{N}]+/gu,"-").slice(0,64)+"-client-brief"};
 }
 

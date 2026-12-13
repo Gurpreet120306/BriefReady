@@ -9,6 +9,7 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
     const [changes, setChanges] = useState("");
     const [attachment, setAttachment] = useState(null);
     const [error, setError] = useState("");
+    const edit = selected.find(({ action }) => action === "Edit");
     const busy = disabled || pending;
     const hasChanges = Boolean(selected.length || changes.trim() || attachment);
 
@@ -46,10 +47,14 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
             const fileText = attachment ? await attachment.text() : "";
             if (controller.signal.aborted) return;
 
+            const wording = changes.trim();
+            if (edit && !wording) throw new Error("Enter the new wording in the change box.");
+            const reference = fileText.trim() ? `Reference file (${attachment.name}):\n${fileText}` : "";
+            const notes = [edit ? "" : wording, reference].filter(Boolean).join("\n\n");
             const revision = [
                 selected.length ? `Selected improvements:\n${selected.map(({ action, title }) => `• ${action}: ${title}`).join("\n")}` : "",
-                changes.trim(),
-                fileText.trim() ? `Reference file (${attachment.name}):\n${fileText}` : "",
+                edit ? `New wording for ${edit.title}\n${wording}` : "",
+                notes,
             ].filter(Boolean).join("\n\n");
             if (!revision) throw new Error("The attachment is empty. Enter a change or choose another file.");
 
@@ -68,7 +73,8 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
             // Yield for the pending button to render before committing the local revision.
             await new Promise((resolve) => window.setTimeout(resolve, 250));
             if (controller.signal.aborted) return;
-            onApply(revision, projectRequest);
+            const selections = selected.map((item) => item === edit ? { ...item, replacement: wording } : item);
+            onApply({ request: projectRequest, selections, notes });
             reset();
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure.message);
@@ -83,13 +89,13 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
             <div className="request-composer">
                 {selected.length > 0 && (
                     <div className="request-chips" role="group" aria-label="Selected improvements">
-                        {selected.map(({ action, title }) => (
-                            <button key={title} type="button" aria-label={`Deselect ${action.toLowerCase()} suggestion for ${title}`}
+                        {selected.map(({ action, title, label = title }) => (
+                            <button key={title} type="button" aria-label={`Deselect ${action.toLowerCase()} suggestion for ${label}`}
                                 disabled={busy} onClick={() => {
                                     onToggleSuggestion(action, title);
                                     textInput.current?.focus({ preventScroll: true });
                                 }}>
-                                <span>{action === "Add" ? title : `${action} ${title}`}</span><i className="bi bi-x-lg" aria-hidden="true" />
+                                <span>{action === "Add" ? title : `${action} ${label}`}</span><i className="bi bi-x-lg" aria-hidden="true" />
                             </button>
                         ))}
                     </div>
@@ -97,12 +103,12 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
                 <textarea
                     ref={textInput}
                     value={changes}
-                    onChange={(event) => setChanges(event.target.value)}
+                    onChange={(event) => { setChanges(event.target.value); setError(""); }}
                     disabled={busy}
                     rows={2}
                     maxLength={MAX_REQUEST_LENGTH}
                     aria-label="Describe changes to the brief"
-                    placeholder="Describe changes to the brief…"
+                    placeholder={edit ? "Type the new wording for the selected suggestion…" : "Describe changes to the brief…"}
                 />
                 <div className="request-composer-toolbar">
                     <div className="request-composer-attachment">
