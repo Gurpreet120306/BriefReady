@@ -1,3 +1,4 @@
+import { saveSection } from "./workspace";
 import { useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
@@ -71,9 +72,10 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
             setAnswers(nextAnswers);
             setDrafts({});
             try {
+                if (briefId) await saveSection(briefId,"answers",nextAnswers);
                 localStorage.setItem(storageKey, JSON.stringify(nextAnswers));
                 setStorageError(false);
-                setStatus("Answers saved in this browser.");
+                setStatus(briefId ? "Answers saved." : "Answers saved in this browser.");
             } catch {
                 setStorageError(true);
                 setStatus("");

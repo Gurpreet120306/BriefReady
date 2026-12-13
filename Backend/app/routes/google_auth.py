@@ -108,6 +108,7 @@ async def google_callback(
             "name": name[:100],
             "email": email,
             "role": role,
+            "provider": "google",
             "google_subject": subject,
             "created_at": datetime.now(timezone.utc),
         }

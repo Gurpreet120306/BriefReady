@@ -1,50 +1,92 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { accountRequest } from "./accountApi";
 
-const profileEvent = "briefready:profile-details";
-const blankProfile = { displayName: "", dateOfBirth: "", organization: "", bio: "", photo: "" };
-const photoPattern = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const guest = "briefready-profile:guest";
+const prefix = "briefready-profile:account:";
+const eventName = "briefready:profile-details";
+const blank = { displayName: "", dateOfBirth: "", organization: "", bio: "", photo: "" };
+const pending = new Map();
 
 export function profileStorageKey(user) {
-    if (user === null) return "briefready-profile:guest";
-    const account = user?.id ?? user?.email;
-    return account == null ? null : `briefready-profile:account:${encodeURIComponent(account)}`;
+    if (user === null) return guest;
+    return user?.id ? prefix + encodeURIComponent(user.id) : null;
 }
 
-function subscribe(listener) {
-    window.addEventListener(profileEvent, listener);
-    window.addEventListener("storage", listener);
-    return () => {
-        window.removeEventListener(profileEvent, listener);
-        window.removeEventListener("storage", listener);
-    };
+function localProfile(key) {
+    try {
+        const raw = JSON.parse(localStorage.getItem(key));
+        if (!raw) return null;
+        const value = Object.fromEntries(Object.keys(blank).map(k => [k, typeof raw[k] === "string" ? raw[k] : ""]));
+        if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(value.photo)) value.photo = "";
+        return value;
+    } catch { return null; }
+}
+
+function requestProfile(key, body) {
+    return accountRequest(key.slice(prefix.length), "profile", body);
+}
+
+function load(key) {
+    if (!pending.has(key)) {
+        const task = requestProfile(key).then(data => {
+            const legacy = data.details ? null : localProfile(key);
+            return { ...blank, ...(data.details || legacy), version: data.version, legacy: Boolean(legacy), key };
+        }).finally(() => { if (pending.get(key) === task) pending.delete(key); });
+        pending.set(key, task);
+    }
+    return pending.get(key);
 }
 
 export function useProfileDetails(key) {
-    const snapshot = useSyncExternalStore(subscribe, () => {
-        try {
-            return key ? localStorage.getItem(key) : null;
-        } catch {
-            return null;
+    const [profile, setProfile] = useState(null);
+    useEffect(() => {
+        if (!key) return;
+        let generation = 0;
+        function refresh() {
+            const token = ++generation;
+            if (key === guest) {
+                setProfile({ ...blank, ...localProfile(key), key });
+                return;
+            }
+            load(key).then(value => {
+                if (token === generation) setProfile(value);
+            }).catch(error => {
+                if (token === generation) setProfile(previous =>
+                    previous?.key === key && !previous.error ? previous : { ...blank, key, error: error.message });
+            });
         }
-    });
-
-    try {
-        const saved = JSON.parse(snapshot);
-        const profile = Object.fromEntries(Object.entries(blankProfile).map(([field, fallback]) => [
-            field, typeof saved?.[field] === "string" ? saved[field] : fallback,
-        ]));
-        if (!photoPattern.test(profile.photo)) profile.photo = "";
-        return profile;
-    } catch {
-        return blankProfile;
-    }
+        function changed(event) {
+            if (event.detail.key !== key) return;
+            generation++;
+            setProfile(event.detail);
+        }
+        refresh();
+        window.addEventListener(eventName, changed);
+        window.addEventListener("focus", refresh);
+        return () => {
+            generation++;
+            window.removeEventListener(eventName, changed);
+            window.removeEventListener("focus", refresh);
+        };
+    }, [key]);
+    return profile?.key === key && profile ? profile : { ...blank, loading: Boolean(key) };
 }
 
-export function saveProfileDetails(key, details) {
+export async function saveProfileDetails(key, draft) {
     if (!key) throw new Error("The profile is unavailable.");
-    localStorage.setItem(key, JSON.stringify(details));
-    window.dispatchEvent(new Event(profileEvent));
+    const details = Object.fromEntries(Object.keys(blank).map(field => [field, draft[field]]));
+    let version = draft.version;
+    if (key === guest) {
+        localStorage.setItem(key, JSON.stringify(details));
+    } else {
+        const result = await requestProfile(key, { version, details });
+        version = result.version;
+        pending.delete(key);
+        try { localStorage.removeItem(key); } catch { /* The account copy is saved. */ }
+    }
+    window.dispatchEvent(new CustomEvent(eventName, { detail: { ...details, key, version } }));
 }
+
 
 export async function prepareProfilePhoto(file) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {

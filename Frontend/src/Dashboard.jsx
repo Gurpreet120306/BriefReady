@@ -1,3 +1,4 @@
+import { openWorkspace, saveSection, patchChecklist } from "./workspace";
 import { useAuth } from "./authContext";
 import { readBriefRevision, saveBriefRevision } from "./briefRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -379,7 +380,7 @@ export default function Dashboard() {
     const params = new URLSearchParams(search);
 
     if (briefId) {
-        return <RequireSession><BriefWorkspace key={briefId} briefId={briefId} /></RequireSession>;
+        return <RequireSession><SyncedProject key={briefId} id={briefId} /></RequireSession>;
     }
     if (params.has("example")) {
         const example = exampleBriefs.find(({ slug }) => slug === params.get("example")) ?? exampleBriefs[0];
@@ -402,6 +403,29 @@ export default function Dashboard() {
             </div>
         </main>
     );
+}
+
+function SyncedProject({ id }) {
+    const [ready,setReady] = useState(false);
+    const [error,setError] = useState("");
+    useEffect(() => {
+        let active = true;
+        function report(event) {
+            if (event.detail.id === id) setError(event.detail.message);
+        }
+        window.addEventListener("workspace-error", report);
+        openWorkspace(id, () => active)
+            .then(() => { if (active) setReady(true); })
+            .catch(e => { if (active) setError(e.message); });
+        return () => {
+            active = false;
+            window.removeEventListener("workspace-error", report);
+        };
+    }, [id]);
+    return <>
+        {error && <div role="alert">Sync stopped. {error} Copy unsaved changes before reloading.</div>}
+        {ready ? <BriefWorkspace briefId={id} /> : !error && <p>Loading project…</p>}
+    </>;
 }
 
 function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
@@ -473,9 +497,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     }
 
     useEffect(() => {
+        if (briefId) saveSection(briefId,"board",board);
         try { localStorage.setItem(boardKey, JSON.stringify(board)); }
         catch { /* Board details remain available in this session. */ }
-    }, [boardKey, board]);
+    }, [boardKey, board, briefId]);
 
     useEffect(() => {
         if (!briefId) return undefined;
@@ -654,14 +679,9 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         saveInFlight.current = true;
         setSaving(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`, {
-                method: "PATCH",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ version: data.version, deliverables: nextItems, confirmed_requirements: nextRequirements }),
+            const result = await patchChecklist(briefId, {
+                version: data.version, deliverables: nextItems, confirmed_requirements: nextRequirements,
             });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(result.detail || "Checklist could not be saved.");
             setBrief(result);
             showNotice("Checklist changes saved.");
         } catch (saveError) {

@@ -115,6 +115,7 @@ class ProjectPage(BaseSchema):
 # User-edited brief
 
 class BriefUpdate(BaseSchema):
+    professional_draft: str | None = Field(default=None, max_length=20000)
 
     version: int = Field(ge=1)
 

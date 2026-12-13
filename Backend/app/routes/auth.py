@@ -112,6 +112,7 @@ async def register(payload: RegisterInput, request: Request) -> UserResponse:
         "name": name,
         "email": email,
         "role": payload.role,
+        "provider": "email",
         "password_salt": salt,
         "password_hash": password_hash,
         "created_at": datetime.now(timezone.utc),
