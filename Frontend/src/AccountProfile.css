@@ -1,6 +1,6 @@
 .account-profile {
     min-width: 0;
-    color: #20352f;
+    color: var(--ink);
 }
 
 .account-profile-row {
@@ -20,7 +20,10 @@
 .account-profile-link {
     flex: 1;
     min-height: 44px;
-    border-radius: 5px;
+    padding-inline: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--sheet);
 }
 
 .account-profile-link:hover, .account-profile-link.active {
@@ -32,13 +35,17 @@
     display: grid;
     flex: 0 0 34px;
     place-items: center;
+    width: 34px;
     height: 34px;
+    overflow: hidden;
     border-radius: 50%;
-    background: #dff2e9;
-    color: #21634e;
+    background: var(--rose);
+    color: var(--red);
     font-size: 12px;
     font-weight: 700;
 }
+
+.account-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
 .account-profile-copy {
     display: grid;
@@ -53,7 +60,7 @@
 }
 
 .account-profile-copy small {
-    color: #566c62;
+    color: var(--muted);
     font-size: 11px;
 }
 
@@ -66,27 +73,35 @@
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #21634e;
+    color: var(--red);
 }
 
 .account-profile-sign-out:hover {
-    background: #edf6f1;
+    background: var(--rose);
 }
 
 .account-profile-sign-out:focus-visible {
-    outline: 2px solid #21634e;
+    outline: 2px solid var(--red);
     outline-offset: 2px;
 }
 
 .account-profile-error {
     margin: 4px 0 0;
-    color: #a12626;
+    color: var(--red);
     font-size: 12px;
 }
 
 @media (width > 700px) {
     .left-sidebar-collapsed .sidebar-profile .account-profile-copy {
         display: none;
+    }
+
+    .left-sidebar-collapsed .sidebar-profile .account-profile-link {
+        box-sizing: border-box;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
     }
 
     .left-sidebar-collapsed .sidebar-profile .account-profile-row {

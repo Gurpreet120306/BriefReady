@@ -85,9 +85,9 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
 
     return (
         <>
-            <button type="button" className="button button-primary project-export-button" popoverTarget="project-export-options">
-                <i className="bi bi-box-arrow-up" aria-hidden="true" />Export
-                <i className="bi bi-chevron-down project-export-chevron" aria-hidden="true" />
+            <button type="button" className="button button-primary project-export-button" popoverTarget="project-export-options" aria-label="Export" title="Export">
+                <i className="bi bi-box-arrow-up" aria-hidden="true" />
+                <span className="expand-button-label" aria-hidden="true">Export</span>
             </button>
             <div ref={exportOptions} id="project-export-options" className="project-export-options" popover="auto" role="group" aria-label="Export a document">
                 <button type="button" onClick={() => openDocument("brief")}>

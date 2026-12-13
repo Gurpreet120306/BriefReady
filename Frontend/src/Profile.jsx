@@ -1,11 +1,130 @@
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
+import { prepareProfilePhoto, profileStorageKey, saveProfileDetails, useProfileDetails } from "./profileDetails";
 import "./Profile.css";
+
+function todayForDateInput() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function ProfileDetails({ user, storageKey }) {
+    const saved = useProfileDetails(storageKey);
+    const [draft, setDraft] = useState(null);
+    const [status, setStatus] = useState("");
+    const [error, setError] = useState("");
+    const [readingPhoto, setReadingPhoto] = useState(false);
+    const photoInput = useRef(null);
+    const details = draft ?? saved;
+    const name = details.displayName || user?.name || "Guest profile";
+
+    function update(field, value) {
+        setDraft((current) => ({ ...(current ?? saved), [field]: value }));
+        setStatus("");
+        setError("");
+    }
+
+    async function choosePhoto(event) {
+        const file = event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+
+        setError("");
+        setStatus("");
+        setReadingPhoto(true);
+        try {
+            update("photo", await prepareProfilePhoto(file));
+        } catch (photoError) {
+            setError(photoError.name === "Error" ? photoError.message : "This image could not be opened. Choose another photo.");
+        } finally {
+            setReadingPhoto(false);
+        }
+    }
+
+    function saveProfile(event) {
+        event.preventDefault();
+        if (!draft || readingPhoto) return;
+        const next = {
+            ...draft,
+            displayName: draft.displayName.trim(),
+            organization: draft.organization.trim(),
+            bio: draft.bio.trim(),
+        };
+
+        try {
+            saveProfileDetails(storageKey, next);
+            setDraft(null);
+            setError("");
+            setStatus("Profile saved in this browser.");
+        } catch {
+            setStatus("");
+            setError("This browser could not save your profile. Your edits are still in the form.");
+        }
+    }
+
+    return (
+        <section className="profile-details" aria-labelledby="profile-name">
+            <div className="profile-identity">
+                <div className="profile-avatar" aria-hidden="true">
+                    {details.photo ? <img src={details.photo} alt="" /> : <i className="bi bi-person" />}
+                </div>
+                <div>
+                    <h2 id="profile-name">{name}</h2>
+                    <p>{user ? user.email : "Guest profile · Saved in this browser"}</p>
+                </div>
+            </div>
+            <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details">
+                <div className="profile-photo-actions">
+                    <input ref={photoInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
+                    <button className="button button-secondary" type="button" disabled={readingPhoto}
+                        onClick={() => photoInput.current?.click()}>
+                        <i className="bi bi-image" aria-hidden="true" />
+                        {readingPhoto ? "Preparing photo…" : details.photo ? "Change profile picture" : "Add profile picture"}
+                    </button>
+                    {details.photo && <button className="button button-quiet" type="button" disabled={readingPhoto}
+                        onClick={() => update("photo", "")}>Remove photo</button>}
+                    <p>JPG, PNG, or WebP up to 8 MB.</p>
+                </div>
+                <div className="profile-fields">
+                    <label htmlFor="profile-display-name">Display name
+                        <input id="profile-display-name" autoComplete="nickname" maxLength={80}
+                            placeholder={user?.name || "Name shown on your profile"} value={details.displayName}
+                            onChange={(event) => update("displayName", event.target.value)} />
+                    </label>
+                    <label htmlFor="profile-dob">Date of birth
+                        <input id="profile-dob" type="date" autoComplete="bday" max={todayForDateInput()} value={details.dateOfBirth}
+                            onChange={(event) => update("dateOfBirth", event.target.value)} />
+                    </label>
+                    <label htmlFor="profile-organization">Organization
+                        <input id="profile-organization" autoComplete="organization" maxLength={100} value={details.organization}
+                            onChange={(event) => update("organization", event.target.value)} />
+                    </label>
+                    <label className="profile-bio" htmlFor="profile-bio">Bio
+                        <textarea id="profile-bio" rows={3} maxLength={300} value={details.bio}
+                            onChange={(event) => update("bio", event.target.value)} />
+                    </label>
+                </div>
+                <div className="profile-form-footer">
+                    <p>Optional details. Saved in this browser.</p>
+                    <button className="button button-primary" type="submit" disabled={!draft || readingPhoto}>Save profile</button>
+                </div>
+                {status && <p className="profile-message" role="status">{status}</p>}
+                {error && <p className="profile-message profile-error" role="alert">{error}</p>}
+            </form>
+            {user === null && <div className="profile-actions">
+                <Link to="/login" className="button button-secondary">Sign in <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
+                <Link to="/register" className="button button-quiet">Create an account</Link>
+            </div>}
+        </section>
+    );
+}
 
 export default function Profile() {
     const { user } = useAuth();
-    const checkingSession = user === undefined;
-    const accountStatus = checkingSession ? "Checking session…" : user ? "Signed in" : "Signed out";
+    const storageKey = profileStorageKey(user);
 
     return (
         <main className="profile-page">
@@ -15,23 +134,8 @@ export default function Profile() {
                 <span aria-current="page">Profile</span>
             </nav>
             <h1>Profile</h1>
-            <section className="profile-details" aria-labelledby="profile-name">
-                <div className="profile-identity">
-                    <div className="profile-avatar" aria-hidden="true"><i className="bi bi-person" /></div>
-                    <div>
-                        <h2 id="profile-name">{user?.name ?? (checkingSession ? "Your profile" : "Guest profile")}</h2>
-                        {user === null && <p>Sign in to view your account details.</p>}
-                    </div>
-                </div>
-                <dl className="profile-facts">
-                    <div><dt>Account status</dt><dd>{accountStatus}</dd></div>
-                    <div><dt>Email address</dt><dd>{user?.email ?? (user === null ? "Unavailable in guest mode" : "—")}</dd></div>
-                </dl>
-                {user === null && <div className="profile-actions">
-                    <Link to="/login" className="button button-primary">Sign in <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
-                    <Link to="/register" className="button button-secondary">Create an account</Link>
-                </div>}
-            </section>
+            {user === undefined ? <p role="status">Checking session…</p>
+                : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>
     );
 }

@@ -1,5 +1,7 @@
+import { useAuth } from "./authContext";
+import { readBriefRevision, saveBriefRevision } from "./briefRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
 import RequestPreview from "./RequestPreview";
@@ -10,48 +12,9 @@ import { API_BASE_URL } from "./briefApi";
 import RequireSession from "./RequireSession";
 import { splitBriefRequest } from "./briefClarifications";
 import { useBriefId } from "./briefHistory";
+import { exampleBriefs } from "./exampleBriefs";
 import "./Dashboard.css";
 import "./DeliverableBoard.css";
-
-const exampleBrief = {
-    title: "E-commerce website",
-    original_request: "Build a modern e-commerce website with payment integration. I need it ASAP.",
-    professional_draft: "Develop a modern e-commerce website with integrated payments. The client has requested a quick turnaround.",
-    confirmed_requirements: [
-        { requirement: "E-commerce website", source_quote: "e-commerce website" },
-        { requirement: "Payment integration", source_quote: "payment integration" },
-    ],
-    recommended_ideas: [
-        { title: "Test the payment failure flow", reason: "Confirm that customers can retry checkout without placing duplicate orders." },
-        { title: "Define the order confirmation email", reason: "Agree on what customers receive after a successful purchase." },
-    ],
-    unclear_wording: [
-        { quote: "modern", reason: "Design direction needs an example or preference." },
-        { quote: "ASAP", reason: "A specific launch date is needed." },
-    ],
-    missing_decisions: [
-        { topic: "Number of pages", description: "No pages were specified." },
-        { topic: "Budget", description: "No budget range was provided." },
-        { topic: "Content ownership", description: "Who supplies product copy and images?" },
-        { topic: "Acceptance criteria", description: "How will the finished work be approved?" },
-    ],
-    deliverables: [
-        { title: "E-commerce website", status: "confirmed", source_quote: "e-commerce website", completed: false },
-        { title: "Payment integration", status: "confirmed", source_quote: "payment integration", completed: false },
-        { title: "Home page", status: "needs_clarification", completed: false },
-        { title: "Products page", status: "needs_clarification", completed: false },
-        { title: "Cart page", status: "needs_clarification", completed: false },
-        { title: "Checkout page", status: "needs_clarification", completed: false },
-    ],
-    client_questions: [
-        { question: "What date must the site go live?", related_topic: "Delivery deadline" },
-        { question: "Which pages should the site include?", related_topic: "Number of pages" },
-        { question: "What budget range has been approved?", related_topic: "Budget" },
-        { question: "Who supplies product copy and images?", related_topic: "Content ownership" },
-        { question: "Which sites reflect the desired design?", related_topic: "Design direction" },
-        { question: "What tests will the client use to sign off?", related_topic: "Acceptance criteria" },
-    ],
-};
 
 function readinessFor(brief) {
     const confirmed = brief.confirmed_requirements?.length || 0;
@@ -141,13 +104,38 @@ function OverviewTile({ name, label, icon, expanded, onToggle, children, panel, 
 
 export default function Dashboard() {
     const briefId = useBriefId();
+    const { search } = useLocation();
+    const { user } = useAuth();
+    const { lastProjectId } = useOutletContext();
+    const params = new URLSearchParams(search);
+
     if (briefId) {
         return <RequireSession><BriefWorkspace key={briefId} briefId={briefId} /></RequireSession>;
     }
-    return <BriefWorkspace key="example" />;
+    if (params.has("example")) {
+        const example = exampleBriefs.find(({ slug }) => slug === params.get("example")) ?? exampleBriefs[0];
+        return <BriefWorkspace key={example.slug} exampleBrief={example} />;
+    }
+    if (user && lastProjectId) {
+        return <Navigate to={`/dashboard?id=${encodeURIComponent(lastProjectId)}`} replace />;
+    }
+
+    return (
+        <main className="dashboard-page">
+            <div className="dash-card workspace-message">
+                <h1>Workspace</h1>
+                {user === undefined ? <p role="status">Checking your session…</p> : (
+                    <>
+                        <p>Start a brief to bring a project into your workspace.</p>
+                        <div className="brief-actions"><Link className="button button-primary" to="/create">Create brief</Link></div>
+                    </>
+                )}
+            </div>
+        </main>
+    );
 }
 
-function BriefWorkspace({ briefId }) {
+function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const { recordBrief } = useOutletContext();
     const { pathname, search, hash } = useLocation();
     const viewParam = new URLSearchParams(search).get("view");
@@ -174,13 +162,18 @@ function BriefWorkspace({ briefId }) {
     const [editEvidence, setEditEvidence] = useState("");
     const [saving, setSaving] = useState(false);
     const saveInFlight = useRef(false);
-    const boardKey = `briefready-deliverable-board-${briefId || "example"}`;
+    const exampleStorageKey = exampleBrief === exampleBriefs[0] ? "example" : `example-${exampleBrief.slug}`;
+    const boardKey = `briefready-deliverable-board-${briefId || exampleStorageKey}`;
     const [board, setBoard] = useState(() => readBoard(boardKey));
     const [expandedTile, setExpandedTile] = useState("");
     const [selectedSuggestions, setSelectedSuggestions] = useState([]);
     const [revisionPending, setRevisionPending] = useState(false);
     const [briefDraft, setBriefDraft] = useState({ title: "", summary: "" });
-    const [editedBrief, setEditedBrief] = useState(null);
+    const [localRevision, setLocalRevision] = useState(() => readBriefRevision(briefId));
+
+    function updateRevision(changes) {
+        setLocalRevision(briefId ? saveBriefRevision(briefId, changes) : { ...localRevision, ...changes });
+    }
 
     useEffect(() => {
         if (!workspaceReady || previousTarget.current === scrollTarget) return;
@@ -236,7 +229,7 @@ function BriefWorkspace({ briefId }) {
     }, [briefId, title, recordBrief]);
 
     const data = brief || exampleBrief;
-    const { originalRequest, priorAnswers } = splitBriefRequest(data.original_request);
+    const { originalRequest, priorAnswers, technicalLevel } = splitBriefRequest(localRevision.request ?? data.original_request);
     const readiness = useMemo(() => readinessFor(data), [data]);
     const deliverables = data.deliverables || [];
     const areaReadiness = readinessByArea(deliverables);
@@ -254,9 +247,13 @@ function BriefWorkspace({ briefId }) {
     const missingCount = data.missing_decisions?.length || 0;
     const unclearCount = data.unclear_wording?.length || 0;
     const openCount = missingCount + unclearCount;
+    const decisionSummary = openCount
+        ? `${missingCount} missing · ${unclearCount} unclear`
+        : "No open decisions";
     const requestText = originalRequest || "No original request was saved with this brief.";
     const generatedBrief = data.professional_draft?.trim();
-    const briefBody = editedBrief ?? (generatedBrief || originalRequest);
+    const briefBase = localRevision.summary ?? (generatedBrief || originalRequest);
+    const briefBody = [briefBase, localRevision.answersText].filter(Boolean).join("\n\n");
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
     function showNotice(message, kind = "success") {
@@ -422,7 +419,7 @@ function BriefWorkspace({ briefId }) {
     }
 
     function showBriefEditor() {
-        setBriefDraft({ title: data.title || "", summary: briefBody });
+        setBriefDraft({ title: data.title || "", summary: briefBase });
         briefEditorDialog.current.showModal();
     }
 
@@ -435,8 +432,9 @@ function BriefWorkspace({ briefId }) {
         if (saveInFlight.current) return;
         const title = briefDraft.title.trim() || data.title;
         const nextText = briefDraft.summary.trim();
+        try { updateRevision({ summary: nextText }); }
+        catch { showNotice("Could not save the summary in this browser.", "error"); return; }
         setBrief({ ...data, title });
-        setEditedBrief(nextText);
         closeBriefEditor();
         if (briefId && data.version) {
             saveInFlight.current = true;
@@ -451,7 +449,7 @@ function BriefWorkspace({ briefId }) {
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(result.detail || "Could not save the brief.");
                 setBrief(result);
-                showNotice("Brief title saved. Your edited summary is kept in this view.");
+                showNotice("Brief title saved. Your summary is saved in this browser.");
             } catch (saveError) {
                 showNotice(`${saveError.message} Your edit remains on this page.`, "error");
             } finally {
@@ -468,7 +466,7 @@ function BriefWorkspace({ briefId }) {
             <main className="dashboard-page">
                 <div className="dash-card workspace-message" role={error ? "alert" : "status"}>
                     <h1>{error ? "Couldn’t load this brief" : "Loading brief…"}</h1>
-                    {error && <><p>{error}. Check the connection and try again.</p><div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard">View example</Link></div></>}
+                    {error && <><p>{error}. Check the connection and try again.</p><div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard?example=e-commerce">View example</Link></div></>}
                 </div>
             </main>
         );
@@ -692,7 +690,6 @@ function BriefWorkspace({ briefId }) {
                         </Link>
                     ))}
                 </nav>
-                <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
             </div>
 
             {notice && (
@@ -718,17 +715,16 @@ function BriefWorkspace({ briefId }) {
                     <RequestChanges
                         originalRequest={originalRequest}
                         priorAnswers={priorAnswers}
-                        briefText={briefText}
+                        technicalLevel={technicalLevel}
                         selected={selectedSuggestions}
                         onToggleSuggestion={toggleSuggestion}
                         onClearSuggestions={() => setSelectedSuggestions([])}
                         pending={revisionPending}
                         setPending={setRevisionPending}
                         disabled={saving}
-                        onApplyExample={briefId ? undefined : (revision, revisedRequest) => {
-                            setBrief((current) => ({ ...(current || exampleBrief), original_request: revisedRequest }));
-                            setEditedBrief([briefBody, "Requested changes", revision].filter(Boolean).join("\n\n"));
-                            showNotice("Changes applied to the example brief.");
+                        onApply={(revision, revisedRequest) => {
+                            updateRevision({ request: revisedRequest, summary: [briefBase, "Requested changes", revision].filter(Boolean).join("\n\n") });
+                            showNotice(briefId ? "Changes saved to this project in this browser." : "Changes applied to the example brief.");
                         }}
                     />
                 </article>
@@ -779,12 +775,9 @@ function BriefWorkspace({ briefId }) {
                                 <span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span>
                                 <h2 id="project-brief" tabIndex={-1}>Editable project brief</h2>
                             </div>
-                            <div className="brief-readiness-details" aria-label="Open decision counts">
-                                {openCount ? <>
-                                    <span className="brief-status-tag brief-status-missing">{missingCount} missing</span>
-                                    <span className="brief-status-tag brief-status-unclear">{unclearCount} unclear</span>
-                                </> : <span>No open decisions</span>}
-                            </div>
+                            <p className="brief-readiness-details">
+                                {decisionSummary}
+                            </p>
                         </div>
                         <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(briefText, "Project brief copied.")}>
                             <i className="bi bi-copy" aria-hidden="true" />
@@ -797,6 +790,9 @@ function BriefWorkspace({ briefId }) {
                         <h3 className="brief-title">{data.title}</h3>
                         {briefBody && <p className="brief-summary">{briefBody}</p>}
                     </div>
+                    <div className="brief-export-dock">
+                    <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
+                    </div>
                 </article>
 
                 <div className="dashboard-summary" role="group" aria-label="Brief overview">
@@ -806,7 +802,14 @@ function BriefWorkspace({ briefId }) {
                 <div className="dashboard-detail dashboard-questions-full">
                     <ClarificationQuestions
                         briefId={briefId}
+                        exampleStorageKey={exampleStorageKey}
+                        onRevise={(responses) => {
+                            const recorded = priorAnswers.filter(({ question }) => question !== "Requested brief changes" && question !== "Current project brief");
+                            const answersText = [...recorded, ...responses].map(({ question, answer }) => `${question}\n${answer}`).join("\n\n");
+                            updateRevision({ answersText: answersText ? `Clarifications\n\n${answersText}` : "" });
+                        }}
                         items={data.client_questions || []}
+                        technicalLevel={technicalLevel}
                         originalRequest={originalRequest}
                         priorAnswers={priorAnswers}
                     />

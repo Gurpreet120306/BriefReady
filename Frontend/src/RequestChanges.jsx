@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
+import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest } from "./briefClarifications";
 
-export default function RequestChanges({ originalRequest, priorAnswers, briefText, selected, onToggleSuggestion, onClearSuggestions, onApplyExample, pending, setPending, disabled }) {
-    const navigate = useNavigate();
+export default function RequestChanges({ originalRequest, priorAnswers, technicalLevel, selected, onToggleSuggestion, onClearSuggestions, onApply, pending, setPending, disabled }) {
     const fileInput = useRef(null);
     const textInput = useRef(null);
     const inFlight = useRef(null);
@@ -62,23 +60,16 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
             const projectRequest = formatBriefRequest(originalRequest, [
                 ...answers,
                 { question: revisionLabel, answer: [earlierChanges, revision].filter(Boolean).join("\n\n") },
-                ...(onApplyExample ? [] : [{ question: contextLabel, answer: briefText }]),
-            ]);
+            ], technicalLevel);
             if (projectRequest.length > MAX_REQUEST_LENGTH) {
                 throw new Error("The brief and changes exceed 20,000 characters. Shorten the changes or remove the attachment.");
             }
 
-            if (onApplyExample) {
-                // Keep the pending label visible for the example's local update.
-                await new Promise((resolve) => window.setTimeout(resolve, 550));
-                if (controller.signal.aborted) return;
-                onApplyExample(revision, projectRequest);
-                reset();
-                return;
-            }
-
-            const revised = await requestGeneratedBrief(projectRequest, controller.signal);
-            if (!controller.signal.aborted) navigate(`/dashboard?id=${encodeURIComponent(revised.id)}`);
+            // Yield for the pending button to render before committing the local revision.
+            await new Promise((resolve) => window.setTimeout(resolve, 250));
+            if (controller.signal.aborted) return;
+            onApply(revision, projectRequest);
+            reset();
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure.message);
         } finally {
@@ -143,7 +134,7 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                             disabled={busy || !hasChanges}
                         >
                             <i className={`bi ${pending ? "bi-hourglass-split" : "bi-arrow-right"}`} aria-hidden="true" />
-                            <span className="request-composer-submit-label" aria-hidden="true">Applying changes…</span>
+                            <span className="expand-button-label" aria-hidden="true">{pending ? "Applying changes…" : "Apply changes"}</span>
                         </button>
                     </div>
                 </div>

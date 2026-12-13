@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
+import { useState } from "react";
+import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
+import { INTAKE_QUESTION_LIMIT, questionsForIntake } from "./intakePreferences";
 
 const QUESTIONS_PER_BATCH = 3;
 const REVISION_CONTEXT = new Set(["requested brief changes", "current project brief"]);
@@ -15,9 +15,8 @@ function readAnswers(storageKey) {
     }
 }
 
-export default function ClarificationQuestions({ briefId, items, originalRequest, priorAnswers }) {
-    const navigate = useNavigate();
-    const storageKey = `briefready-clarification-answers-${briefId || "example"}`;
+export default function ClarificationQuestions({ briefId, exampleStorageKey, items, technicalLevel, originalRequest, priorAnswers, onRevise }) {
+    const storageKey = `briefready-clarification-answers-${briefId || exampleStorageKey}`;
     const [answers, setAnswers] = useState(() => readAnswers(storageKey));
     const [drafts, setDrafts] = useState({});
     const [generatedKeys, setGeneratedKeys] = useState([]);
@@ -26,14 +25,15 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
     const [status, setStatus] = useState("");
     const [storageError, setStorageError] = useState(false);
     const [revisionError, setRevisionError] = useState("");
-    const [revising, setRevising] = useState(false);
-    const revisionRequest = useRef(null);
 
     const priorQuestionKeys = new Set(priorAnswers.map(({ question }) => questionKey(question)));
-    const unansweredItems = items.filter(({ question }) => !priorQuestionKeys.has(questionKey(question)));
-    const editableQuestions = [...new Map(unansweredItems.map((item) => [JSON.stringify([item.question, item.related_topic]), item]))];
-    const answered = editableQuestions.filter(([key]) => answers[key]);
     const recordedQuestions = priorAnswers.filter(({ question }) => !REVISION_CONTEXT.has(questionKey(question)));
+    const unansweredItems = questionsForIntake(items, technicalLevel)
+        .filter(({ question }) => !priorQuestionKeys.has(questionKey(question)));
+    const remainingLimit = Math.max(0, INTAKE_QUESTION_LIMIT - recordedQuestions.length);
+    const uniqueQuestions = new Map(unansweredItems.map((item) => [JSON.stringify([item.question, item.related_topic]), item]));
+    const editableQuestions = [...uniqueQuestions].slice(0, technicalLevel ? remainingLimit : uniqueQuestions.size);
+    const answered = editableQuestions.filter(([key]) => answers[key]);
     const history = [
         ...answered,
         ...recordedQuestions.map(({ question, answer }) => [`answered:${questionKey(question)}`, { question, recordedAnswer: answer }]),
@@ -46,17 +46,15 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
         drafts[key] !== undefined && drafts[key].trim() !== (answers[key] || "")
     ));
 
-    useEffect(() => () => revisionRequest.current?.abort(), []);
-
     function generateQuestions() {
-        if (!nextBatch.length || revising) return;
+        if (!nextBatch.length) return;
         setGeneratedKeys((current) => [...new Set([...current, ...nextBatch.map(([key]) => key)])]);
         setGenerationStatus(`${nextBatch.length} ${nextBatch.length === 1 ? "question" : "questions"} added.`);
     }
 
-    async function saveAndRevise(event) {
+    function saveAndRevise(event) {
         event.preventDefault();
-        if (revisionRequest.current || (!hasChanges && !answered.length)) return;
+        if (!hasChanges && !answered.length) return;
 
         const nextAnswers = { ...answers };
         for (const [key] of editableQuestions) {
@@ -83,29 +81,17 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
         const responses = editableQuestions.flatMap(([key, { question }]) => (
             nextAnswers[key] ? [{ question, answer: nextAnswers[key] }] : []
         ));
-        if (!responses.length) return;
-
-        const request = formatBriefRequest(originalRequest, [...priorAnswers, ...responses]);
+        const request = formatBriefRequest(originalRequest, [...priorAnswers, ...responses], technicalLevel);
         if (request.length > MAX_REQUEST_LENGTH) {
             setRevisionError("The request and answers exceed 20,000 characters. Shorten your answers and try again.");
             return;
         }
 
-        const controller = new AbortController();
-        revisionRequest.current = controller;
-        setRevising(true);
         try {
-            const revised = await requestGeneratedBrief(request, controller.signal);
-            if (!controller.signal.aborted) {
-                navigate(`/dashboard?id=${encodeURIComponent(revised.id)}#clarification-questions`, {
-                    state: { brief: revised },
-                });
-            }
-        } catch (error) {
-            if (!controller.signal.aborted) setRevisionError(error.message);
-        } finally {
-            if (!controller.signal.aborted) setRevising(false);
-            revisionRequest.current = null;
+            onRevise(responses);
+            if (!storageError) setStatus("Brief updated in this browser.");
+        } catch {
+            setRevisionError("Could not save the revised brief in this browser.");
         }
     }
 
@@ -126,7 +112,6 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
                         aria-label={item.question}
                         rows={1}
                         value={drafts[key] ?? answers[key] ?? ""}
-                        disabled={revising}
                         onChange={(event) => {
                             const value = event.target.value;
                             setDrafts((current) => ({ ...current, [key]: value }));
@@ -158,7 +143,7 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
                         <div className="questions-controls">
                             {editableQuestions.length > 0 && (
                                 <button className="button button-primary" type="button" aria-controls="current-clarification-questions"
-                                    onClick={generateQuestions} disabled={!nextBatch.length || revising}>
+                                    onClick={generateQuestions} disabled={!nextBatch.length}>
                                     {nextBatch.length
                                         ? `Generate ${nextBatch.length} ${nextBatch.length === 1 ? "question" : "questions"}`
                                         : "No new questions"}
@@ -186,12 +171,11 @@ export default function ClarificationQuestions({ briefId, items, originalRequest
                             ) : <p className="questions-note">No answers saved yet.</p>}
                         </section>
                         {status && <p className="questions-note" role="status">{status}</p>}
-                        {revising && <p className="questions-note" role="status">Using your saved answers to create a new brief.</p>}
                         {storageError && <p className="questions-error" role="alert">Browser storage is unavailable. Answers stay in this tab until you leave or reload.</p>}
                         {revisionError && <p className="questions-error" role="alert">{revisionError}</p>}
                         {(visibleQuestions.length > 0 || answered.length > 0) && <div className="questions-footer">
-                            <button className="button button-primary" type="submit" disabled={revising || (!hasChanges && !answered.length)}>
-                                {revising ? "Revising brief…" : "Save and revise brief"}
+                            <button className="button button-primary" type="submit" disabled={!hasChanges && !answered.length}>
+                                Save and revise brief
                             </button>
                         </div>}
                     </>

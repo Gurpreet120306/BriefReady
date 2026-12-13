@@ -46,7 +46,8 @@ export default function Layout() {
         }));
     }, [storageKey, storedHistory]);
 
-    const outletContext = useMemo(() => ({ recordBrief, removeHistoryEntry }), [recordBrief, removeHistoryEntry]);
+    const lastProjectId = history?.[0]?.id;
+    const outletContext = useMemo(() => ({ recordBrief, removeHistoryEntry, lastProjectId }), [recordBrief, removeHistoryEntry, lastProjectId]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>

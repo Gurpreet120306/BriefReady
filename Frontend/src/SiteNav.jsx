@@ -26,7 +26,7 @@ export default function SiteNav() {
                     <a href={sectionHref("faq")} onClick={() => setMenuOpen(false)}>FAQ</a>
                     <a href={sectionHref("feedback")} onClick={() => setMenuOpen(false)}>Feedback</a>
                 </div>
-                {user ? <AccountProfile /> : (
+                {user ? <AccountProfile linkToProfile /> : (
                     <Link to="/login" className="hero-button hero-button-primary nav-sign-in" onClick={() => setMenuOpen(false)}>
                         Sign in
                     </Link>

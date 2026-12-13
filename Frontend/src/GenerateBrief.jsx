@@ -1,19 +1,26 @@
+import { saveBriefRevision } from "./briefRevision";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import GuidedIntake from "./GuidedIntake";
 import SiteNav from "./SiteNav";
 import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
+import { shuffleExamples } from "./exampleBriefs";
+import { formatBriefRequest } from "./briefClarifications";
+import { INTAKE_QUESTION_LIMIT, technicalExperience } from "./intakePreferences";
 import "./Site.css";
 
 const MAX_ATTACHMENTS = 6;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
-const EXAMPLE_REQUEST = "Build a modern e-commerce website with payment integration. I need it ASAP.";
 
 export default function GenerateBrief() {
     const navigate = useNavigate();
     const [projectRequest, setProjectRequest] = useState("");
+    const [technicalLevel, setTechnicalLevel] = useState("");
+    const [examples] = useState(shuffleExamples);
+    const [exampleIndex, setExampleIndex] = useState(-1);
     const [guide, setGuide] = useState(null);
     const [pending, setPending] = useState(false);
+    const [generationStatus, setGenerationStatus] = useState("");
     const [error, setError] = useState("");
     const [attachments, setAttachments] = useState([]);
     const [attachmentError, setAttachmentError] = useState("");
@@ -31,6 +38,13 @@ export default function GenerateBrief() {
             generationRequest.current?.abort();
         };
     }, []);
+
+    function useExample() {
+        const next = (exampleIndex + 1) % examples.length;
+        setExampleIndex(next);
+        setProjectRequest(examples[next].original_request);
+        setError("");
+    }
 
     function addAttachments(event) {
         const selected = Array.from(event.target.files);
@@ -74,9 +88,19 @@ export default function GenerateBrief() {
         navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`, { state: { brief } });
     }
 
+    function cancelGeneration(event) {
+        event.preventDefault();
+        const controller = generationRequest.current;
+        if (!controller) return;
+        generationRequest.current = null;
+        controller.abort();
+        setPending(false);
+        setGenerationStatus("Generation canceled. Your request is still here.");
+    }
+
     async function startBrief(event) {
         event.preventDefault();
-        if (generationRequest.current) return;
+        if (generationRequest.current || !technicalLevel) return;
         const direct = event.nativeEvent.submitter?.value === "direct";
         const request = projectRequest.trim();
         if (request.length < 5 || request.length > MAX_REQUEST_LENGTH) {
@@ -86,6 +110,7 @@ export default function GenerateBrief() {
         const controller = new AbortController();
         generationRequest.current = controller;
         setPending(true);
+        setGenerationStatus("");
         setError("");
         try {
             const references = [];
@@ -93,24 +118,28 @@ export default function GenerateBrief() {
                 const text = await file.text().then((value) => value.trim()).catch(() => {
                     throw new Error(`Could not read ${file.name}. Remove it and try again.`);
                 });
+                if (controller.signal.aborted) return;
                 if (text) references.push(`Reference file: ${file.name}\n${text}`);
             }
             const fullRequest = [request, ...references].join("\n\n");
-            if (fullRequest.length > MAX_REQUEST_LENGTH) {
+            const preparedRequest = formatBriefRequest(fullRequest, [], technicalLevel);
+            if (preparedRequest.length > MAX_REQUEST_LENGTH) {
                 setError("The request and text attachments exceed 20,000 characters. Shorten the request or remove a text attachment.");
                 return;
             }
 
             if (controller.signal.aborted) return;
-            const brief = await requestGeneratedBrief(fullRequest, controller.signal);
+            const brief = await requestGeneratedBrief(preparedRequest, controller.signal);
             if (controller.signal.aborted) return;
             if (direct) openBrief(brief);
             else setGuide({ request: fullRequest, brief });
         } catch (err) {
             if (!controller.signal.aborted) setError(err.message);
         } finally {
-            if (!controller.signal.aborted) setPending(false);
-            generationRequest.current = null;
+            if (!controller.signal.aborted && generationRequest.current === controller) {
+                generationRequest.current = null;
+                setPending(false);
+            }
         }
     }
 
@@ -120,7 +149,6 @@ export default function GenerateBrief() {
             <main className="create-main">
                 <header className="create-heading">
                     <div className="page-width">
-                        <nav className="create-breadcrumb" aria-label="Breadcrumb"><Link to="/">Home</Link><i className="bi bi-chevron-right" aria-hidden="true" /><span aria-current="page">Project intake</span></nav>
                         <h1>Generate a brief</h1>
                         <p>Describe your project and let AI ask follow-up questions, or generate a brief directly.</p>
                     </div>
@@ -131,13 +159,36 @@ export default function GenerateBrief() {
                             <GuidedIntake
                                 initialBrief={guide.brief}
                                 projectRequest={guide.request}
-                                onOpenBrief={openBrief}
+                                technicalLevel={technicalLevel}
+                                onOpenBrief={(brief, responses) => {
+                                    if (responses.length) {
+                                        const answers = responses.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n");
+                                        saveBriefRevision(brief.id, {
+                                            request: formatBriefRequest(guide.request, responses, technicalLevel),
+                                            answersText: `Clarifications\n\n${answers}`,
+                                        });
+                                    }
+                                    openBrief(brief);
+                                }}
                                 onBack={() => {
                                     setGuide(null);
                                     requestAnimationFrame(() => requestField.current?.focus());
                                 }}
                             />
                         ) : <form onSubmit={startBrief} aria-busy={pending}>
+                            <fieldset className="intake-experience" aria-describedby="intake-experience-hint" disabled={pending}>
+                                <legend>How technical should the questions be?</legend>
+                                <p className="request-hint" id="intake-experience-hint">Choose what you’re comfortable answering. Guided intake asks up to {INTAKE_QUESTION_LIMIT} questions.</p>
+                                <div className="intake-experience-options">
+                                    {Object.entries(technicalExperience).map(([level, { label, description }]) => (
+                                        <label key={level}>
+                                            <input type="radio" name="technical-level" value={level} required
+                                                checked={technicalLevel === level} onChange={() => setTechnicalLevel(level)} />
+                                            <span><strong>{label}</strong><small>{description}</small></span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </fieldset>
                             <label htmlFor="project-request">Project request</label>
                             <p className="request-hint" id="project-request-hint">Include the goal, what needs to be delivered, and any constraints you know.</p>
                             <div className="project-request-composer">
@@ -168,20 +219,29 @@ export default function GenerateBrief() {
                                     </ul>
                                 )}
                             </div>
-                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={() => { setProjectRequest(EXAMPLE_REQUEST); setError(""); }} disabled={pending}><i className="bi bi-magic" aria-hidden="true" />Use an example</button><span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span></div>
+                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={useExample} disabled={pending}><i className="bi bi-magic" aria-hidden="true" />{exampleIndex < 0 ? "Use an example" : "Use another example"}</button><span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span></div>
                             <p className="attachment-note" id="attachment-note">Up to six files, 8 MB each. Generation uses the request and plain-text attachments. Images and other files are local references.</p>
                             {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
                             {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
                             <div className="form-submit-row intake-start-actions">
                                 <span><i className="bi bi-lock" aria-hidden="true" /> Remove sensitive details before submitting.</span>
                                 <div className="intake-actions">
-                                    <button type="submit" value="guided" className="hero-button hero-button-primary" disabled={pending}>
-                                        <i className="bi bi-stars" aria-hidden="true" />Start guided brief
-                                    </button>
-                                    <button type="submit" value="direct" className="hero-button hero-button-outline" disabled={pending}>Generate directly</button>
+                                    {pending ? (
+                                        <button type="button" className="hero-button hero-button-outline" onClick={cancelGeneration}>
+                                            <i className="bi bi-x-lg" aria-hidden="true" />Cancel generation
+                                        </button>
+                                    ) : (
+                                        <>
+                                            <button type="submit" value="guided" className="hero-button hero-button-primary">
+                                                <i className="bi bi-stars" aria-hidden="true" />Start guided brief
+                                            </button>
+                                            <button type="submit" value="direct" className="hero-button hero-button-outline">Generate directly</button>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                             {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
+                            {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
                         </form>}
                     </section>
 
@@ -194,7 +254,6 @@ export default function GenerateBrief() {
                                 <li><strong>Confirm what to deliver</strong><span>Edit the brief before you share it.</span></li>
                             </ol>
                         </section>
-                        <Link to="/dashboard" className="back-dashboard"><i className="bi bi-folder2-open" aria-hidden="true" />View the example brief<i className="bi bi-arrow-up-right" aria-hidden="true" /></Link>
                     </aside>
                 </div>
             </main>

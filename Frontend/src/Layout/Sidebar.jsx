@@ -9,10 +9,10 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
     const { user } = useAuth();
     const historyToggle = useRef(null);
     const [historyOpen, setHistoryOpen] = useState(true);
-    const workspaceActive = Boolean(useMatch("/dashboard")) && !activeBriefId;
+    const workspaceActive = Boolean(useMatch("/dashboard/*"));
 
     function removeHistoryEntry(event, id, title) {
-        if (!window.confirm(`Remove “${title}” from History? You can still open it from My Projects.`)) return;
+        if (!window.confirm(`Remove “${title}” from Recent projects? You can still open it from My Projects.`)) return;
         const button = event.currentTarget;
         if (button.matches(":focus-visible")) {
             const row = button.closest("li");
@@ -67,7 +67,7 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                                 aria-controls="sidebar-history-items"
                                 onClick={() => setHistoryOpen((open) => !open)}
                             >
-                                History<i className={`bi ${historyOpen ? "bi-chevron-up" : "bi-chevron-down"}`} aria-hidden="true" />
+                                Recent projects<i className={`bi ${historyOpen ? "bi-chevron-up" : "bi-chevron-down"}`} aria-hidden="true" />
                             </button>
                         </h2>
                         <div className="sidebar-history-items" id="sidebar-history-items" hidden={!historyOpen}>
@@ -87,8 +87,8 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                                             <button
                                                 className="sidebar-history-remove"
                                                 type="button"
-                                                aria-label={`Remove ${title} from history`}
-                                                title="Remove from history"
+                                                aria-label={`Remove ${title} from Recent projects`}
+                                                title="Remove from Recent projects"
                                                 onClick={(event) => removeHistoryEntry(event, id, title)}
                                             >
                                                 <i className="bi bi-x-lg" aria-hidden="true" />
@@ -96,15 +96,20 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                                         </li>
                                     ))}
                                 </ul>
-                            ) : <p>No previous briefs yet.</p>}
+                            ) : <p>No recent projects yet.</p>}
                         </div>
                     </section>
                 )}
                 <div className="sidebar-account">
                     {user ? <AccountProfile linkToProfile /> : (
-                        <NavLink to="/login" className="sidebar-link" aria-label="Sign in">
-                            <i className="bi bi-box-arrow-in-right" aria-hidden="true" /><span>Sign in</span>
-                        </NavLink>
+                        <>
+                            <NavLink to="/profile" className="sidebar-link sidebar-account-link" aria-label="Profile">
+                                <i className="bi bi-person" aria-hidden="true" /><span>Profile</span>
+                            </NavLink>
+                            <NavLink to="/login" className="sidebar-link sidebar-account-link" aria-label="Sign in">
+                                <i className="bi bi-box-arrow-in-right" aria-hidden="true" /><span>Sign in</span>
+                            </NavLink>
+                        </>
                     )}
                 </div>
             </nav>
