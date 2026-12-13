@@ -346,12 +346,9 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 
 .brief-card-heading { gap: 6px; }
 .brief-heading-title { display: flex; align-items: baseline; gap: 8px; }
-<<<<<<< HEAD
-.brief-readiness-details { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
+.brief-readiness-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
 .workspace-decisions-content { display: grid; gap: 14px; }
 .workspace-decisions-content > p { margin: 0; }
-=======
-.brief-readiness-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
 .brief-status-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; line-height: 1.35; }
 .brief-status-missing { background: var(--ochre-paper); color: var(--ochre); }
 .brief-status-unclear { background: var(--rose); color: var(--red); }
@@ -415,7 +412,6 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .decisions-popover-heading h3 { margin: 0; font-size: 1.25rem; }
 .decisions-popover-content { display: grid; gap: 14px; padding: 14px 16px 16px; }
 .decisions-popover-content > p { margin: 0; }
->>>>>>> 4714eb4c41e7fde37c25b6033561c7d45869722d
 .decision-group { --tag-fill: var(--rose); --tag-ink: var(--red); }
 .decision-group-missing { --tag-fill: var(--ochre-paper); --tag-ink: var(--ochre); }
 .decision-group h3 { margin: 0 0 8px; color: var(--muted); font: 700 .85rem/1.5 var(--body-font); }
