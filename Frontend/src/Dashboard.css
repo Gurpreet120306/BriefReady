@@ -71,11 +71,15 @@
 .dashboard-summary {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: clamp(12px, 1.65vw, 24px);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: clamp(14px, 1.7vw, 22px);
 }
-.dashboard-summary:has(.is-expanded) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dashboard-tile-shell { display: flex; flex-direction: column; min-width: 0; }
+.dashboard-summary > .dashboard-tile-shell { position: relative; isolation: isolate; overflow: hidden; min-height: 160px; border-radius: 16px; background: var(--sheet); transition: transform var(--ease), box-shadow var(--ease), border-color var(--ease); }
+.dashboard-summary > .dashboard-tile-shell::before, .dashboard-summary > .dashboard-tile-shell::after { position: absolute; z-index: -1; bottom: -30%; pointer-events: none; content: ""; }
+.dashboard-summary > .dashboard-tile-shell::before { right: -16%; width: 94%; height: 70%; border-radius: 52% 48% 0 0 / 75% 80% 0 0; background: linear-gradient(165deg, #f8e6d6aa, #f4d3b399); transform: rotate(-8deg); }
+.dashboard-summary > .dashboard-tile-shell::after { right: 18%; bottom: -41%; width: 76%; height: 68%; border-radius: 50% 50% 0 0 / 82% 82% 0 0; background: linear-gradient(165deg, #f6e9dcaa, #f1d8c2aa); transform: rotate(-13deg); }
+.dashboard-summary > .dashboard-tile-shell:hover { border-color: var(--field-line); box-shadow: 0 7px 20px #49311d14; transform: translateY(-2px); }
 .dashboard-tile-shell.is-expanded { grid-column: 1 / -1; border-color: var(--field-line); }
 .dashboard-tile-panel { border-top: 1px solid var(--line); container: workspace-sheet / inline-size; }
 .dashboard-tile {
@@ -86,7 +90,7 @@
     width: 100%;
     min-width: 0;
     min-height: 118px;
-    padding: clamp(12px, 1.5vw, 20px);
+    padding: clamp(10px, 1.1vw, 16px);
     border: 0;
     border-radius: 9px;
     background: transparent;
@@ -97,15 +101,19 @@
 .dashboard-tile-shell.is-expanded > .dashboard-tile { min-height: auto; border-radius: 9px 9px 0 0; }
 .dashboard-tile-title {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    font: 600 clamp(1rem, 1.5vw, 1.35rem)/1.2 var(--heading-font);
+    align-items: center;
+    gap: clamp(8px, .9vw, 12px);
+    width: 100%;
+    font: 600 clamp(1.1rem, 1.3vw, 1.25rem)/1.12 var(--heading-font);
 }
-.dashboard-tile-title i { color: var(--red); }
+.dashboard-tile-icon { display: grid; flex: 0 0 clamp(38px, 3.1vw, 46px); width: clamp(38px, 3.1vw, 46px); height: clamp(42px, 3.6vw, 52px); place-items: center; border-inline-end: 2px solid var(--line); color: var(--red); font: 400 clamp(1.35rem, 1.8vw, 1.65rem)/1 var(--body-font); }
+.dashboard-tile-heading { display: grid; min-width: 0; gap: 5px; }
 .dashboard-tile-detail { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.dashboard-tile-heading .dashboard-tile-detail { font-size: clamp(.95rem, 1.1vw, 1.1rem); font-weight: 400; line-height: 1.25; }
 .dashboard-tile:is(:hover, [aria-expanded="true"]) { color: var(--red); }
-.dashboard-tile-chevron { margin-inline-start: auto; font-size: .75rem; }
+.dashboard-tile-chevron { display: grid; flex: 0 0 clamp(38px, 3.1vw, 46px); width: clamp(38px, 3.1vw, 46px); height: clamp(38px, 3.1vw, 46px); margin-inline-start: auto; place-items: center; border-radius: 13px; background: var(--rose); color: var(--ochre); font-size: clamp(.95rem, 1.2vw, 1.1rem); transition: transform var(--ease); }
 .dashboard-tile[aria-expanded="true"] .dashboard-tile-chevron { transform: rotate(180deg); }
+.dashboard-suggestion-selection { color: var(--muted); font-size: .9rem; }
 .dashboard-edit-tile > .dashboard-tile {
     place-content: center;
     background: linear-gradient(155deg, var(--red), var(--red-hover));
@@ -116,7 +124,7 @@
 .dashboard-readiness-ring {
     display: grid;
     place-items: center;
-    justify-self: center;
+    justify-self: end;
     width: clamp(48px, 5.5vw, 70px);
     aspect-ratio: 1;
     border-radius: 50%;
@@ -492,7 +500,6 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .workspace-message { margin-top: 20px; border: 1px solid var(--line); background: var(--sheet); }
 .workspace-message p { margin: 0; color: var(--muted); }
 @media (max-width: 1010px) {
-    .dashboard-summary, .dashboard-summary:has(.is-expanded) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
     .workspace-brief-page:not([hidden]) { grid-template-columns: minmax(0, 1fr); }

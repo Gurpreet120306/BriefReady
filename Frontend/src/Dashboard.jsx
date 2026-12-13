@@ -111,7 +111,7 @@ const briefSections = {
     questions: "clarification-questions",
 };
 
-function OverviewTile({ name, label, icon, expanded, onToggle, children, panel, accessibleLabel }) {
+function OverviewTile({ name, label, icon, expanded, onToggle, children, panel, accessibleLabel, detail }) {
     const triggerId = `overview-tile-${name}`;
     const panelId = `overview-panel-${name}`;
 
@@ -127,10 +127,11 @@ function OverviewTile({ name, label, icon, expanded, onToggle, children, panel, 
                 onClick={() => onToggle(name)}
             >
                 <span className="dashboard-tile-title">
-                    <i className={`bi ${icon}`} aria-hidden="true" />{label}
+                    <span className="dashboard-tile-icon"><i className={`bi ${icon}`} aria-hidden="true" /></span>
+                    <span className="dashboard-tile-heading"><span>{label}</span>{detail && <span className="dashboard-tile-detail">{detail}</span>}</span>
                     <i className="bi bi-chevron-down dashboard-tile-chevron" aria-hidden="true" />
                 </span>
-                {children}
+                {name === "readiness" && children}
             </button>
             <section id={panelId} className="dashboard-tile-panel" aria-labelledby={triggerId} hidden={!expanded}>
                 {panel}
@@ -602,6 +603,7 @@ function BriefWorkspace({ briefId }) {
         return [name, (
             <OverviewTile key={name} name={name} label={label} icon={icon}
                 expanded={expandedTile === name} onToggle={toggleOverviewTile}
+                detail={`${options.length} available`}
                 panel={(
                     <div className="dash-card dashboard-suggestion-options">
                         {options.length ? options.map((title) => (
@@ -614,9 +616,7 @@ function BriefWorkspace({ briefId }) {
                     </div>
                 )}
             >
-                <span className="dashboard-tile-detail">
-                    {selectedCount ? `${selectedCount} selected` : `${options.length} available`}
-                </span>
+                {selectedCount > 0 && <span className="dashboard-suggestion-selection">{selectedCount} selected for review</span>}
             </OverviewTile>
         )];
     }));
@@ -632,6 +632,7 @@ function BriefWorkspace({ briefId }) {
                 expanded={expandedTile === "readiness"}
                 onToggle={toggleOverviewTile}
                 accessibleLabel={`Readiness score, ${readiness}%`}
+                detail={`${readiness}% complete`}
                 panel={(
                     <div className="dash-card dashboard-readiness-panel">
                         <section aria-labelledby="dashboard-readiness-areas">
@@ -799,9 +800,9 @@ function BriefWorkspace({ briefId }) {
                     </div>
                 </article>
 
-                <div className="dashboard-summary" role="group" aria-label="Brief overview">
+                <section className="dashboard-summary" aria-label="Brief overview">
                     {orderedTiles.map((tile) => overviewTiles[tile])}
-                </div>
+                </section>
 
                 <div className="dashboard-detail dashboard-questions-full">
                     <ClarificationQuestions
