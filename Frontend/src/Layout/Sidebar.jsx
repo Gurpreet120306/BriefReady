@@ -11,7 +11,8 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
     const [historyOpen, setHistoryOpen] = useState(true);
     const workspaceActive = Boolean(useMatch("/dashboard")) && !activeBriefId;
 
-    function removeHistoryEntry(event, id) {
+    function removeHistoryEntry(event, id, title) {
+        if (!window.confirm(`Remove “${title}” from History? You can still open it from My Projects.`)) return;
         const button = event.currentTarget;
         if (button.matches(":focus-visible")) {
             const row = button.closest("li");
@@ -93,7 +94,7 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                                                 type="button"
                                                 aria-label={`Remove ${title} from history`}
                                                 title="Remove from history"
-                                                onClick={(event) => removeHistoryEntry(event, id)}
+                                                onClick={(event) => removeHistoryEntry(event, id, title)}
                                             >
                                                 <span aria-hidden="true">×</span>
                                             </button>

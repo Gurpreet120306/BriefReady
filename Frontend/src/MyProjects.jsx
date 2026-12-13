@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { API_BASE_URL } from "./briefApi";
 import "./MyProjects.css";
 
@@ -37,6 +37,7 @@ function ProjectLink({ project, grid }) {
 }
 
 export default function MyProjects() {
+    const { removeHistoryEntry } = useOutletContext();
     const [params, setParams] = useSearchParams();
     const requestedPage = Number(params.get("page") || 1);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -47,6 +48,11 @@ export default function MyProjects() {
     const [filter, setFilter] = useState("all");
     const [view, setView] = useState("grid");
     const [sort, setSort] = useState("updated");
+    const [removing, setRemoving] = useState(false);
+    const [removalError, setRemovalError] = useState("");
+    const [notice, setNotice] = useState("");
+    const removalInFlight = useRef(false);
+    const heading = useRef(null);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -94,6 +100,37 @@ export default function MyProjects() {
         if (page !== 1) goToPage(1);
     }
 
+    async function removeProject(event, project) {
+        if (removalInFlight.current || !library.complete) return;
+        const title = project.title || "Untitled project";
+        if (!window.confirm(`Permanently delete “${title}”? It will be removed from My Projects and History.`)) return;
+
+        const restoreFocus = event.currentTarget.matches(":focus-visible");
+        removalInFlight.current = true;
+        setRemoving(true);
+        setRemovalError("");
+        setNotice("");
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(project.id)}`, {
+                method: "DELETE",
+                credentials: "include",
+            });
+            if (!response.ok && response.status !== 404) {
+                const message = response.status === 401 ? "Your session expired. Sign in and try again." : "Could not delete the project. Try again.";
+                throw new Error(message);
+            }
+            setLibrary((current) => ({ ...current, projects: current.projects.filter(({ id }) => id !== project.id) }));
+            removeHistoryEntry(project.id);
+            setNotice(response.status === 404 ? `“${title}” is no longer available.` : `“${title}” was deleted.`);
+            if (restoreFocus) heading.current?.focus({ preventScroll: true });
+        } catch (failure) {
+            setRemovalError(failure instanceof TypeError ? "Could not connect to BriefReady. Try again." : failure.message);
+        } finally {
+            removalInFlight.current = false;
+            setRemoving(false);
+        }
+    }
+
     const search = query.trim().toLowerCase();
     const filtered = library.projects.filter((project) => {
         const status = project.status === "final" ? "final" : "draft";
@@ -110,7 +147,7 @@ export default function MyProjects() {
     return (
         <main className="projects-library">
             <header className="library-header">
-                <h1>My projects</h1>
+                <h1 ref={heading} tabIndex={-1}>My projects</h1>
                 <div className="library-header-actions">
                     <label className="library-search">
                         <i className="bi bi-search" aria-hidden="true" />
@@ -146,9 +183,25 @@ export default function MyProjects() {
                     ? <Link to="/login" state={{ returnTo: "/projects" }}>Sign in</Link>
                     : <button type="button" onClick={() => { setError(null); setAttempt((value) => value + 1); }}>Try again</button>}
             </div>}
+            {removalError && <p className="library-message" role="alert">{removalError}</p>}
+            {notice && <p className="library-notice" role="status">{notice}</p>}
             {projects.length > 0 && (
                 <ul className={`library-projects${grid ? " library-grid" : " library-list"}`} aria-label="Your projects">
-                    {projects.map((project) => <li key={project.id}><ProjectLink project={project} grid={grid} /></li>)}
+                    {projects.map((project) => (
+                        <li key={project.id}>
+                            <ProjectLink project={project} grid={grid} />
+                            <button
+                                type="button"
+                                className="library-project-remove"
+                                aria-label={`Delete ${project.title || "Untitled project"}`}
+                                title="Delete project"
+                                disabled={removing || !library.complete}
+                                onClick={(event) => removeProject(event, project)}
+                            >
+                                <i className="bi bi-x-lg" aria-hidden="true" />
+                            </button>
+                        </li>
+                    ))}
                 </ul>
             )}
             {!library.complete && !error && <p className="library-loading" role="status">{library.projects.length ? "Loading more projects…" : "Loading projects…"}</p>}

@@ -52,10 +52,6 @@
 }
 .sidebar-history-remove:is(:hover, :focus-visible) { background: var(--rose); color: var(--red); }
 .sidebar-history-remove:focus-visible { outline-offset: 1px; }
-@media (hover: hover) {
-    .sidebar-history-remove { opacity: 0; pointer-events: none; }
-    .sidebar-history-row:is(:hover, :focus-within) .sidebar-history-remove { opacity: 1; pointer-events: auto; }
-}
 .sidebar-account { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 .sidebar-link { display: flex; gap: 9px; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid transparent; color: inherit; font-size: .875rem; font-weight: 650; transition: background-color var(--ease); }
 .sidebar-link:hover { color: var(--ink); background: var(--rose); }

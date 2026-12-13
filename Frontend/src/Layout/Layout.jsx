@@ -37,14 +37,16 @@ export default function Layout() {
         });
     }, [storageKey, storedHistory]);
 
-    function removeHistoryEntry(id) {
+    const removeHistoryEntry = useCallback((id) => {
         if (!storageKey) return;
         setSessionHistory((current) => ({
             ...current,
             // Keep only the ID so opening this project cannot restore the deleted history entry.
             [storageKey]: [{ id, removed: true }, ...(current[storageKey] ?? storedHistory).filter((entry) => entry.id !== id)],
         }));
-    }
+    }, [storageKey, storedHistory]);
+
+    const outletContext = useMemo(() => ({ recordBrief, removeHistoryEntry }), [recordBrief, removeHistoryEntry]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
@@ -55,7 +57,7 @@ export default function Layout() {
                 onRemoveHistoryEntry={removeHistoryEntry}
                 activeBriefId={activeBriefId}
             />
-            <div className="app-content"><Outlet context={recordBrief} /></div>
+            <div className="app-content"><Outlet context={outletContext} /></div>
         </div>
     );
 }
