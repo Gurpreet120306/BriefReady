@@ -250,7 +250,10 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     margin-block-start: 12px;
 }
 .brief-heading-title { display: flex; align-items: baseline; gap: 8px; }
-.brief-readiness-details { margin: 4px 0 0; color: var(--muted); font-size: .8rem; }
+.brief-readiness-details { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--muted); font-size: .8rem; }
+.brief-status-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; line-height: 1.35; }
+.brief-status-missing { background: var(--ochre-paper); color: var(--ochre); }
+.brief-status-unclear { background: var(--rose); color: var(--red); }
 .brief-readiness-ring {
     display: grid;
     place-items: center;
