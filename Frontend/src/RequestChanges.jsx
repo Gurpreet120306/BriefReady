@@ -69,6 +69,9 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
             }
 
             if (onApplyExample) {
+                // Keep the pending label visible for the example's local update.
+                await new Promise((resolve) => window.setTimeout(resolve, 550));
+                if (controller.signal.aborted) return;
                 onApplyExample(revision, projectRequest);
                 reset();
                 return;
@@ -100,7 +103,17 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                         ))}
                     </div>
                 )}
-                <div className="request-composer-field">
+                <textarea
+                    ref={textInput}
+                    value={changes}
+                    onChange={(event) => setChanges(event.target.value)}
+                    disabled={busy}
+                    rows={2}
+                    maxLength={MAX_REQUEST_LENGTH}
+                    aria-label="Describe changes to the brief"
+                    placeholder="Describe changes to the brief…"
+                />
+                <div className="request-composer-toolbar">
                     <div className="request-composer-attachment">
                         <input ref={fileInput} type="file" accept=".txt,.md,.csv,.json" hidden onChange={attachFile} />
                         <button type="button" className="icon-button" aria-label="Attach a text reference" title="Attach a text reference" disabled={busy} onClick={() => fileInput.current?.click()}>
@@ -114,8 +127,8 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                                 <i className="bi bi-x-lg" aria-hidden="true" />
                             </button>
                         )}
+                        {attachment && <p className="request-attachment-name" role="status" title={attachment.name}>{attachment.name}</p>}
                     </div>
-                    <textarea ref={textInput} value={changes} onChange={(event) => setChanges(event.target.value)} disabled={busy} rows={2} maxLength={MAX_REQUEST_LENGTH} aria-label="Describe changes to the brief" placeholder="Describe changes to the brief…" />
                     <div className="request-composer-actions">
                         <button type="button" className="request-composer-reset" disabled={busy || !(selected.length || changes || attachment || error)} onClick={() => {
                             reset();
@@ -125,15 +138,16 @@ export default function RequestChanges({ originalRequest, priorAnswers, briefTex
                             type="submit"
                             className="button button-primary request-composer-submit"
                             aria-label={pending ? "Applying changes" : "Apply changes"}
-                            title={pending ? "Applying changes…" : "Apply changes"}
+                            title={pending ? undefined : "Apply changes"}
                             aria-busy={pending}
                             disabled={busy || !hasChanges}
                         >
                             <i className={`bi ${pending ? "bi-hourglass-split" : "bi-arrow-right"}`} aria-hidden="true" />
+                            <span className="request-composer-submit-label" aria-hidden="true">Applying changes…</span>
                         </button>
                     </div>
                 </div>
-                {attachment && <p className="request-attachment-name" role="status" title={attachment.name}>{attachment.name}</p>}
+                <span className="visually-hidden" role="status">{pending ? "Applying changes…" : ""}</span>
             </div>
             {error && <p className="questions-error" role="alert">{error}</p>}
         </form>

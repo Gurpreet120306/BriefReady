@@ -23,25 +23,20 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
         onRemoveHistoryEntry(id);
     }
 
-    const brand = <Brand key="brand" className="sidebar-brand" />;
-    const toggle = (
-        <button
-            key="toggle"
-            className="sidebar-toggle"
-            type="button"
-            onClick={onToggle}
-            aria-label={collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
-            aria-expanded={!collapsed}
-            aria-controls="workspace-navigation"
-        >
-            <i className="bi bi-layout-sidebar-inset" aria-hidden="true" />
-        </button>
-    );
-
     return (
         <aside className="app-sidebar">
             <div className="sidebar-topline">
-                {collapsed ? [toggle, brand] : [brand, toggle]}
+                <Brand className="sidebar-brand" />
+                <button
+                    className="sidebar-toggle"
+                    type="button"
+                    onClick={onToggle}
+                    aria-label={collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar"}
+                    aria-expanded={!collapsed}
+                    aria-controls="workspace-navigation"
+                >
+                    <i className="bi bi-layout-sidebar-inset" aria-hidden="true" />
+                </button>
             </div>
             <nav id="workspace-navigation" className="sidebar-nav" aria-label="Workspace navigation">
                 <div className="sidebar-primary">
@@ -96,7 +91,7 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                                                 title="Remove from history"
                                                 onClick={(event) => removeHistoryEntry(event, id, title)}
                                             >
-                                                <span aria-hidden="true">×</span>
+                                                <i className="bi bi-x-lg" aria-hidden="true" />
                                             </button>
                                         </li>
                                     ))}
