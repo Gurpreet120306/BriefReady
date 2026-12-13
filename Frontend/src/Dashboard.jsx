@@ -122,7 +122,7 @@ export default function Dashboard() {
 }
 
 function BriefWorkspace({ briefId }) {
-    const recordBrief = useOutletContext();
+    const { recordBrief } = useOutletContext();
     const [brief, setBrief] = useState(null);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState(null);
