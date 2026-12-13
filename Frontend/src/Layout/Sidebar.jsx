@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, NavLink, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
+import AccountLoading from "../AccountLoading";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
@@ -101,7 +102,7 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                     </section>
                 )}
                 <div className="sidebar-account">
-                    {user ? <AccountProfile linkToProfile /> : (
+                    {user === undefined ? <AccountLoading linkToProfile /> : user ? <AccountProfile linkToProfile /> : (
                         <>
                             <NavLink to="/profile" className="sidebar-link sidebar-account-link" aria-label="Profile">
                                 <i className="bi bi-person" aria-hidden="true" /><span>Profile</span>
