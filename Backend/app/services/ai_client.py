@@ -1,56 +1,32 @@
-
-import httpx
-
-from app.config import settings
+"""Shared Gemini client for initial analysis and professional PDF generation."""
 import logging
+import httpx
+from app.config import settings
 
 
-async def generate_ai_response(
-    system_prompt: str,
-    user_prompt: str
-) -> str:
-
-    headers = {
-        "Authorization": f"Bearer {settings.AI_API_KEY}",
-        "Content-Type": "application/json"
-    }
-
+async def generate_ai_response(system_prompt: str, user_prompt: str) -> str:
+    base = settings.AI_BASE_URL.rstrip("/")
+    if base != "https://generativelanguage.googleapis.com/v1beta" or settings.AI_MODEL != "gemini-3.1-flash-lite":
+        raise ValueError("Check Gemini AI_BASE_URL and AI_MODEL in Backend/.env")
     payload = {
-        "model": settings.AI_MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": user_prompt
-            }
-        ],
-        "temperature": 0.1,
-        "max_completion_tokens": 4096,
-        "response_format": {
-            "type": "json_object"
-        }
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192},
     }
-
-    async with httpx.AsyncClient(
-        timeout=settings.AI_TIMEOUT
-    ) as client:
-
+    async with httpx.AsyncClient(timeout=settings.AI_TIMEOUT) as client:
         response = await client.post(
-            f"{settings.AI_BASE_URL}/chat/completions",
-            headers=headers,
-            json=payload
+            f"{base}/models/{settings.AI_MODEL}:generateContent",
+            headers={"x-goog-api-key": settings.AI_API_KEY},
+            json=payload,
         )
-        if response.is_error:
-            logging.getLogger(__name__).warning(
-                "AI provider returned HTTP %s for model %s",
-                response.status_code,
-                settings.AI_MODEL,
-            )
-        response.raise_for_status()
-
-        data = response.json()
-
-        return data["choices"][0]["message"]["content"]
+    if response.is_error:
+        logging.getLogger(__name__).warning("Gemini HTTP %s", response.status_code)
+    response.raise_for_status()
+    candidates = response.json().get("candidates") or []
+    if not candidates or candidates[0].get("finishReason") != "STOP":
+        raise ValueError("Gemini did not complete the response")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    if not text:
+        raise ValueError("Gemini returned no text")
+    return text

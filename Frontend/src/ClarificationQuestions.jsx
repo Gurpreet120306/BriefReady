@@ -25,6 +25,7 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
     const [status, setStatus] = useState("");
     const [storageError, setStorageError] = useState(false);
     const [revisionError, setRevisionError] = useState("");
+    const [revising, setRevising] = useState(false);
 
     const priorQuestionKeys = new Set(priorAnswers.map(({ question }) => questionKey(question)));
     const recordedQuestions = priorAnswers.filter(({ question }) => !REVISION_CONTEXT.has(questionKey(question)));
@@ -52,8 +53,9 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
         setGenerationStatus(`${nextBatch.length} ${nextBatch.length === 1 ? "question" : "questions"} added.`);
     }
 
-    function saveAndRevise(event) {
+    async function saveAndRevise(event) {
         event.preventDefault();
+        if (revising) return;
         if (!hasChanges && !answered.length) return;
 
         const nextAnswers = { ...answers };
@@ -88,10 +90,15 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
         }
 
         try {
-            onRevise(responses);
-            if (!storageError) setStatus("Brief updated in this browser.");
-        } catch {
-            setRevisionError("Could not save the revised brief in this browser.");
+            setRevising(true);
+            setStatus("Turning your answers into brief instructions…");
+            await onRevise(responses);
+            setStatus("Brief updated in this browser.");
+        } catch (error) {
+            setStatus("");
+            setRevisionError(error.message || "Could not update the brief. Please retry.");
+        } finally {
+            setRevising(false);
         }
     }
 
@@ -109,6 +116,7 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                     <p className="clarification-recorded-answer">{item.recordedAnswer}</p>
                 ) : (
                     <textarea
+                        disabled={revising}
                         aria-label={item.question}
                         rows={1}
                         value={drafts[key] ?? answers[key] ?? ""}
@@ -174,8 +182,8 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                         {storageError && <p className="questions-error" role="alert">Browser storage is unavailable. Answers stay in this tab until you leave or reload.</p>}
                         {revisionError && <p className="questions-error" role="alert">{revisionError}</p>}
                         {(visibleQuestions.length > 0 || answered.length > 0) && <div className="questions-footer">
-                            <button className="button button-primary" type="submit" disabled={!hasChanges && !answered.length}>
-                                Save and revise brief
+                            <button className="button button-primary" type="submit" disabled={revising || (!hasChanges && !answered.length)}>
+                                {revising ? "Revising…" : "Save and revise brief"}
                             </button>
                         </div>}
                     </>
