@@ -168,36 +168,114 @@ function highlightedBrief(text, highlights) {
     return [...result, text.slice(cursor)];
 }
 
-function readinessFor(brief) {
-    const confirmed = brief.confirmed_requirements?.length || 0;
-    const unclear = brief.unclear_wording?.length || 0;
-    const missing = brief.missing_decisions?.length || 0;
-    const total = confirmed + unclear + missing;
-    return total ? Math.round(((confirmed + unclear * 0.6) / total) * 100) : 0;
-}
-
-const readinessAreas = [
-    { label: "Frontend", pattern: /\b(?:front[ -]?end|ui|ux|pages?|screens?|layouts?|design|website|responsive|components?|forms?|accessibility)\b/i },
-    { label: "Backend", pattern: /\b(?:back[ -]?end|servers?|databases?|storage|authentication|authori[sz]ation|api|endpoints?|data model)\b/i },
-    { label: "Integration", pattern: /\b(?:integrat\w*|payments?|webhooks?|third[ -]party|single sign[ -]on|sso|oauth)\b/i },
-];
-
-function readinessByArea(deliverables) {
-    const areas = [...readinessAreas, { label: "Other scope" }]
-        .map((area) => ({ ...area, confirmed: 0, total: 0 }));
-
-    for (const item of deliverables) {
-        const title = item.title || "";
-        // An explicit integration takes precedence over interface or API keywords.
-        const area = areas[2].pattern.test(title)
-            ? areas[2]
-            : areas.find(({ pattern }) => pattern?.test(title)) || areas[3];
-        area.total += 1;
-        area.confirmed += Number(item.status === "confirmed");
+// Readiness is an editorial checklist, not a prediction of implementation success.
+function scoreBrief(summary, data, answers = [], pairs = []) {
+    const clean = value => String(value ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+    const words = value => new Set(clean(value).split(" ").filter(w => w.length > 2));
+    const uncertain = /\b(tbd|tba|unknown|unsure|undecided|not sure|not decided|pending|maybe|to be (?:confirmed|determined|decided)|no idea|whatever|later on)\b/i;
+    const vague = /\b(asap|etc|nice|easy|easily|fast|quickly|user friendly|modern|seamless|intuitive|simple|soon|something|stuff|and so on)\b/i;
+    const action = /\b(?:include|implement|offer|provide|permit|configure|integrat|purchas|choose|brows|book|reserv|pay|cancel|send|confirm|allow|prevent|requir|upload|download|view|show|display|select|join|track|manag|creat|edit|add|remov|delet|generat|export|search|filter|notif|register|schedul|log in|sign in|submit|save|share|order|buy|sell|list|receiv|record|validat|calculat|import|sync|limit|block|reject|refund|return|sort|approv|assign|updat|protect|stor|read|writ|connect|integrat|collect|support|accept|offer|provid|enable|build|develop|design|fix|reduc|increas|automat|process|remind|check|access|deliver|publish|use|print|apply|redirect|disabl|hid|chang|mov|open|clos)\w*\b/i;
+    const role = /\b(?:users?|guests?|visitors?|buyers?|sellers?|students?|patients?|members?|owners?|staff|admins?|administrators?|managers?|employees?|teams?|customers?|shoppers?|teachers?|drivers?|clients?|operators?|agents?|readers?|subscribers?|parents?|organizers?|designers?|developers?|vendors?|hosts?)\b/i;
+    const condition = /\b(when|if|after|before|once|unless|until|only|upon|without|except|during|each|every|per)\b/i;
+    const bound = /\b(?:at (?:most|least)|within|under|over|up to|limit(?:ed)? to|maximum|minimum|no more than)\s+\d+|\b\d+(?:[.,]\d+)?\s*(?:seats?|people|guests?|users?|items?|orders?|days?|minutes?|hours?|weeks?|seconds?|ms|mb|gb|files?|times?|places?|characters?|attempts?|products?|entries|pages?|requests?|slots?|tickets?|records?|classes|per)\b|\d+%|\b(?:only one|exactly one|no duplicate|at most one)\b/i;
+    const outcome = /\b(?:confirm|email|message|receipt|alert|notif|display|show|deliver|download|export|save|reject|block|prevent|release|error|redirect|return|report|remind|appear|disabl|hide|hidden|visible|record|receiv|denied|sent|success|waitlist)\w*\b/i;
+    const invalid = value => uncertain.test(value) || /^(?:ok|test|yes|no|nothing|none|n a|na|idk|fine|any|good|abc|asdf|whatever|\?+)$/.test(clean(value));
+    const split = value => value.split(/(?<=[.!?])\s+|[;\n•]+/).map(t=>t.trim()).filter(Boolean);
+    // Include every applied revision, excluding UI labels and attachment names.
+    const main = split(summary || "").filter(t=>! /^(?:Requested changes|Selected improvements:|Reference file \(.*\):|Clarifications)$/i.test(t))
+        .map(t=>t.replace(/^(?:Add|Edit|Remove):\s*/i,""));
+    const usableAnswers = answers.filter((line,i)=>{
+        if (pairs.length!==answers.length) return !invalid(line);
+        const raw=pairs[i]?.answer?.trim() || "";
+        return raw && !uncertain.test(raw) && (!invalid(raw) || /^(yes|no)$/i.test(raw));
+    });
+    const lines = [...new Map([...main,...usableAnswers.flatMap(split)].map(t=>[clean(t),t])).values()];
+    const concrete = lines.filter(t=>!invalid(t) && !t.endsWith("?") && words(t).size>=2);
+    const usable = concrete.some(t=>
+        (action.test(t) || /\b(?:website|app|dashboard|platform|service|portal|system|tool|form|site)\b/i.test(t)));
+    const text = concrete.join(" ");
+    const allText = clean(lines.join(" "));
+    const checks = [];
+    if(!usable) return {total:0,label:"Needs detail",checks:[{label:"Starting point",earned:0,note:"Describe who needs the project and what they should be able to do."}],unresolved:0,unclear:0};
+    function row(label, points, note) {
+        checks.push({label, earned:points, note});
     }
-
-    return areas.filter(({ pattern, total }) => pattern || total);
+    const actors = role.test(text.replace(/the client (?:wants|needs|requires|runs)/gi,"")) || /\bfor (?:a |an |the )?[a-z]{3,}s\b/i.test(text);
+    const goal = concrete.some(t=>action.test(t) && /\b(?:so that|in order to|to (?:help|avoid|reduce|increase|prevent|improve|make|keep|save|let|allow)|needs?|wants?|requires?|goal|purpose|instead of|without|can|should|must|shall)\b/i.test(t));
+    row("Purpose and audience", 5*Number(actors)+5*Number(goal),
+        !actors?"Name the intended users.":!goal?"Describe the outcome users need.":"5 points each for audience and purpose.");
+    // Count meaningful, distinct behaviors. Changing just a number does not create another feature.
+    const requirements = new Map();
+    for(const clause of concrete.flatMap(t=>t.split(/,\s+|\s+and\s+(?=(?:send|show|allow|pay|cancel|add|book|let|provide|support|limit|give|notify|display|include|offer)\w*\b)/i))){
+        const tokens=clean(clause).split(" ").filter(w=>! /^(the|a|an|to|and|can|could|must|should|shall|will|please|be|able|system|project|needs|requires|include|allow|allows|let|lets|users?|guests?|customers?)$/.test(w));
+        const key=[...new Set(tokens.filter(w=>w.length>1 && !/^\d+$/.test(w)))].sort().join(" ");
+        const feature = /^(?:the project should include|include|add|implement|support|provide)\s+/i.test(clause);
+        const detail = /\b(?:provider|deadline|budget|language|currency|capacity|platform|timezone|time zone|method|policy|format|device|payment|hosting|reminder|integration|authentication|analytics|dashboard|discount|coupon|mobile|responsive|loyalty)\b/i.test(clause);
+        if(!key || invalid(clause) || (!key.includes(" ") && !feature && !bound.test(clause)))continue;
+        if(!action.test(clause) && !feature && !detail && !bound.test(clause))continue;
+        const measurable=bound.test(clause);
+        const observable=condition.test(clause) && outcome.test(clause);
+        const boundary=/\b(out of scope|exclude|excluding|limited to|only|must not|cannot|will not|not included|restricted to|except)\b/i.test(clause);
+        const scope=vague.test(clean(clause))?1:4;
+        const evidence=5*Number(measurable)+4*Number(observable)+2*Number(boundary);
+        const existing=requirements.get(key);
+        if(!existing || scope+evidence>existing.scope+existing.evidence)
+            requirements.set(key,{scope,evidence,measurable,observable,boundary});
+    }
+    const entries=[...requirements.values()];
+    const sum=key=>entries.reduce((n,r)=>n+Number(r[key]),0);
+    const clearCount=entries.filter(r=>r.scope===4).length;
+    row("Functional scope",sum("scope"),entries.length
+        ? clearCount+" clear actions × 4 · "+(entries.length-clearCount)+" vague actions × 1"
+        : "Describe what users can do and what they act on.");
+    row("Testable outcomes",sum("evidence"),sum("evidence")
+        ? sum("measurable")+" measurable rules × 5 · "+sum("observable")+" conditional outcomes × 4 · "+sum("boundary")+" boundaries × 2"
+        : "Add a measurable limit or state what happens when a condition is met.");
+    const topics = new Map();
+    const keyOf = t=>clean(t).replace(/s\b/g,"");
+    const questions = [...(data.client_questions || []),...pairs.filter(p=>!(data.client_questions||[]).some(q=>clean(q.question)===clean(p.question)))];
+    for(const entry of [...(data.missing_decisions || []),...questions,...(data.deliverables || []).filter(x=>x.status==="needs_clarification")]){
+        const topic = entry.topic || entry.related_topic || entry.title || entry.question;
+        if(topic) topics.set(keyOf(topic),topic);
+    }
+    const resolved = new Set();
+    const clauses = concrete.flatMap(t=>t.split(/,|\band\b/i));
+    for(const pair of pairs){
+        const a=String(pair.answer||"").trim();
+        const q=questions.find(q=>clean(q.question)===clean(pair.question));
+        if(!q || !a || uncertain.test(a) || vague.test(a))continue;
+        const binary=/^(yes|no)$/i.test(a) && /^(should|can|will|is|are|do|does|must)\b/i.test(q.question);
+        const numeric=/^\d+(\.\d+)?$/.test(a) && /\b(how many|how much|limit|number|maximum|minimum|capacity)\b/i.test(q.question);
+        if(binary||numeric||(!invalid(a)&&/[\p{L}]{2}/u.test(a)&&!/(.)\1{3}/i.test(a))){
+            resolved.add(keyOf(q.related_topic||q.question));
+        }
+    }
+    for(const [key,topic] of topics){
+        if(resolved.has(key))continue;
+        const tokens=[...words(topic)].filter(w=>!["the","and","for","what","which","how","should","will","are","with"].includes(w));
+        if(!tokens.length)continue;
+        const specific=clauses.some(line=>{
+            const sentence=clean(line);
+            const matches=tokens.every(w=>sentence.includes(w.replace(/s$/,"")));
+            return matches && !vague.test(sentence) && (bound.test(line) ||
+                /\b(?:via|using|through|use|supports?|accepts?|provider is)\s+[a-z0-9]+/i.test(sentence));
+        });
+        if(specific)resolved.add(key);
+    }
+    const unresolved=[...topics].filter(([key])=>!resolved.has(key));
+    row("Decisions",resolved.size*5,resolved.size+" resolved topics × 5"+(unresolved.length?" · Clarify "+unresolved[0][1]+".":""));
+    const unclear=[...new Set((data.unclear_wording||[]).map(u=>clean(u.quote)).filter(q=>q&&allText.includes(q)))];
+    const weak=lines.filter(t=>vague.test(clean(t))||unclear.some(q=>clean(t).includes(q))||uncertain.test(t)||t.endsWith("?")||/\b(?:an? that|an? and|the that)\b/i.test(t));
+    const penalty=2*unresolved.length+3*weak.length;
+    const credit=checks.reduce((n,r)=>n+r.earned,0);
+    row("Open issues",-Math.min(credit,penalty),unresolved.length+" open topics × −2 · "+weak.length+" unclear statements × −3. The score starts at zero.");
+    const total=checks.reduce((n,r)=>n+r.earned,0);
+    // Milestones are local review guidelines. Scores keep growing beyond them.
+    const label=!total?"Needs detail":total<15?"Early draft":total<30?"Developing":
+        unresolved.length||weak.length||!clearCount||!sum("evidence")||!actors||!goal?"Needs review":"Ready for review";
+    return {total,label,checks,unresolved:unresolved.length,unclear:unclear.length,topics:topics.size};
 }
+
 
 function DecisionGroup({ kind, title, decisions, titleField, detailField }) {
     if (!decisions?.length) return null;
@@ -324,8 +402,11 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const [briefDraft, setBriefDraft] = useState({ title: "", summary: "" });
     const [localRevision, setLocalRevision] = useState(() => readBriefRevision(briefId));
 
+    const [previousScore, setPreviousScore] = useState(null);
     function updateRevision(changes) {
-        setLocalRevision(briefId ? saveBriefRevision(briefId, changes) : { ...localRevision, ...changes });
+        if (briefId) setLocalRevision(saveBriefRevision(briefId, changes));
+        else setLocalRevision(current => ({ ...current, ...changes }));
+        if ("summary" in changes || "answerBullets" in changes) setPreviousScore(readiness.total);
     }
 
     useEffect(() => {
@@ -383,9 +464,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
 
     const data = brief || exampleBrief;
     const { originalRequest, priorAnswers, technicalLevel } = splitBriefRequest(localRevision.request ?? data.original_request);
-    const readiness = useMemo(() => readinessFor(data), [data]);
     const deliverables = data.deliverables || [];
-    const areaReadiness = readinessByArea(deliverables);
     const keys = useMemo(() => itemKeys(data.deliverables || []), [data.deliverables]);
     const deliverableTitles = new Set(deliverables.map(({ title }) => normalizedTitle(title)));
     const recommendations = [...new Map(recommendationsFor(data).map((idea) => [normalizedTitle(idea.title), idea]))]
@@ -408,9 +487,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const missingCount = data.missing_decisions?.length || 0;
     const unclearCount = data.unclear_wording?.length || 0;
     const openCount = missingCount + unclearCount;
-    const decisionSummary = openCount
-        ? `${missingCount} missing · ${unclearCount} unclear`
-        : "No open decisions";
     const requestText = originalRequest || "No original request was saved with this brief.";
     const generatedBrief = data.professional_draft?.trim();
     const highlights = new Set(localRevision.suggestionSentences || []);
@@ -423,6 +499,24 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const activeHighlights = [...highlights].filter(sentence => briefBase.includes(sentence));
     const answerBullets = clarificationBullets(localRevision, data.client_questions || [], priorAnswers);
     const briefBody = [briefBase, answerBullets.map(answer => "• " + answer).join("\n")].filter(Boolean).join("\n\n");
+    const readiness = (() => {
+        let pairs = localRevision.readinessAnswers;
+        if (!pairs && (localRevision.answersText !== undefined || localRevision.answerBullets)) {
+            const recorded = priorAnswers.filter(p=>!["Requested brief changes","Current project brief"].includes(p.question));
+            try {
+                const raw = JSON.parse(localStorage.getItem("briefready-clarification-answers-"+(briefId || exampleStorageKey)) || "{}");
+                const saved = (data.client_questions || []).map(q=>({
+                    question:q.question, answer:raw[JSON.stringify([q.question,q.related_topic])]
+                })).filter(p=>typeof p.answer==="string" && p.answer.trim());
+                if (saved.length+recorded.length===answerBullets.length) pairs=[...recorded,...saved];
+            } catch { /* Older saved briefs may have no answer records. */ }
+        }
+        return scoreBrief(briefBase,data,answerBullets,pairs || priorAnswers.filter(p=>!["Requested brief changes","Current project brief"].includes(p.question)));
+    })();
+    const scoreChange = previousScore === null ? null : readiness.total - previousScore;
+    const scoreNote = scoreChange === null ? "" : scoreChange === 0 ? "Score unchanged"
+        : (scoreChange > 0 ? "+" : "−") + Math.abs(scoreChange) + (Math.abs(scoreChange) === 1 ? " point" : " points");
+    const decisionSummary = [readiness.total+" points", readiness.label, scoreNote].filter(Boolean).join(" · ");
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
     function showNotice(message, kind = "success") {
@@ -802,48 +896,33 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 icon="bi-bar-chart"
                 expanded={expandedTile === "readiness"}
                 onToggle={toggleOverviewTile}
-                accessibleLabel={`Readiness score, ${readiness}%`}
-                detail={`${readiness}% complete`}
+                accessibleLabel={`Readiness score, ${readiness.total} points, ${readiness.label} ${scoreNote}`}
+                detail={[readiness.label, scoreNote].filter(Boolean).join(" · ")}
                 panel={(
-                    <div className="dash-card dashboard-readiness-panel">
-                        <section aria-labelledby="dashboard-readiness-areas">
-                            <h3 id="dashboard-readiness-areas">Confirmed scope by area</h3>
-                            <ul className="dashboard-readiness-areas">
-                                {areaReadiness.map(({ label, confirmed, total }) => (
-                                    <li key={label}>
-                                        <div className="dashboard-readiness-area-label">
-                                            <span>{label}</span>
-                                            <span>{total ? `${confirmed} of ${total} confirmed` : "No deliverables yet"}</span>
-                                        </div>
-                                        {total ? (
-                                            <progress className="dashboard-readiness-area-bar" value={confirmed} max={total}
-                                                aria-label={`${label} scope confirmation`} aria-valuetext={`${confirmed} of ${total} confirmed`} />
-                                        ) : <span className="dashboard-readiness-area-bar is-empty" aria-hidden="true" />}
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                        <dl className="dashboard-readiness-breakdown">
-                            <div><dt>Confirmed requirements</dt><dd>{data.confirmed_requirements?.length || 0}</dd></div>
-                            <div><dt>Missing details</dt><dd>{missingCount}</dd></div>
-                            <div><dt>Unclear wording</dt><dd>{unclearCount}</dd></div>
-                        </dl>
+                    <div className="dash-card dashboard-readiness-panel" style={{gap:12}}>
+                        <h3 style={{margin:0}}>Readiness benchmark</h3>
+                        <div style={{display:"grid",gap:10}}>
+                            {readiness.checks.map(({label,earned,note})=>(
+                                <div key={label} style={{borderTop:"1px solid var(--line)",paddingTop:10}}>
+                                    <div style={{display:"flex",justifyContent:"space-between",gap:8}}>
+                                        <strong>{label}</strong>
+                                        <strong style={{color:"var(--red)",whiteSpace:"nowrap"}}>{earned>0?"+":""}{earned}</strong>
+                                    </div>
+                                    <div style={{color:"var(--muted)",fontSize:"0.88rem",marginTop:4,overflowWrap:"anywhere"}}>{note}</div>
+                                </div>
+                            ))}
+                        </div>
+                        <p style={{fontSize:"0.85rem",margin:0,padding:10,background:"var(--rose)",borderRadius:8}}>
+                            {readiness.unresolved} open decision topics · {readiness.unclear} flagged phrases still present.
+                            {" "}15 points marks a developing brief. Review starts at 30 with clear scope, purpose, testable rules and no flagged gaps. Scores can keep growing.
+                        </p>
                     </div>
                 )}
             >
-                {expandedTile === "readiness" ? (
-                    <span className="dashboard-readiness-overall" aria-hidden="true">
-                        <span className="dashboard-readiness-track">
-                            <span style={{ width: `${readiness}%` }} />
-                        </span>
-                        <strong>{readiness}%</strong>
-                    </span>
-                ) : (
-                    <span className="dashboard-readiness-ring"
-                        style={{ "--brief-readiness-value": `${readiness}%` }} aria-hidden="true">
-                        {readiness}%
-                    </span>
-                )}
+                <span aria-hidden="true" style={{display:"flex",alignItems:"baseline",gap:6,color:"var(--red)",fontWeight:650,fontVariantNumeric:"tabular-nums"}}>
+                    <span style={{fontSize:"1.7rem"}}>{readiness.total}</span>
+                    <span style={{fontSize:"0.95rem"}}>points</span>
+                </span>
             </OverviewTile>
         ),
     };
@@ -988,7 +1067,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 <span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span>
                                 <h2 id="project-brief" tabIndex={-1}>Editable project brief</h2>
                             </div>
-                            <p className="brief-readiness-details">
+                            <p className="brief-readiness-details" role="status" aria-atomic="true">
                                 {decisionSummary}
                             </p>
                         </div>
@@ -1054,7 +1133,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 }
                                 lines = result.lines;
                             }
-                            updateRevision({ answerBullets: lines, answersText: "" });
+                            updateRevision({ answerBullets: lines, answersText: "", readinessAnswers: pairs });
                         }}
                         items={data.client_questions || []}
                         technicalLevel={technicalLevel}
