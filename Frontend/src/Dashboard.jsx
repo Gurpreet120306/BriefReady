@@ -254,9 +254,6 @@ function BriefWorkspace({ briefId }) {
     const missingCount = data.missing_decisions?.length || 0;
     const unclearCount = data.unclear_wording?.length || 0;
     const openCount = missingCount + unclearCount;
-    const decisionSummary = openCount
-        ? `${missingCount} missing · ${unclearCount} unclear`
-        : "No open decisions";
     const requestText = originalRequest || "No original request was saved with this brief.";
     const generatedBrief = data.professional_draft?.trim();
     const briefBody = editedBrief ?? (generatedBrief || originalRequest);
@@ -782,9 +779,12 @@ function BriefWorkspace({ briefId }) {
                                 <span className="card-icon"><i className="bi bi-file-earmark-text" aria-hidden="true" /></span>
                                 <h2 id="project-brief" tabIndex={-1}>Editable project brief</h2>
                             </div>
-                            <p className="brief-readiness-details">
-                                {decisionSummary}
-                            </p>
+                            <div className="brief-readiness-details" aria-label="Open decision counts">
+                                {openCount ? <>
+                                    <span className="brief-status-tag brief-status-missing">{missingCount} missing</span>
+                                    <span className="brief-status-tag brief-status-unclear">{unclearCount} unclear</span>
+                                </> : <span>No open decisions</span>}
+                            </div>
                         </div>
                         <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(briefText, "Project brief copied.")}>
                             <i className="bi bi-copy" aria-hidden="true" />
