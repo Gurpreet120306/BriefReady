@@ -9,7 +9,7 @@
     overflow-y: auto;
     padding: 20px 12px;
     border-right: 1px solid var(--line);
-    background: var(--sheet);
+    background: var(--rail);
     color: var(--muted);
 }
 .sidebar-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -60,7 +60,7 @@
 .sidebar-link { display: flex; gap: 9px; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid transparent; color: inherit; font-size: .875rem; font-weight: 650; transition: background-color var(--ease); }
 .sidebar-link:hover { color: var(--ink); background: var(--rose); }
 .sidebar-toggle:hover { color: var(--red); }
-.sidebar-link.active { color: var(--red); border-color: var(--line); background: var(--rose); }
+.sidebar-link.active { color: var(--red); border-color: var(--line); border-radius: var(--control-radius); background: var(--rose); }
 @media (width > 700px) {
     .left-sidebar-collapsed .sidebar-history { display: none; }
     .left-sidebar-collapsed .sidebar-primary .sidebar-new-brief { justify-content: center; padding: 0; }

@@ -7,7 +7,7 @@
 .library-search { width: 275px; max-width: 100%; min-height: 44px; padding-inline: 12px; border-radius: 9px; }
 .library-search:focus-within { border-color: var(--red); }
 .library-search input { width: 100%; min-width: 0; padding: 7px 0; border: 0; outline: none; color: var(--ink); background: transparent; font-size: .95rem; }
-.library-new { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding-inline: 13px; border-radius: 8px; color: var(--sheet); background: var(--red); font-size: .9rem; font-weight: 700; white-space: nowrap; }
+.library-new { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding-inline: 13px; border-radius: 8px; color: var(--field); background: var(--brick-fill); font-size: .9rem; font-weight: 700; white-space: nowrap; }
 .library-new:hover { color: var(--sheet); background: var(--red-hover); }
 .library-toolbar { margin: 25px 0 24px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .library-filters { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -21,7 +21,7 @@
 .library-view-picker button[aria-pressed=true] { color: var(--sheet); background: var(--red); }
 .library-projects { display: grid; padding: 0; margin: 0; list-style: none; }
 .library-grid { grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr)); gap: clamp(16px, 2.2vw, 28px); }
-.library-project { position: relative; display: block; overflow: hidden; height: 100%; border: 1px solid var(--line); border-radius: 13px; background: var(--sheet); color: var(--ink); }
+.library-project { position: relative; display: block; overflow: hidden; height: 100%; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); box-shadow: var(--paper-shadow); color: var(--ink); }
 .library-project:hover { border-color: var(--red); color: var(--ink); }
 .library-preview { display: grid; aspect-ratio: 1.73; place-items: end center; overflow: hidden; padding: 17px 16px 0; background: #e9ddd3; }
 .library-grid li:nth-child(3n + 2) .library-preview { background: #dfe7d7; }

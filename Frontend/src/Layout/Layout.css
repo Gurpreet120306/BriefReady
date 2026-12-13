@@ -1,5 +1,5 @@
 .app-shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: var(--viewport-block-size); background: var(--sheet); }
-.app-content { min-width: 0; background: var(--paper); }
+.app-content { min-width: 0; background: var(--paper-wash); }
 @media (width > 700px) {
     .app-shell.left-sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
     .left-sidebar-collapsed .sidebar-topline { flex-direction: column; }

@@ -1,9 +1,9 @@
 .site-page { min-height: var(--viewport-block-size); }
-.site-nav-wrap { position: relative; z-index: 2; border-bottom: 1px solid var(--line); }
+.site-nav-wrap { position: relative; z-index: 2; border-bottom: 1px solid var(--line); background: var(--paper); }
 .site-nav { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; min-height: 74px; }
 .site-brand { display: inline-flex; width: fit-content; align-items: center; gap: 9px; color: var(--ink); font: 700 1.55rem/1 var(--heading-font); letter-spacing: -.065em; }
 .site-brand > span:last-child > span { color: var(--red); }
-.brand-symbol { display: grid; place-items: center; width: 33px; height: 33px; flex: none; color: var(--sheet); background: var(--red); font: 1.05rem/1 var(--body-font); }
+.brand-symbol { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border-radius: var(--control-radius); color: var(--field); background: var(--brick-fill); font: 1.05rem/1 var(--body-font); }
 .site-nav-links { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); }
 .site-nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; }
 .site-nav-links a:hover { color: var(--red); }
@@ -13,10 +13,16 @@
 
 .home-hero {
     overflow: clip;
-    background-color: color-mix(in oklch, var(--paper), var(--sheet) 34%);
-    background-image: radial-gradient(circle, color-mix(in oklch, var(--field-line), transparent 73%) 1px, transparent 1px);
-    background-size: 18px 18px;
-    border-bottom: 1px solid var(--line);
+    background-color: var(--paper);
+    background-image:
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--paper) 28%, transparent),
+            color-mix(in srgb, var(--paper) 42%, transparent) 38%,
+            var(--paper) 100%
+        ),
+        var(--peach-band);
+    border-bottom: 1px solid var(--paper);
 }
 .hero-inner { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: clamp(34px, 5vw, 76px); padding-block: clamp(56px, 7vw, 101px); }
 .hero-copy h1 { margin: 0; font-size: clamp(3.75rem, 6.8vw, 7.25rem); line-height: .97; letter-spacing: -.068em; }
@@ -30,7 +36,8 @@
 .hero-actions, .form-submit-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .hero-button { display: inline-flex; justify-content: center; align-items: center; gap: 12px; min-height: 50px; padding: 0 17px; border: 1px solid transparent; font-size: .9rem; font-weight: 700; transition: background-color var(--ease), color var(--ease), transform var(--ease); }
 .hero-button:active:not(:disabled) { transform: translateY(1px); }
-.hero-button-primary { color: var(--sheet); background: var(--red); }
+.hero-button { border-radius: var(--control-radius); }
+.hero-button-primary { color: var(--field); background: var(--brick-fill); }
 .hero-button-primary:hover { color: var(--sheet); background: var(--red-hover); }
 .hero-button-primary:disabled { opacity: .75; }
 .hero-button-outline { color: var(--red); }
@@ -40,7 +47,7 @@
 .preview-stage::before, .preview-stage::after { position: absolute; z-index: -1; inset: 0; content: ""; border: 1px solid var(--line); }
 .preview-stage::before { transform: rotate(-3deg) translate(-8px, 9px); background: var(--ochre-paper); }
 .preview-stage::after { transform: rotate(2deg) translate(8px, 7px); background: var(--rose); }
-.brief-preview { position: relative; margin: 0; min-width: 0; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 12px 36px oklch(32% .045 53 / .10); container: brief-sheet / inline-size; }
+.brief-preview { position: relative; margin: 0; min-width: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--surface-radius); box-shadow: var(--paper-shadow); container: brief-sheet / inline-size; }
 .brief-preview figcaption { position: relative; display: grid; gap: 4px; padding: 21px clamp(17px, 3vw, 32px) 16px; border-bottom: 1px solid var(--line); }
 .brief-preview figcaption .field-label { color: var(--red); }
 .brief-preview figcaption strong { padding-right: 28px; font: 500 clamp(1.5rem, 2.5vw, 2.35rem)/1.12 var(--heading-font); letter-spacing: -.05em; }
@@ -87,7 +94,7 @@
 .create-heading h1 { margin: 0; font-size: clamp(3rem, 6.2vw, 6rem); letter-spacing: -.065em; line-height: .96; }
 .create-heading p { max-width: 55ch; margin: 15px 0 0; color: var(--muted); }
 .create-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(235px, 1fr); align-items: start; gap: clamp(23px, 5vw, 72px); padding-top: clamp(25px, 5vw, 54px); }
-.request-form-card { min-width: 0; padding: clamp(16px, 3vw, 34px); border: 1px solid var(--line); background: var(--sheet); }
+.request-form-card { min-width: 0; padding: clamp(16px, 3vw, 34px); border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); box-shadow: var(--paper-shadow); }
 .request-form-card label { display: block; margin-bottom: 4px; font: 500 1.55rem var(--heading-font); }
 .request-hint { max-width: 62ch; margin: 0 0 14px; color: var(--muted); font-size: .95rem; }
 .project-request-composer { border: 1px solid var(--field-line); background: color-mix(in oklch, var(--sheet), var(--paper) 35%); }
@@ -177,7 +184,7 @@
     .steps-grid .step-index { justify-self: start; }
     .site-footer a:not(.site-brand) { margin-left: 0; }
 }
-.project-request-composer { border-color: #dce7eb; border-radius: 10px; background: #fcfefe; }
-.project-request-composer:focus-within { border-color: #36bdb0; box-shadow: 0 0 0 3px #25ad9f1c; }
+.project-request-composer { border-color: var(--field-line); border-radius: var(--control-radius); background: var(--field); }
+.project-request-composer:focus-within { border-color: var(--red); box-shadow: 0 0 0 3px #96271924; }
 .request-form-card .project-request-composer textarea { min-height: 160px; border: 0; border-radius: 10px 10px 0 0; background: transparent; box-shadow: none; padding: 14px 15px 10px; }
 .request-form-card .project-request-composer textarea:focus { border-color: transparent; box-shadow: none; }

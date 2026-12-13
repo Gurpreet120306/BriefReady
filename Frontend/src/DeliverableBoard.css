@@ -42,10 +42,22 @@
         position-try-fallbacks: flip-block;
     }
 }
-.project-document-dialog { width: min(720px, calc(100% - 36px)); max-height: 85dvh; padding: clamp(15px, 3vw, 28px); border: 1px solid var(--line); background: var(--sheet); color: var(--ink); }
+.project-document-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(720px, calc(100% - 36px));
+    max-height: 85dvh;
+    margin: auto;
+    padding: clamp(15px, 3vw, 28px);
+    border: 1px solid var(--line);
+    border-radius: var(--surface-radius);
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: var(--paper-shadow);
+}
 .project-download-status { margin: 8px 0 0; font-size: .875rem; color: var(--muted); }
 .project-download-status[role=alert] { color: var(--red); }
-.project-document-dialog::backdrop { background: rgb(40 29 23 / .45); }
+.project-document-dialog::backdrop { background: rgb(48 32 24 / .33); }
 .project-document-dialog pre { margin: 0; max-height: 52dvh; padding: 12px; overflow: auto; border: 1px solid var(--line); background: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 
 .checklist-board-card { container: checklist-board / inline-size; }

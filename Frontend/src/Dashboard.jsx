@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
+import RequestPreview from "./RequestPreview";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
@@ -124,7 +125,10 @@ function BriefWorkspace({ briefId }) {
     const recordBrief = useOutletContext();
     const [brief, setBrief] = useState(null);
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(null);
+    const [requestNotice, setRequestNotice] = useState("");
+    const requestDialog = useRef(null);
+    const briefEditorDialog = useRef(null);
     const [activeTab, setActiveTab] = useState("board");
     const [adding, setAdding] = useState(false);
     const [newDeliverable, setNewDeliverable] = useState("");
@@ -139,7 +143,7 @@ function BriefWorkspace({ briefId }) {
     const [expandedTile, setExpandedTile] = useState("");
     const [selectedSuggestions, setSelectedSuggestions] = useState([]);
     const [revisionPending, setRevisionPending] = useState(false);
-    const [briefDraft, setBriefDraft] = useState(null);
+    const [briefDraft, setBriefDraft] = useState({ title: "", summary: "" });
     const [editedBrief, setEditedBrief] = useState(null);
 
     useEffect(() => {
@@ -160,6 +164,12 @@ function BriefWorkspace({ briefId }) {
             .catch((fetchError) => { if (!cancelled) setError(fetchError.message); });
         return () => { cancelled = true; };
     }, [briefId]);
+
+    useEffect(() => {
+        if (!notice) return undefined;
+        const timeout = window.setTimeout(() => setNotice(null), 5000);
+        return () => window.clearTimeout(timeout);
+    }, [notice]);
 
     const title = brief?.title;
     useEffect(() => {
@@ -187,16 +197,27 @@ function BriefWorkspace({ briefId }) {
     const decisionSummary = openCount
         ? `${missingCount} missing · ${unclearCount} unclear`
         : "No open decisions";
-    const briefBody = editedBrief ?? (data.professional_draft || originalRequest);
+    const requestText = originalRequest || "No original request was saved with this brief.";
+    const generatedBrief = data.professional_draft?.trim();
+    const briefBody = editedBrief ?? (generatedBrief || originalRequest);
     const briefText = [data.title, briefBody].filter(Boolean).join("\n\n");
 
-    async function copyText(text, successMessage) {
+    function showNotice(message, kind = "success") {
+        setNotice({ message, kind });
+    }
+
+    async function copyText(text, successMessage, notify = showNotice) {
         try {
             await navigator.clipboard.writeText(text);
-            setNotice(successMessage);
+            notify(successMessage);
         } catch {
-            setNotice("Clipboard access is unavailable. Select and copy the text instead.");
+            notify("Clipboard access is unavailable. Select and copy the text instead.", "error");
         }
+    }
+
+    function showOriginalRequest() {
+        setRequestNotice("");
+        requestDialog.current?.showModal();
     }
 
     async function persistDeliverables(nextItems, nextRequirements = data.confirmed_requirements || []) {
@@ -216,9 +237,9 @@ function BriefWorkspace({ briefId }) {
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.detail || "Checklist could not be saved.");
             setBrief(result);
-            setNotice("Checklist changes saved.");
+            showNotice("Checklist changes saved.");
         } catch (saveError) {
-            setNotice(`${saveError.message} Your changes remain on this page.`);
+            showNotice(`${saveError.message} Your changes remain on this page.`, "error");
         } finally {
             saveInFlight.current = false;
             setSaving(false);
@@ -262,7 +283,7 @@ function BriefWorkspace({ briefId }) {
         const item = deliverables[index];
         const hasSourceEvidence = item.source_quote && data.original_request?.includes(item.source_quote);
         if (status === "confirmed" && briefId && data.version && !hasSourceEvidence) {
-            setNotice("Add an exact phrase from the original request as evidence before confirming this item.");
+            showNotice("Add an exact phrase from the original request as evidence before confirming this item.", "error");
             return;
         }
         const next = deliverables.map((current, itemIndex) => itemIndex === index ? { ...current, status } : current);
@@ -280,7 +301,7 @@ function BriefWorkspace({ briefId }) {
         if (!title || saveInFlight.current) return;
         const quote = newEvidence.trim();
         if (quote && !data.original_request?.includes(quote)) {
-            setNotice("Source evidence must be an exact phrase from the original request.");
+            showNotice("Source evidence must be an exact phrase from the original request.", "error");
             return;
         }
         persistDeliverables([...deliverables, { title, status: "needs_clarification", source_quote: quote || undefined, completed: false }]);
@@ -295,7 +316,7 @@ function BriefWorkspace({ briefId }) {
         const previousTitle = deliverables[index].title;
         const quote = editEvidence.trim();
         if (quote && !data.original_request?.includes(quote)) {
-            setNotice("Source evidence must be an exact phrase from the original request.");
+            showNotice("Source evidence must be an exact phrase from the original request.", "error");
             return;
         }
         const next = deliverables.map((item, itemIndex) => itemIndex === index ? { ...item, title, source_quote: quote || undefined } : item);
@@ -339,13 +360,11 @@ function BriefWorkspace({ briefId }) {
     }
 
     function toggleOverviewTile(tile) {
-        if (tile === "edit") setBriefDraft((draft) => draft ?? briefText);
         setExpandedTile((current) => current === tile ? "" : tile);
         focusOverviewTile(tile);
     }
 
     function showOverviewTile(tile) {
-        if (tile === "edit") setBriefDraft((draft) => draft ?? briefText);
         setExpandedTile(tile);
         focusOverviewTile(tile);
     }
@@ -355,17 +374,20 @@ function BriefWorkspace({ briefId }) {
         showOverviewTile("checklist");
     }
 
-    function closeBriefEditor() {
-        setBriefDraft(null);
-        setExpandedTile("");
-        focusOverviewTile("edit");
+    function showBriefEditor() {
+        setBriefDraft({ title: data.title || "", summary: briefBody });
+        briefEditorDialog.current.showModal();
     }
 
-    async function saveBrief() {
+    function closeBriefEditor() {
+        briefEditorDialog.current.close();
+    }
+
+    async function saveBrief(event) {
+        event.preventDefault();
         if (saveInFlight.current) return;
-        const [titleLine, ...body] = briefDraft.split("\n");
-        const title = titleLine.trim() || data.title;
-        const nextText = body.join("\n").trim();
+        const title = briefDraft.title.trim() || data.title;
+        const nextText = briefDraft.summary.trim();
         setBrief({ ...data, title });
         setEditedBrief(nextText);
         closeBriefEditor();
@@ -382,15 +404,15 @@ function BriefWorkspace({ briefId }) {
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(result.detail || "Could not save the brief.");
                 setBrief(result);
-                setNotice("Brief title saved. Your edited summary is kept in this view.");
+                showNotice("Brief title saved. Your edited summary is kept in this view.");
             } catch (saveError) {
-                setNotice(`${saveError.message} Your edit remains on this page.`);
+                showNotice(`${saveError.message} Your edit remains on this page.`, "error");
             } finally {
                 saveInFlight.current = false;
                 setSaving(false);
             }
         } else {
-            setNotice("Brief updated for this session.");
+            showNotice("Brief updated for this session.");
         }
     }
 
@@ -540,30 +562,6 @@ function BriefWorkspace({ briefId }) {
                 panel={checklist}
             />
         ),
-        edit: (
-            <OverviewTile
-                key="edit"
-                name="edit"
-                label="Edit brief"
-                icon="bi-pencil"
-                expanded={expandedTile === "edit"}
-                onToggle={toggleOverviewTile}
-                panel={(
-                    <div className="dash-card">
-                        <label className="brief-editor-label" htmlFor="brief-editor">
-                            Edit the title and project summary
-                            <span className="brief-editor-size" data-draft={briefDraft ?? ""}>
-                                <textarea id="brief-editor" className="brief-editor" value={briefDraft ?? ""} onChange={(event) => setBriefDraft(event.target.value)} rows={1} />
-                            </span>
-                        </label>
-                        <div className="brief-actions">
-                            <button className="button button-primary" type="button" onClick={saveBrief} disabled={saving}>Save brief</button>
-                            <button className="button button-quiet" type="button" onClick={closeBriefEditor}>Cancel</button>
-                        </div>
-                    </div>
-                )}
-            />
-        ),
         readiness: (
             <OverviewTile
                 key="readiness"
@@ -597,7 +595,7 @@ function BriefWorkspace({ briefId }) {
             </header>
 
             <nav className="workspace-index" aria-label="Project brief navigation">
-                <a href="#original-request" onClick={jumpToSection}>Original request</a>
+                <button className="workspace-section-button" type="button" aria-haspopup="dialog" aria-controls="original-request-dialog" onClick={showOriginalRequest}>Original request</button>
                 <button className="workspace-section-button" type="button" aria-controls="overview-panel-checklist" aria-expanded={expandedTile === "checklist"} onClick={() => showOverviewTile("checklist")}>Checklist</button>
                 <a href="#clarification-questions" onClick={jumpToSection}>Questions</a>
                 <a href="#project-brief" onClick={jumpToSection}>Brief draft</a>
@@ -612,14 +610,26 @@ function BriefWorkspace({ briefId }) {
                 </div>
             </nav>
 
-            {notice && <div className="dashboard-toast" role="status"><i className="bi bi-check-circle" aria-hidden="true" />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><i className="bi bi-x-lg" aria-hidden="true" /></button></div>}
+            {notice && (
+                <div className="dashboard-toast" role={notice.kind === "error" ? "alert" : "status"}>
+                    <i className={`bi ${notice.kind === "error" ? "bi-exclamation-circle" : "bi-check-circle"}`} aria-hidden="true" />
+                    <span>{notice.message}</span>
+                    <button className="icon-button" type="button" onClick={() => setNotice(null)} aria-label="Dismiss notification">
+                        <i className="bi bi-x-lg" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
 
             <section className="dashboard-grid" aria-label="Project brief workspace">
                 <article className="dash-card request-card workspace-text-card">
-                    <div className="card-heading"><span className="card-icon"><i className="bi bi-chat-left-quote" aria-hidden="true" /></span><h2 id="original-request" tabIndex={-1}>Original request</h2><button className="icon-button" type="button" aria-label="Copy original request" onClick={() => copyText(originalRequest, "Original request copied.")}><i className="bi bi-copy" aria-hidden="true" /></button></div>
-                    <div className="workspace-card-scroll" tabIndex={0} role="region" aria-labelledby="original-request">
-                        <blockquote className="workspace-text">“{originalRequest || "No original request was saved with this brief."}”</blockquote>
-                    </div>
+                    <header className="card-heading request-card-heading">
+                        <span className="card-icon"><i className="bi bi-chat-left-text" aria-hidden="true" /></span>
+                        <h2 id="request-preview-title">Request</h2>
+                        <button className="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="original-request-dialog" onClick={showOriginalRequest}>
+                            View full request
+                        </button>
+                    </header>
+                    <RequestPreview request={requestText} />
                     <RequestChanges
                         originalRequest={originalRequest}
                         priorAnswers={priorAnswers}
@@ -633,10 +643,49 @@ function BriefWorkspace({ briefId }) {
                         onApplyExample={briefId ? undefined : (revision, revisedRequest) => {
                             setBrief((current) => ({ ...(current || exampleBrief), original_request: revisedRequest }));
                             setEditedBrief([briefBody, "Requested changes", revision].filter(Boolean).join("\n\n"));
-                            setNotice("Changes applied to the example brief.");
+                            showNotice("Changes applied to the example brief.");
                         }}
                     />
                 </article>
+
+                <dialog id="original-request-dialog" ref={requestDialog} className="project-document-dialog original-request-dialog" aria-labelledby="original-request-title">
+                    <header className="card-heading">
+                        <h2 id="original-request-title">Original request</h2>
+                        <button className="icon-button" type="button" onClick={() => requestDialog.current.close()} aria-label="Close original request">
+                            <i className="bi bi-x-lg" aria-hidden="true" />
+                        </button>
+                    </header>
+                    <pre tabIndex={0}>{requestText}</pre>
+                    {originalRequest && (
+                        <footer className="brief-actions original-request-actions">
+                            <button className="button button-secondary" type="button" onClick={() => copyText(originalRequest, "Original request copied.", setRequestNotice)}>
+                                <i className="bi bi-copy" aria-hidden="true" />Copy request
+                            </button>
+                            <span className="original-request-notice" role="status">{requestNotice}</span>
+                        </footer>
+                    )}
+                </dialog>
+
+                <dialog id="brief-editor-dialog" ref={briefEditorDialog} className="project-document-dialog brief-editor-dialog" aria-labelledby="brief-editor-title">
+                    <header className="card-heading">
+                        <h2 id="brief-editor-title">Edit project brief</h2>
+                        <button className="icon-button" type="button" onClick={closeBriefEditor} aria-label="Close brief editor">
+                            <i className="bi bi-x-lg" aria-hidden="true" />
+                        </button>
+                    </header>
+                    <form className="brief-editor-form" onSubmit={saveBrief}>
+                        <label className="brief-editor-label" htmlFor="brief-title-input">Project title</label>
+                        <input id="brief-title-input" className="brief-editor-input" value={briefDraft.title}
+                            onChange={(event) => setBriefDraft({ ...briefDraft, title: event.target.value })} />
+                        <label className="brief-editor-label" htmlFor="brief-summary-input">Project summary</label>
+                        <textarea id="brief-summary-input" className="brief-editor" value={briefDraft.summary}
+                            onChange={(event) => setBriefDraft({ ...briefDraft, summary: event.target.value })} />
+                        <footer className="brief-actions">
+                            <button className="button button-quiet" type="button" onClick={closeBriefEditor}>Cancel</button>
+                            <button className="button button-primary" type="submit" disabled={saving}>Save brief</button>
+                        </footer>
+                    </form>
+                </dialog>
 
                 <article className="dash-card brief-card workspace-text-card" id="brief-review">
                     <header className="card-heading brief-card-heading">
@@ -652,7 +701,7 @@ function BriefWorkspace({ briefId }) {
                         <button className="icon-button" type="button" aria-label="Copy project brief" onClick={() => copyText(briefText, "Project brief copied.")}>
                             <i className="bi bi-copy" aria-hidden="true" />
                         </button>
-                        <button className="icon-button" type="button" aria-label="Edit project brief" onClick={() => showOverviewTile("edit")}>
+                        <button className="icon-button" type="button" aria-label="Edit project brief" aria-haspopup="dialog" aria-controls="brief-editor-dialog" onClick={showBriefEditor}>
                             <i className="bi bi-pencil-square" aria-hidden="true" />
                         </button>
                     </header>
