@@ -7,28 +7,33 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
     const inFlight = useRef(null);
     const [changes, setChanges] = useState("");
     const [attachment, setAttachment] = useState(null);
-    const [error, setError] = useState("");
+    const [feedback, setFeedback] = useState(null);
     const edit = selected.find(({ action }) => action === "Edit");
+    const applyingSuggestions = selected.length > 0;
+    const error = feedback && (feedback.suggestions === undefined || feedback.suggestions === applyingSuggestions)
+        ? feedback.message : "";
+    const submitLabel = "Revise brief";
+    const pendingLabel = "Revising brief…";
     const busy = disabled || pending;
-    const hasChanges = Boolean(selected.length || changes.trim() || attachment);
+    const hasChanges = edit ? Boolean(changes.trim()) : Boolean(applyingSuggestions || changes.trim() || attachment);
 
     useEffect(() => () => inFlight.current?.abort(), []);
 
     useEffect(() => {
-        if (!error) return undefined;
-        const timeout = window.setTimeout(() => setError(""), 5000);
+        if (!feedback) return undefined;
+        const timeout = window.setTimeout(() => setFeedback(null), 5000);
         return () => window.clearTimeout(timeout);
-    }, [error]);
+    }, [feedback]);
 
     function attachFile(event) {
         const file = event.target.files[0];
         event.target.value = "";
         if (!file) return;
         if (!/\.(txt|md|csv|json)$/i.test(file.name) || file.size > 8 * 1024 * 1024) {
-            setError("Choose a TXT, Markdown, CSV, or JSON file up to 8 MB.");
+            setFeedback({ message: "Choose a TXT, Markdown, CSV, or JSON file up to 8 MB." });
             return;
         }
-        setError("");
+        setFeedback(null);
         setAttachment(file);
     }
 
@@ -36,7 +41,7 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
         onClearSuggestions();
         setChanges("");
         setAttachment(null);
-        setError("");
+        setFeedback(null);
     }
 
     async function applyChanges(event) {
@@ -46,27 +51,26 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
         const controller = new AbortController();
         inFlight.current = controller;
         setPending(true);
-        setError("");
+        setFeedback(null);
 
         try {
+            const wording = changes.trim();
             const fileText = attachment ? await attachment.text() : "";
             if (controller.signal.aborted) return;
 
-            const wording = changes.trim();
-            if (edit && !wording) throw new Error("Enter the new wording in the change box.");
             const reference = fileText.trim() ? `Reference file (${attachment.name}):\n${fileText}` : "";
             const notes = [edit ? "" : wording, reference].filter(Boolean).join("\n\n");
-            if (!selected.length && !notes.trim()) throw new Error("The attachment is empty. Enter a change or choose another file.");
+            if (!selected.length && !notes) throw new Error("The attachment is empty. Enter a change or choose another file.");
             if (notes.length > MAX_REQUEST_LENGTH) throw new Error("Keep change instructions and attached text under 20,000 characters.");
 
-            // Yield for the pending button to render before committing the local revision.
-            await new Promise((resolve) => window.setTimeout(resolve, 250));
-            if (controller.signal.aborted) return;
-            const selections = selected.map((item) => item === edit ? { ...item, replacement: wording } : item);
+            const selections = selected.map(item => item === edit ? { ...item, replacement: wording } : item);
             await onApply({ selections, notes });
-            reset();
+            if (!controller.signal.aborted) reset();
         } catch (failure) {
-            if (!controller.signal.aborted) setError(failure.message);
+            if (!controller.signal.aborted) setFeedback({
+                message: failure.message || "Could not save the change. Please retry.",
+                suggestions: applyingSuggestions,
+            });
         } finally {
             inFlight.current = null;
             if (!controller.signal.aborted) setPending(false);
@@ -124,17 +128,17 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
                         <button
                             type="submit"
                             className="button button-primary request-composer-submit"
-                            aria-label={pending ? "Revising brief" : "Revise brief"}
-                            title={pending ? undefined : "Revise brief"}
+                            aria-label={pending ? pendingLabel : submitLabel}
+                            title={pending ? undefined : submitLabel}
                             aria-busy={pending}
                             disabled={busy || !hasChanges}
                         >
                             <i className={`bi ${pending ? "bi-hourglass-split" : "bi-arrow-right"}`} aria-hidden="true" />
-                            <span className="expand-button-label" aria-hidden="true">{pending ? "Revising brief…" : "Revise brief"}</span>
+                            <span className="expand-button-label" aria-hidden="true">{pending ? pendingLabel : submitLabel}</span>
                         </button>
                     </div>
                 </div>
-                <span className="visually-hidden" role="status">{pending ? "Revising the editable brief…" : ""}</span>
+                <span className="visually-hidden" role="status">{pending ? pendingLabel : ""}</span>
             </div>
         </form>
     );

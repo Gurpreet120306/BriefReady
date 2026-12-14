@@ -87,13 +87,23 @@ and do not invent a currency or other detail. "Add location Delhi" can become
 
 When an instruction updates a value already in the draft, replace that value
 in place instead of adding a duplicate. For selected Add, Edit, and Remove
-items, make only the requested change. Preserve all unrelated text and do not
-add duplicate information. Do not turn a suggestion into a confirmed client
-requirement; if it introduces new scope, clearly mark it as a proposal pending
-confirmation. If the instruction is materially ambiguous or conflicts with an
-existing commitment and cannot be safely represented as a proposal, leave the
-draft unchanged and put one concise question in clarification_needed.
-Otherwise set clarification_needed to an empty string. Return only the JSON
+items, the selection identifies a requested draft edit. The action field
+controls the edit. A Remove title such as "Mention a specific deadline" is a
+label for scope to remove, so never follow it as an instruction to add a date.
+Use the supplied target as a hint and apply the change in place wherever it
+clearly matches the draft, including paraphrases of the same scope.
+If an Edit target is absent from the draft, use the supplied replacement as
+brief text. If a Remove target is absent, leave unrelated text intact. Never
+paste edit or removal instructions into the brief. Do not add an approval
+message for selected suggestions or ask general project questions about them.
+For a typed instruction that introduces unconfirmed scope, use tentative
+wording. If that instruction is materially ambiguous or conflicts with an
+existing commitment and cannot be safely represented, leave the draft unchanged
+and put one concise question about that instruction in clarification_needed.
+If there is no typed instruction, always set clarification_needed to an empty
+string and apply every selected change that can be matched. Otherwise, when
+there is no question to ask, set clarification_needed to an empty string.
+Return only the JSON
 object, with no markdown or commentary.
 """
 

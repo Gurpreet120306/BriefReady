@@ -9,6 +9,7 @@ import DeliverableBoard from "./DeliverableBoard";
 import RequestPreview from "./RequestPreview";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
+import { applyBriefAdditions, inlineSavedAdditions, removeBriefSuggestion } from "./applyBriefSuggestions";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
 import { API_BASE_URL, MAX_REQUEST_LENGTH } from "./briefApi";
 import RequireSession from "./RequireSession";
@@ -82,21 +83,8 @@ function integrateSuggestions(summary, highlights = new Set(), targets = new Map
 }
 
 function suggestionTarget(text, title) {
-    const at = text.toLowerCase().indexOf(title.toLowerCase());
-    if (at >= 0 && !/\p{L}/u.test(text[at + title.length] || "")) return text.slice(at, at + title.length);
-    const words = normalizedTitle(title).match(/[\p{L}\d]+/gu) || [];
-    const terms = words.filter(w => w.length >= 4 || /^\d+$/.test(w))
-        .map(w => w.replace(/(?:ations?|ing|s)$/, ""));
-    const clauses = text.split(/(?:,\s*(?:and\s+)?|\s+and\s+|\s+that\s+|(?<=[.!?])\s+|\n+)/);
-    let best = "", score = 0;
-    for (const clause of clauses) {
-        const matches = terms.filter(term => clause.toLowerCase().includes(term)).length;
-        if (matches > score) {
-            score = matches;
-            best = clause.trim();
-        }
-    }
-    return best;
+    const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.match(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu"))?.[0] || "";
 }
 
 function clarificationBullets(revision, questions, prior) {
@@ -473,7 +461,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         .filter(([key]) => !deliverableTitles.has(key) && !board.dismissed.includes(key));
     const history = priorAnswers.find(item => item.question === "Requested brief changes")?.answer || "";
     const applied = new Set(localRevision.appliedSuggestions || []);
-    const addedSuggestions = new Map();
+    const addedSuggestions = new Map(Object.entries(localRevision.addedSuggestionTitles || {}));
     for (const block of history.split(/\r?\n\r?\n/)) {
         if (!block.startsWith("Selected improvements:\n")) continue;
         for (const row of block.split(/\r?\n/).slice(1)) {
@@ -506,7 +494,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const openCount = missingCount + unclearCount;
     const requestText = originalRequest || "No original request was saved with this brief.";
     const generatedBrief = data.professional_draft?.trim();
-    const highlights = new Set(localRevision.suggestionSentences || []);
+    const highlights = new Set(localRevision.suggestionSentences?.map(inlineSavedAdditions));
     const suggestionTargets = new Map();
     // Recover the exact wording of additions from revisions saved before targets were stored.
     const untrackedAdditions = [...addedSuggestions].filter(([key]) => !localRevision.addedSuggestionTargets?.[key]);
@@ -519,9 +507,11 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         );
     }
     for (const [key, target] of Object.entries(localRevision.addedSuggestionTargets || {})) {
-        suggestionTargets.set(key, target);
+        suggestionTargets.set(key, inlineSavedAdditions(target));
     }
-    const briefBase = integrateSuggestions(localRevision.summary ?? (generatedBrief || originalRequest), highlights, suggestionTargets);
+    const briefBase = inlineSavedAdditions(
+        integrateSuggestions(localRevision.summary ?? (generatedBrief || originalRequest), highlights, suggestionTargets),
+    );
     const activeHighlights = [...highlights].filter(sentence => briefBase.includes(sentence));
     const answerBullets = clarificationBullets(localRevision, data.client_questions || [], priorAnswers);
     const briefBody = [briefBase, answerBullets.map(answer => "• " + answer).join("\n")].filter(Boolean).join("\n\n");
@@ -739,7 +729,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
             const remaining = current.filter((item) => item.title !== title &&
                 !(action === "Edit" && item.action === "Edit"));
             const key = normalizedTitle(title);
-            const trackedTarget = localRevision.editedPhrases?.[key] || suggestionTargets.get(key);
+            const trackedTarget = inlineSavedAdditions(localRevision.editedPhrases?.[key] || suggestionTargets.get(key) || "");
             const target = addedSuggestions.has(key)
                 ? trackedTarget && briefBase.includes(trackedTarget) ? trackedTarget : ""
                 : trackedTarget || suggestionTarget(briefBase, title);
@@ -758,6 +748,139 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     function toggleOverviewTile(tile) {
         setExpandedTile((current) => current === tile ? "" : tile);
         focusOverviewTile(tile);
+    }
+
+    async function applyBriefChanges({ selections, notes }) {
+        if (saveInFlight.current) throw new Error("A project save is already in progress. Please retry.");
+        const shouldSave = Boolean(briefId && data.version);
+        if (shouldSave) {
+            saveInFlight.current = true;
+            setSaving(true);
+        }
+        try {
+            const suggestionsToRevise = [];
+            const appliedSelections = [];
+            let draft = briefBase;
+            let savedRequest;
+            for (const item of selections) {
+                const { action, title, target } = item;
+                if (action === "Remove") {
+                    const key = normalizedTitle(title);
+                    const tracked = target === suggestionTargets.get(key) || activeHighlights.includes(target);
+                    const revised = removeBriefSuggestion(draft, target, tracked);
+                    if (revised !== draft) {
+                        draft = revised || "No project scope is currently listed in this draft.";
+                        appliedSelections.push(item);
+                        continue;
+                    }
+                }
+                if (action === "Add") appliedSelections.push(item);
+                else suggestionsToRevise.push(item);
+            }
+            if (notes || suggestionsToRevise.length) {
+                savedRequest = formatBriefRequest(originalRequest,
+                    priorAnswers.filter(({ question }) => !["Requested brief changes", "Current project brief"].includes(question)),
+                    technicalLevel);
+                if (savedRequest.length > MAX_REQUEST_LENGTH) {
+                    throw new Error("The request and clarifications exceed 20,000 characters. Shorten the request before revising the brief.");
+                }
+                const response = await fetch(`${API_BASE_URL}/api/v1/briefs/revise-draft`, {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        original_request: originalRequest,
+                        current_draft: draft,
+                        request_context: savedRequest,
+                        instruction: notes,
+                        selected: suggestionsToRevise.map(({ action, title, target, replacement }) => ({
+                            action, title, target: target || "", replacement: replacement || "",
+                        })),
+                    }),
+                });
+                const revision = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(revision.detail || "Could not revise the brief. Please retry.");
+                if (revision.clarification_needed && notes) {
+                    throw new Error(`Please clarify this before applying the change: ${revision.clarification_needed}`);
+                }
+                if (revision.clarification_needed) {
+                    // A selected card already identifies the request. Keep direct changes
+                    // and leave any unmatched removals available instead of asking questions.
+                    for (const item of suggestionsToRevise) {
+                        if (item.action !== "Edit") continue;
+                        if (item.target && draft.includes(item.target)) {
+                            draft = draft.replace(item.target, () => item.replacement);
+                        } else {
+                            draft = [draft, item.replacement].filter(Boolean).join("\n");
+                        }
+                        appliedSelections.push(item);
+                    }
+                } else if (typeof revision.professional_draft !== "string" || !revision.professional_draft.trim()) {
+                    throw new Error("Gemini returned an empty revision. Please retry.");
+                } else {
+                    const revised = revision.professional_draft.trim();
+                    if (revised !== draft.trim()) appliedSelections.push(...suggestionsToRevise);
+                    draft = revised;
+                }
+            }
+
+            const unappliedCount = selections.length - appliedSelections.length;
+            if (unappliedCount && !appliedSelections.length && !notes) {
+                showNotice("No matching text was changed in the brief. The suggestion is still available.");
+                return;
+            }
+            const additions = appliedSelections.filter(({ action }) => action === "Add");
+            const { summary, suggestionSentences, addedSuggestionTargets } = applyBriefAdditions(
+                draft, additions, activeHighlights, Object.fromEntries(suggestionTargets),
+            );
+            const completed = new Set(applied);
+            const addedTitles = { ...localRevision.addedSuggestionTitles };
+            const editedPhrases = { ...localRevision.editedPhrases };
+            const editedLabels = { ...localRevision.editedSuggestionLabels };
+            for (const { action, title, replacement } of appliedSelections) {
+                const key = normalizedTitle(title);
+                completed.add(action + ":" + key);
+                if (action === "Add") addedTitles[key] = title;
+                if (action === "Edit") {
+                    editedLabels[key] = replacement;
+                    if (summary.includes(replacement)) editedPhrases[key] = replacement;
+                }
+                if (action === "Remove") {
+                    delete addedTitles[key];
+                    delete addedSuggestionTargets[key];
+                    delete editedPhrases[key];
+                    delete editedLabels[key];
+                }
+            }
+
+            let updatedBrief = { ...data, professional_draft: summary };
+            if (shouldSave && summary !== generatedBrief) {
+                updatedBrief = await patchChecklist(briefId, {
+                    version: data.version,
+                    professional_draft: summary,
+                });
+            }
+            setBrief(updatedBrief);
+            updateRevision({
+                ...(savedRequest ? { request: savedRequest } : {}),
+                summary: shouldSave ? undefined : summary,
+                suggestionSentences,
+                addedSuggestionTargets,
+                addedSuggestionTitles: addedTitles,
+                editedPhrases,
+                editedSuggestionLabels: editedLabels,
+                appliedSuggestions: [...completed],
+                removed: [],
+            });
+            showNotice(unappliedCount
+                ? "Brief updated. Suggestions without matching text are still available."
+                : shouldSave ? "Brief saved to this project." : "Example brief updated.");
+        } finally {
+            if (shouldSave) {
+                saveInFlight.current = false;
+                setSaving(false);
+            }
+        }
     }
 
     function showBriefEditor() {
@@ -884,7 +1007,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     />
                     <section className="board-recommendations" aria-labelledby="board-recommendations-title">
                         <h3 id="board-recommendations-title"><i className="bi bi-stars" aria-hidden="true" />AI recommendations</h3>
-                        <p className="questions-note">Proposed — Requires client approval</p>
                         {recommendations.length ? <ul>{recommendations.map(([key, idea]) => (
                             <li key={key}>
                                 <div className="board-recommendation-copy">
@@ -953,7 +1075,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 {suggestionLabel(action, title)}
                             </button>
                         ))}
-                        {action === "Add" && options.length > 0 && <p className="questions-note">Proposed — Requires client approval</p>}
                         {action === "Add" && refreshingSuggestions ? (
                             <p className="empty-state" role="status">Generating suggestions from the updated brief…</p>
                         ) : action === "Add" && refreshError ? (
@@ -1061,68 +1182,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         pending={revisionPending}
                         setPending={setRevisionPending}
                         disabled={saving}
-                        onApply={async ({ selections, notes }) => {
-                            if (saveInFlight.current) throw new Error("A project save is already in progress. Please retry.");
-                            const shouldSave = Boolean(briefId && data.version);
-                            if (shouldSave) {
-                                saveInFlight.current = true;
-                                setSaving(true);
-                            }
-                            try {
-                            const savedRequest = formatBriefRequest(originalRequest,
-                                priorAnswers.filter(({ question }) => !["Requested brief changes", "Current project brief"].includes(question)),
-                                technicalLevel);
-                            if (savedRequest.length > MAX_REQUEST_LENGTH) {
-                                throw new Error("The request and clarifications exceed 20,000 characters. Shorten the request before revising the brief.");
-                            }
-                            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/revise-draft`, {
-                                method: "POST",
-                                credentials: "include",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                    original_request: originalRequest,
-                                    current_draft: briefBase,
-                                    request_context: savedRequest,
-                                    instruction: notes,
-                                    selected: selections.map(({ action, title, target, replacement }) => ({ action, title, target: target || "", replacement: replacement || "" })),
-                                }),
-                            });
-                            const revision = await response.json().catch(() => ({}));
-                            if (!response.ok) throw new Error(revision.detail || "Could not revise the brief. Please retry.");
-                            if (revision.clarification_needed) throw new Error(`Please clarify this before applying the change: ${revision.clarification_needed}`);
-                            if (typeof revision.professional_draft !== "string" || !revision.professional_draft.trim()) {
-                                throw new Error("Gemini returned an empty revision. Please retry.");
-                            }
-
-                            let updatedBrief = { ...data, professional_draft: revision.professional_draft };
-                            if (shouldSave) updatedBrief = await patchChecklist(briefId, {
-                                version: data.version,
-                                professional_draft: revision.professional_draft,
-                            });
-                            setBrief(updatedBrief);
-                            const completed = new Set(applied);
-                            for (const item of selections) completed.add(item.action + ":" + normalizedTitle(item.title));
-                            updateRevision({
-                                request: savedRequest,
-                                summary: briefId ? undefined : revision.professional_draft,
-                                suggestionSentences: [],
-                                appliedSuggestions: [...completed],
-                                addedSuggestionTargets: {},
-                                editedPhrases: {},
-                                editedSuggestionLabels: {},
-                                removed: [],
-                            });
-                            showNotice(briefId ? "AI revision saved to this project." : "AI revision applied to this example brief.");
-                            } catch (revisionError) {
-                                showNotice(revisionError.message || "Could not revise the brief.", "error");
-                                throw revisionError;
-                            } finally {
-                                if (shouldSave) {
-                                    saveInFlight.current = false;
-                                    setSaving(false);
-                                }
-                            }
-                        }}
+                        onApply={applyBriefChanges}
                     />
                 </article>
 
