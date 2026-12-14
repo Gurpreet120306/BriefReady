@@ -515,6 +515,35 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     background: var(--field);
     padding: 9px 10px 8px;
 }
+.request-change-feedback {
+    position: absolute;
+    z-index: 5;
+    inset-inline: 0;
+    bottom: calc(100% + 10px);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    max-height: min(40vh, 13rem);
+    margin: 0;
+    padding: 10px 12px;
+    overflow-y: auto;
+    border: 1px solid color-mix(in srgb, var(--red) 28%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--field) 72%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 22px #3c21101c;
+    color: var(--red);
+    font-size: .9rem;
+    line-height: 1.45;
+    animation: request-feedback-fade 5s ease-in forwards;
+}
+.request-change-feedback i { flex: none; margin-block-start: .15em; }
+.request-changes { position: relative; }
+@keyframes request-feedback-fade {
+    0%, 78% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-5px); }
+}
 .request-composer:focus-within { box-shadow: 0 0 0 2px #a8291926; }
 .request-composer-toolbar {
     display: flex;

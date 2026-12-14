@@ -7,6 +7,8 @@ from datetime import timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote
 
+import httpx
+
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ConfigDict
@@ -135,6 +137,16 @@ async def ideas(pid: str, body: Ideas, user: User):
         result = await analyze_request(prompt)
     except AnalysisError:
         raise HTTPException(502,"Suggestion generation failed.")
+    except httpx.TimeoutException:
+        raise HTTPException(504,"Gemini suggestion generation timed out. Try again.") from None
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 429:
+            raise HTTPException(429,"Gemini rate limit reached. Wait and try again.") from None
+        raise HTTPException(503,"Gemini could not generate suggestions. Check the backend model and API key.") from None
+    except httpx.RequestError:
+        raise HTTPException(503,"Backend could not reach Gemini.") from None
+    except ValueError:
+        raise HTTPException(503,"Check AI_BASE_URL and AI_MODEL in Backend/.env; this app expects Gemini 3.1 Flash-Lite's native endpoint.") from None
     titles = []
     for idea in result.recommended_ideas:
         k = key(idea.title)

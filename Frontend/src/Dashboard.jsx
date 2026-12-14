@@ -10,9 +10,9 @@ import RequestPreview from "./RequestPreview";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
-import { API_BASE_URL } from "./briefApi";
+import { API_BASE_URL, MAX_REQUEST_LENGTH } from "./briefApi";
 import RequireSession from "./RequireSession";
-import { splitBriefRequest } from "./briefClarifications";
+import { formatBriefRequest, splitBriefRequest } from "./briefClarifications";
 import { useBriefId } from "./briefHistory";
 import { exampleBriefs } from "./exampleBriefs";
 import { generateFreshSuggestions, MAX_GENERATED_SUGGESTIONS, MIN_READY_SUGGESTIONS } from "./freshSuggestions";
@@ -97,70 +97,6 @@ function suggestionTarget(text, title) {
         }
     }
     return best;
-}
-
-function prepareScopeEdit(item) {
-    const wording = item.replacement.trim();
-    const currentLabel = item.label || item.title;
-    const quantity = /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)*)(\s+)([\p{L}][\p{L}-]*)/u;
-    const previous = currentLabel.match(quantity);
-    const next = wording.match(new RegExp(`^${quantity.source}$`, "u"));
-    const numberOnly = /^\d+(?:[.,]\d+)*$/.test(wording);
-    const sameUnit = next && previous && next[3].toLowerCase() === previous[3].toLowerCase();
-    if (!numberOnly && !sameUnit) return { ...item, replacement: wording, updatedLabel: wording, updatedTarget: wording };
-
-    const targetMatch = previous && [...item.target.matchAll(new RegExp(quantity.source, "gu"))].filter((match) => (
-        match[1] === previous[1] && match[3].toLowerCase() === previous[3].toLowerCase()
-    ));
-    if (!targetMatch || targetMatch.length !== 1) {
-        throw new Error("Couldn’t identify the quantity to change. Use the pencil button to edit the brief directly.");
-    }
-
-    const match = targetMatch[0];
-    const [target, , spacing, unit] = match;
-    const value = numberOnly ? wording : next[1];
-    const replacement = value + spacing + unit;
-    return {
-        ...item,
-        target,
-        replacement,
-        updatedTarget: item.target.slice(0, match.index) + replacement + item.target.slice(match.index + target.length),
-        updatedLabel: currentLabel.slice(0, previous.index) + value + currentLabel.slice(previous.index + previous[1].length),
-    };
-}
-
-function reviseScope(text, selected) {
-    const changes = selected.filter(item => item.action !== "Add").map(item => {
-        const target = item.target.trim();
-        const start = text.indexOf(target);
-        if (!target || start < 0 || start !== text.lastIndexOf(target))
-            throw new Error("Couldn’t identify unique wording for “" + item.title + "”. Use the pencil button to make this change directly.");
-        const replacement = item.action === "Edit" ? item.replacement.trim() : "";
-        if (item.action === "Edit" && (!replacement || replacement === target))
-            throw new Error("Enter different wording for “" + item.title + "” in the change box.");
-        return { start, end: start + target.length, replacement };
-    }).sort((a,b) => b.start - a.start);
-    let boundary = text.length;
-    for (const { start, end, replacement } of changes) {
-        if (end > boundary) throw new Error("Choose separate phrases for each change.");
-        boundary = start;
-        let left = text.slice(0, start), right = text.slice(end);
-        if (!replacement) {
-            if (/,\s*$/.test(left) && /^,?\s+and\s+/.test(right)) {
-                left = left.replace(/,\s*$/, "");
-                right = right.replace(/^,/, "");
-            } else if (/^(?:,\s*|\s+and\s+)/.test(right)) {
-                right = right.replace(/^(?:,\s*(?:and\s+)?|\s+and\s+)/, "");
-            } else if (!left.trim() || /[.!?]\s*$/.test(left)) {
-                right = right.replace(/^[.!?]?\s*/, "");
-            } else if (!right || /^[.!?]|^\s/.test(right)) {
-                left = left.replace(/(?:,\s*and|\s+and|,)?[ \t]*$/, "");
-                if (left && right && !/^\s|^[.!?]/.test(right)) right = " " + right;
-            }
-        }
-        text = left + replacement + right;
-    }
-    return text.trim();
 }
 
 function clarificationBullets(revision, questions, prior) {
@@ -1119,40 +1055,73 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     </header>
                     <RequestPreview request={requestText} />
                     <RequestChanges
-                        originalRequest={originalRequest}
-                        priorAnswers={priorAnswers}
-                        technicalLevel={technicalLevel}
                         selected={selectedSuggestions}
                         onToggleSuggestion={toggleSuggestion}
                         onClearSuggestions={() => setSelectedSuggestions([])}
                         pending={revisionPending}
                         setPending={setRevisionPending}
                         disabled={saving}
-                        onApply={({ request, selections, notes }) => {
-                            const changes = selections.map((item) => item.action === "Edit" ? prepareScopeEdit(item) : item);
-                            const revised = reviseScope(briefBase, changes);
-                            const nextHighlights = new Set(activeHighlights.filter(sentence => revised.includes(sentence)));
-                            const completed = new Set(applied);
-                            const editedPhrases = { ...localRevision.editedPhrases };
-                            const editedSuggestionLabels = { ...localRevision.editedSuggestionLabels };
-                            const removed = [];
-                            for (const item of changes) {
-                                const key = normalizedTitle(item.title);
-                                if (item.action !== "Edit") completed.add(item.action + ":" + key);
-                                if (item.action === "Edit") {
-                                    editedPhrases[key] = item.updatedTarget;
-                                    editedSuggestionLabels[key] = item.updatedLabel;
-                                    nextHighlights.add(item.replacement);
-                                }
-                                if (item.action === "Remove") removed.push(item.target.trim());
+                        onApply={async ({ selections, notes }) => {
+                            if (saveInFlight.current) throw new Error("A project save is already in progress. Please retry.");
+                            const shouldSave = Boolean(briefId && data.version);
+                            if (shouldSave) {
+                                saveInFlight.current = true;
+                                setSaving(true);
                             }
-                            const additions = selections.filter(item => item.action === "Add").map(item => "• Add: " + item.title);
-                            const summaryNotes = [additions.length ? "Selected improvements:\n" + additions.join("\n") : "", notes].filter(Boolean).join("\n\n");
-                            const nextTargets = new Map(suggestionTargets);
-                            const summary = summaryNotes ? integrateSuggestions(revised + "\n\nRequested changes\n\n" + summaryNotes, nextHighlights, nextTargets) : revised;
-                            updateRevision({ request, summary, suggestionSentences: [...nextHighlights],
-                                appliedSuggestions: [...completed], addedSuggestionTargets: Object.fromEntries(nextTargets), editedPhrases, editedSuggestionLabels, removed });
-                            showNotice(briefId ? "Changes saved to this project in this browser." : "Changes applied to the example brief.");
+                            try {
+                            const savedRequest = formatBriefRequest(originalRequest,
+                                priorAnswers.filter(({ question }) => !["Requested brief changes", "Current project brief"].includes(question)),
+                                technicalLevel);
+                            if (savedRequest.length > MAX_REQUEST_LENGTH) {
+                                throw new Error("The request and clarifications exceed 20,000 characters. Shorten the request before revising the brief.");
+                            }
+                            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/revise-draft`, {
+                                method: "POST",
+                                credentials: "include",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                    original_request: originalRequest,
+                                    current_draft: briefBase,
+                                    request_context: savedRequest,
+                                    instruction: notes,
+                                    selected: selections.map(({ action, title, target, replacement }) => ({ action, title, target: target || "", replacement: replacement || "" })),
+                                }),
+                            });
+                            const revision = await response.json().catch(() => ({}));
+                            if (!response.ok) throw new Error(revision.detail || "Could not revise the brief. Please retry.");
+                            if (revision.clarification_needed) throw new Error(`Please clarify this before applying the change: ${revision.clarification_needed}`);
+                            if (typeof revision.professional_draft !== "string" || !revision.professional_draft.trim()) {
+                                throw new Error("Gemini returned an empty revision. Please retry.");
+                            }
+
+                            let updatedBrief = { ...data, professional_draft: revision.professional_draft };
+                            if (shouldSave) updatedBrief = await patchChecklist(briefId, {
+                                version: data.version,
+                                professional_draft: revision.professional_draft,
+                            });
+                            setBrief(updatedBrief);
+                            const completed = new Set(applied);
+                            for (const item of selections) completed.add(item.action + ":" + normalizedTitle(item.title));
+                            updateRevision({
+                                request: savedRequest,
+                                summary: briefId ? undefined : revision.professional_draft,
+                                suggestionSentences: [],
+                                appliedSuggestions: [...completed],
+                                addedSuggestionTargets: {},
+                                editedPhrases: {},
+                                editedSuggestionLabels: {},
+                                removed: [],
+                            });
+                            showNotice(briefId ? "AI revision saved to this project." : "AI revision applied to this example brief.");
+                            } catch (revisionError) {
+                                showNotice(revisionError.message || "Could not revise the brief.", "error");
+                                throw revisionError;
+                            } finally {
+                                if (shouldSave) {
+                                    saveInFlight.current = false;
+                                    setSaving(false);
+                                }
+                            }
                         }}
                     />
                 </article>
