@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import AddPassword from "./AddPassword";
 import AuthProvider from "./AuthProvider";
 import Dashboard from "./Dashboard";
 import Desk from "./Desk";
@@ -73,6 +74,7 @@ export default function App() {
                         <Route path="/" element={<Home />} />
                         <Route path="/create" element={<RequireSession><GenerateBrief /></RequireSession>} />
                         <Route path="/login" element={<Login />} />
+                        <Route path="/account/password" element={<RequireSession><AddPassword /></RequireSession>} />
                         <Route path="/register" element={<Register />} />
                         <Route element={<Layout />}>
                             <Route path="/dashboard" element={<Dashboard />} />
