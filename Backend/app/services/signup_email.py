@@ -1,25 +1,53 @@
-import smtplib
-import ssl
-from email.message import EmailMessage
+import logging
+
+import httpx
 
 from app.config import settings
 
+logger = logging.getLogger(__name__)
+BREVO_EMAIL_URL = "https://api.brevo.com/v3/smtp/email"
 
-def send_signup_code(recipient: str, code: str) -> None:
-    message = EmailMessage()
-    message["From"] = settings.SMTP_FROM
-    message["To"] = recipient
-    message["Subject"] = "Verify your BriefReady email"
-    message.set_content(
-        f"Your BriefReady verification code is {code}."
-        "\n\nIt expires in 10 minutes."
-    )
 
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
-        smtp.starttls(context=ssl.create_default_context())
-        if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-            smtp.login(
-                settings.SMTP_USERNAME,
-                settings.SMTP_PASSWORD.get_secret_value(),
+class EmailDeliveryError(Exception):
+    """Brevo could not accept the verification email."""
+
+
+def email_delivery_configured() -> bool:
+    key = settings.BREVO_API_KEY
+    return bool(key and key.get_secret_value().strip() and settings.BREVO_SENDER_EMAIL.strip())
+
+
+async def send_signup_code(
+    recipient: str, code: str, *, purpose: str = "verify your email",
+) -> None:
+    key = settings.BREVO_API_KEY
+    if not key or not email_delivery_configured():
+        raise EmailDeliveryError("Verification email is not configured.")
+
+    message = {
+        "sender": {
+            "name": settings.BREVO_SENDER_NAME,
+            "email": settings.BREVO_SENDER_EMAIL.strip(),
+        },
+        "to": [{"email": recipient}],
+        "subject": "Your BriefReady verification code",
+        "textContent": (
+            f"Use this BriefReady code to {purpose}: {code}.\n\n"
+            "It expires in 10 minutes."
+        ),
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                BREVO_EMAIL_URL,
+                headers={"api-key": key.get_secret_value().strip()},
+                json=message,
             )
-        smtp.send_message(message)
+            response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        logger.warning("Brevo email request returned HTTP %s.", error.response.status_code)
+        raise EmailDeliveryError("Brevo did not accept the email request.") from None
+    except httpx.RequestError as error:
+        logger.warning("Brevo email request failed (%s).", type(error).__name__)
+        raise EmailDeliveryError("Could not reach Brevo.") from None

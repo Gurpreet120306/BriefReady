@@ -3,7 +3,6 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from smtplib import SMTPException
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -16,7 +15,7 @@ from pymongo.errors import DuplicateKeyError
 from app.config import settings
 from app.database import database
 
-from app.services.signup_email import send_signup_code
+from app.services.signup_email import EmailDeliveryError, email_delivery_configured, send_signup_code
 
 
 class AuthRoute(APIRoute):
@@ -156,7 +155,7 @@ def signup_code_digest(challenge_id: str, code: str) -> str:
 async def register(payload: RegisterInput, request: Request) -> RegisterResponse:
     require_trusted_origin(request)
 
-    if not settings.SMTP_HOST or not settings.SMTP_FROM:
+    if not email_delivery_configured():
         raise HTTPException(503, "Email verification is temporarily unavailable.")
 
     email = normalize_email(str(payload.email))
@@ -204,8 +203,8 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
         raise HTTPException(409, "That email or username is unavailable.") from error
 
     try:
-        await asyncio.to_thread(send_signup_code, email, code)
-    except (SMTPException, OSError, ValueError) as error:
+        await send_signup_code(email, code)
+    except EmailDeliveryError as error:
         await users.delete_one({
             "_id": result.inserted_id,
             "signup_challenge": challenge_id,
@@ -362,7 +361,7 @@ async def start_password_setup(request: Request) -> RegisterResponse:
 
     if not user.get("google_subject") or user.get("password_hash"):
         raise HTTPException(409, "Adding a password is unavailable for this account.")
-    if not settings.SMTP_HOST or not settings.SMTP_FROM:
+    if not email_delivery_configured():
         raise HTTPException(503, "Email verification is temporarily unavailable.")
 
     now = datetime.now(timezone.utc)
@@ -393,8 +392,8 @@ async def start_password_setup(request: Request) -> RegisterResponse:
         raise HTTPException(409, "A code may already be active. Try again after it expires.")
 
     try:
-        await asyncio.to_thread(send_signup_code, user["email"], code)
-    except (SMTPException, OSError, ValueError) as error:
+        await send_signup_code(user["email"], code, purpose="add a password")
+    except EmailDeliveryError as error:
         await users.update_one(
             {"_id": user["_id"], "password_setup.id": challenge_id},
             {"$unset": {"password_setup": ""}},
