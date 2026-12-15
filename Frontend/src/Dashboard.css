@@ -3,11 +3,15 @@
 .workspace-bar a { color: var(--red); font-weight: 650; }
 .workspace-bar i { font-size: .7rem; }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: clamp(20px, 3vw, 40px) 16px; }
-.dashboard-heading { position: relative; isolation: isolate; }
-.dashboard-heading::before {
+.app-content:has(> .dashboard-page > .dashboard-heading) {
+    position: relative;
+    isolation: isolate;
+}
+.app-content:has(> .dashboard-page > .dashboard-heading)::before {
     position: absolute;
+    inset: 0 0 auto;
     z-index: -1;
-    inset: 0 calc(-1 * var(--dashboard-gutter));
+    height: 180px;
     background: var(--peach-band);
     opacity: .28;
     mask-image: linear-gradient(to bottom, #000, transparent);
@@ -40,16 +44,8 @@
 .workspace-index a:hover { background: var(--ochre-paper); color: var(--red); }
 .workspace-index a[aria-current="page"] { background: var(--rose); color: var(--red); }
 .workspace-index a:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
-.brief-card {
-    --brief-card-inset: clamp(15px, 2.2vw, 28px);
-    position: relative;
-}
-.brief-export-dock {
-    position: absolute;
-    inset-inline-end: calc(var(--brief-card-inset) + 6px);
-    inset-block-end: var(--brief-card-inset);
-    z-index: 1;
-}
+.brief-export-dock { display: flex; justify-content: flex-end; flex: none; margin-block-start: 8px; }
+.brief-export-dock .project-export-button { min-width: 44px; height: 44px; gap: 0; padding: 0 12px; border-radius: 999px; box-shadow: var(--paper-shadow); }
 .dashboard-page h2[tabindex] { scroll-margin-top: 18px; }
 .dashboard-page h2[tabindex]:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
 .workspace-brief-page:not([hidden]) {
@@ -84,6 +80,9 @@
 .dashboard-summary > .dashboard-tile-shell::after { right: 18%; bottom: -41%; width: 76%; height: 68%; border-radius: 50% 50% 0 0 / 82% 82% 0 0; background: linear-gradient(165deg, #f6e9dcaa, #f1d8c2aa); transform: rotate(-13deg); }
 .dashboard-summary > .dashboard-tile-shell:hover { border-color: var(--field-line); box-shadow: 0 7px 20px #49311d14; transform: translateY(-2px); }
 .dashboard-tile-shell.is-expanded { grid-column: 1 / -1; border-color: var(--field-line); }
+.dashboard-summary:has(> .is-expanded) { display: flex; flex-wrap: wrap; }
+.dashboard-summary:has(> .is-expanded) > .dashboard-tile-shell { flex: 1 1 min(100%, 260px); }
+.dashboard-summary:has(> .is-expanded) > .is-expanded { flex-basis: 100%; }
 .dashboard-tile-panel { border-top: 1px solid var(--line); container: workspace-sheet / inline-size; }
 .dashboard-tile {
     display: grid;
@@ -333,19 +332,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .checklist-footnote { margin-top: 10px; }
 .checklist-footnote i { margin-right: 5px; }
 .saving-label { margin-left: 8px; color: var(--red); font-weight: 650; }
-.brief-copy {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 10px;
-    min-inline-size: 0;
-    overflow-x: hidden;
-    overflow-wrap: anywhere;
-    padding-block-end: 52px;
-    padding-inline-end: 4px;
-    font-size: .95rem;
-    line-height: 1.55;
-}
+.brief-copy { display: grid; align-content: start; gap: 10px; font-size: .95rem; line-height: 1.55; }
 .brief-copy p { margin: 0; }
 .brief-title { margin: 0; font: 500 clamp(1.2rem, 1.8vw, 1.45rem)/1.25 var(--heading-font); text-wrap: wrap; }
 .brief-summary { white-space: pre-wrap; }
@@ -597,8 +584,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     font-size: .875rem;
     white-space: nowrap;
 }
-.project-export-button:is(:hover, :focus-visible) .expand-button-label,
-.request-composer-submit:is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
+:is(.project-export-button, .request-composer-submit):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
     max-inline-size: 10rem;
     margin-inline-start: 6px;
     visibility: visible;
@@ -616,3 +602,39 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .dashboard-suggestion-options { max-height: 240px; overflow: auto; }
 .dashboard-suggestion-options p { margin: 0; }
 
+.dashboard-project-code { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 11px; margin-block: 8px; }
+.dashboard-project-code code { color: var(--red); background: var(--rose); padding: 4px 8px; border-radius: var(--control-radius); }
+.dashboard-project-code a { color: var(--red); font-weight: 650; }
+
+.brief-export-dock { gap: 8px; }
+.brief-share-dialog { width: min(440px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); color: var(--ink); box-shadow: var(--paper-shadow); }
+.brief-share-dialog::backdrop { background: #30201865; }
+.brief-share-dialog form, .brief-share-dialog label { display: grid; gap: 8px; }
+.brief-share-dialog p { margin: 0; color: var(--muted); }
+.brief-share-dialog select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 6px 10px; background: var(--field); color: var(--ink); }
+.brief-share-dialog .brief-actions { justify-content: flex-end; margin-top: 10px; }
+
+.brief-share-dialog input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+}
+.brief-phone-field { display: grid; gap: 8px; }
+.brief-phone-input { display: grid; grid-template-columns: minmax(0, 6.2rem) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--field); }
+.brief-phone-input :is(select, input) { border: 0; background: transparent; }
+.brief-phone-input select { border-inline-end: 1px solid var(--line); border-radius: var(--control-radius) 0 0 var(--control-radius); color: var(--red); }
+.brief-phone-input :is(select, input):focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dashboard-tile-shell.is-expanded > .dashboard-tile-panel { animation: overview-panel-reveal 210ms ease-out both; }
+    @keyframes overview-panel-reveal {
+        from { opacity: 0; transform: translateY(-5px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}

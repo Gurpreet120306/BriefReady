@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../authContext";
 import { getBriefHistoryKey, readBriefHistory, useBriefId } from "../briefHistory";
+import DeskOnlineNotice from "../DeskOnlineNotice";
+import { useDeskLive } from "../useDeskLive";
 import Sidebar from "./Sidebar";
 import "./Layout.css";
 
@@ -10,10 +12,12 @@ export default function Layout() {
     const [sessionHistory, setSessionHistory] = useState({});
     const { user } = useAuth();
     const activeBriefId = useBriefId();
+    const inDesk = useMatch("/dashboard/desk");
+    const { search } = useLocation();
     const storageKey = getBriefHistoryKey(user);
     const storedHistory = useMemo(() => readBriefHistory(storageKey), [storageKey]);
     const changedHistory = sessionHistory[storageKey];
-    const history = storageKey ? (changedHistory ?? storedHistory).filter((entry) => !entry.removed) : null;
+    const history = useMemo(() => storageKey ? (changedHistory ?? storedHistory).filter((entry) => !entry.removed) : null, [storageKey, changedHistory, storedHistory]);
 
     useEffect(() => {
         if (!storageKey || !changedHistory) return;
@@ -47,7 +51,12 @@ export default function Layout() {
     }, [storageKey, storedHistory]);
 
     const lastProjectId = history?.[0]?.id;
-    const outletContext = useMemo(() => ({ recordBrief, removeHistoryEntry, lastProjectId }), [recordBrief, removeHistoryEntry, lastProjectId]);
+    const accountId = String(user?.id ?? user?.email ?? "");
+    const liveProjectId = inDesk ? new URLSearchParams(search).get("project") : activeBriefId || lastProjectId;
+    const liveDesk = useDeskLive(inDesk || user?.role === "developer" ? liveProjectId : null, accountId);
+    const outletContext = useMemo(() => ({
+        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
+    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
@@ -58,7 +67,13 @@ export default function Layout() {
                 onRemoveHistoryEntry={removeHistoryEntry}
                 activeBriefId={activeBriefId}
             />
-            <div className="app-content"><Outlet context={outletContext} /></div>
+            <div className="app-content">
+                {user?.role === "developer" && liveProjectId && (
+                    <DeskOnlineNotice key={`${accountId}:${liveProjectId}`} projectId={liveProjectId}
+                        accountId={accountId} workspace={liveDesk.workspace} checkedAt={liveDesk.checkedAt} />
+                )}
+                <Outlet context={outletContext} />
+            </div>
         </div>
     );
 }

@@ -3,7 +3,8 @@
 .site-nav { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(10px, 2vw, 24px); min-height: 74px; }
 .site-brand { display: inline-flex; width: fit-content; align-items: center; gap: 9px; color: var(--ink); font: 700 1.55rem/1 var(--heading-font); letter-spacing: -.065em; }
 .site-brand > span:last-child > span { color: var(--red); }
-.brand-symbol { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border-radius: var(--control-radius); color: var(--field); background: var(--brick-fill); font: 1.05rem/1 var(--body-font); }
+.brand-symbol { display: block; width: 33px; height: 33px; flex: none; object-fit: contain; }
+.site-nav > .site-brand .brand-symbol { width: clamp(37px, 4vw, 40px); height: clamp(37px, 4vw, 40px); translate: 0 -1px; }
 .site-nav-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 clamp(12px, 2vw, 36px); }
 .site-nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; }
 .site-nav-links a:hover { color: var(--red); }
