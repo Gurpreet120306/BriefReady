@@ -33,11 +33,9 @@ class Settings(BaseSettings):
     DEV_FRONTEND_ORIGIN: str = ""
 
     OTP_SECRET: SecretStr | None = None
-    SMTP_HOST: str = ""
-    SMTP_PORT: int = 587
-    SMTP_USERNAME: str = ""
-    SMTP_PASSWORD: SecretStr | None = None
-    SMTP_FROM: str = ""
+    BREVO_API_KEY: SecretStr | None = None
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "BriefReady"
 
     @property
     def trusted_frontend_origins(self) -> list[str]:

@@ -1,22 +1,22 @@
 import asyncio
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from smtplib import SMTPException
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, PastDate, StringConstraints
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.config import settings
 from app.database import database
 
-from app.services.signup_email import send_signup_code
+from app.services.signup_email import EmailDeliveryError, email_delivery_configured, send_signup_code
 
 
 class AuthRoute(APIRoute):
@@ -41,6 +41,7 @@ COOKIE_NAME = "briefready_session"
 
 users = database["users"]
 sessions = database["sessions"]
+guest_counters = database["guest_counters"]
 
 
 Name = Annotated[
@@ -73,6 +74,16 @@ class AddPasswordInput(VerifyEmailInput):
     password: str = Field(min_length=8, max_length=128, repr=False)
 
 
+class ResetPasswordStartInput(BaseModel):
+    identifier: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=254)]
+    date_of_birth: PastDate
+
+
+class GuestUpgradeInput(BaseModel):
+    email: EmailStr
+    role: AccountRole
+
+
 class LoginInput(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
@@ -89,6 +100,7 @@ class UserResponse(BaseModel):
     last_name: str | None = None
     username: str | None = None
     can_add_password: bool = False
+    is_guest: bool = False
 
 
 async def create_auth_indexes() -> None:
@@ -97,6 +109,8 @@ async def create_auth_indexes() -> None:
     await users.create_index("username_key", unique=True, sparse=True)
     await users.create_index("signup_challenge", unique=True, sparse=True)
     await users.create_index("signup_expires_at", expireAfterSeconds=0)
+    await users.create_index("guest_expires_at", expireAfterSeconds=0)
+    await users.create_index("password_reset.id", unique=True, sparse=True)
     await sessions.create_index("expires_at", expireAfterSeconds=0)
 
 
@@ -123,8 +137,9 @@ def public_user(user: dict) -> UserResponse:
     return UserResponse(
         id=str(user["_id"]),
         name=user["name"],
-        email=user["email"],
-        role=user.get("role"),
+        email="" if user.get("is_guest") else user["email"],
+        is_guest=bool(user.get("is_guest")),
+        role="client" if user.get("is_guest") else user.get("role"),
         first_name=user.get("first_name"),
         last_name=user.get("last_name"),
         username=user.get("username"),
@@ -156,7 +171,7 @@ def signup_code_digest(challenge_id: str, code: str) -> str:
 async def register(payload: RegisterInput, request: Request) -> RegisterResponse:
     require_trusted_origin(request)
 
-    if not settings.SMTP_HOST or not settings.SMTP_FROM:
+    if not email_delivery_configured():
         raise HTTPException(503, "Email verification is temporarily unavailable.")
 
     email = normalize_email(str(payload.email))
@@ -204,8 +219,8 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
         raise HTTPException(409, "That email or username is unavailable.") from error
 
     try:
-        await asyncio.to_thread(send_signup_code, email, code)
-    except (SMTPException, OSError, ValueError) as error:
+        await send_signup_code(email, code)
+    except EmailDeliveryError as error:
         await users.delete_one({
             "_id": result.inserted_id,
             "signup_challenge": challenge_id,
@@ -261,7 +276,9 @@ async def login(
 ) -> UserResponse:
     require_trusted_origin(request)
 
-    user = await users.find_one({"email": normalize_email(payload.email)})
+    identifier = normalize_email(payload.email)
+    lookup_field = "email" if "@" in identifier else "username_key"
+    user = await users.find_one({lookup_field: identifier, "is_guest": {"$ne": True}})
 
     # Perform the same password check even when the email is unknown.
     password_hash = user.get("password_hash") if user else None
@@ -298,6 +315,7 @@ async def create_session(
     await sessions.insert_one({
         "_id": session_key(token),
         "user_id": user["_id"],
+        "credential_version": user.get("credential_version", 0),
         "expires_at": datetime.now(timezone.utc) + lifetime,
     })
 
@@ -313,7 +331,43 @@ async def create_session(
 
 
 
-async def require_user(request: Request) -> dict:
+async def next_guest_identity() -> dict[str, str]:
+    counter = await guest_counters.find_one_and_update(
+        {"_id": "guest_username"},
+        {"$inc": {"number": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    username = f"guest_{counter['number']}"
+    return {"name": username, "username": username, "username_key": username}
+
+
+async def shorten_guest_username(user: dict) -> dict | None:
+    if re.fullmatch(r"guest_[1-9][0-9]*", user.get("username") or ""):
+        return user
+
+    for _ in range(16):
+        try:
+            identity = await next_guest_identity()
+            updated = await users.find_one_and_update(
+                {
+                    "_id": user["_id"],
+                    "is_guest": True,
+                    "username": user.get("username"),
+                },
+                {"$set": {**identity, "role": "client"}},
+                return_document=ReturnDocument.AFTER,
+            )
+        except DuplicateKeyError:
+            continue
+        if updated is not None:
+            return updated
+        return await users.find_one({"_id": user["_id"]})
+
+    raise HTTPException(503, "We couldn't update your guest username. Please try again.")
+
+
+async def session_user(request: Request) -> dict | None:
     token = request.cookies.get(COOKIE_NAME)
 
     if token:
@@ -324,15 +378,40 @@ async def require_user(request: Request) -> dict:
 
         if session:
             user = await users.find_one({"_id": session["user_id"]})
-            if user:
+            if user and user.get("is_guest"):
+                if "guest_expires_at" in user:
+                    now = datetime.now(timezone.utc)
+                    if user["guest_expires_at"] <= now:
+                        return None
+
+                    # Keep the account that owns saved work after its session expires.
+                    await users.update_one(
+                        {"_id": user["_id"], "is_guest": True, "guest_expires_at": {"$gt": now}},
+                        {"$unset": {"guest_expires_at": ""}},
+                    )
+                    user = await users.find_one({"_id": session["user_id"]})
+                if user and user.get("is_guest"):
+                    user = await shorten_guest_username(user)
+
+            if user and session.get("credential_version", 0) == user.get("credential_version", 0):
                 return user
 
+    return None
+
+
+async def require_user(request: Request) -> dict:
+    user = await session_user(request)
+    if user:
+        return user
     raise HTTPException(status_code=401, detail="Sign in to continue.")
 
 
 @router.get("/me", response_model=UserResponse)
 async def me(request: Request) -> UserResponse:
-    return public_user(await require_user(request))
+    user = await session_user(request)
+    if user is None:
+        raise HTTPException(401, "Sign in to continue.")
+    return public_user(user)
 
 
 @router.post("/logout", status_code=204)
@@ -362,7 +441,7 @@ async def start_password_setup(request: Request) -> RegisterResponse:
 
     if not user.get("google_subject") or user.get("password_hash"):
         raise HTTPException(409, "Adding a password is unavailable for this account.")
-    if not settings.SMTP_HOST or not settings.SMTP_FROM:
+    if not email_delivery_configured():
         raise HTTPException(503, "Email verification is temporarily unavailable.")
 
     now = datetime.now(timezone.utc)
@@ -393,8 +472,8 @@ async def start_password_setup(request: Request) -> RegisterResponse:
         raise HTTPException(409, "A code may already be active. Try again after it expires.")
 
     try:
-        await asyncio.to_thread(send_signup_code, user["email"], code)
-    except (SMTPException, OSError, ValueError) as error:
+        await send_signup_code(user["email"], code, purpose="add a password")
+    except EmailDeliveryError as error:
         await users.update_one(
             {"_id": user["_id"], "password_setup.id": challenge_id},
             {"$unset": {"password_setup": ""}},
@@ -446,3 +525,236 @@ async def complete_password_setup(
         raise HTTPException(409, "The request expired or a password was already added.")
 
     return public_user(updated)
+
+
+@router.post("/guest", response_model=UserResponse)
+async def guest(request: Request, response: Response) -> UserResponse:
+    require_trusted_origin(request)
+    existing = await session_user(request)
+    if existing:
+        return public_user(existing)
+
+    for _ in range(16):
+        now = datetime.now(timezone.utc)
+        try:
+            identity = await next_guest_identity()
+            user = {
+                **identity,
+                "email": f"{secrets.token_hex(24)}@guest.invalid",
+                "is_guest": True,
+                "role": "client",
+                "created_at": now,
+            }
+            result = await users.insert_one(user)
+        except DuplicateKeyError:
+            continue
+
+        user["_id"] = result.inserted_id
+        await create_session(user, request, response)
+        return public_user(user)
+
+    raise HTTPException(503, "We couldn't start a guest session. Please try again.")
+
+
+async def deliver_reset_code(user_id, email: str, challenge_id: str, code: str) -> None:
+    try:
+        await send_signup_code(email, code, purpose="reset your password")
+    except EmailDeliveryError:
+        await users.update_one(
+            {"_id": user_id, "password_reset.id": challenge_id},
+            {"$unset": {"password_reset": ""}},
+        )
+
+
+@router.post("/password/reset/start", response_model=RegisterResponse, status_code=202)
+async def start_password_reset(
+    payload: ResetPasswordStartInput, request: Request, tasks: BackgroundTasks,
+) -> RegisterResponse:
+    require_trusted_origin(request)
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+
+    now = datetime.now(timezone.utc)
+    challenge_id = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    digest = signup_code_digest(challenge_id, code)
+    identifier = normalize_email(payload.identifier)
+    account_lookup = {"email" if "@" in identifier else "username_key": identifier}
+    account = await users.find_one(
+        {**account_lookup, "is_guest": {"$ne": True}},
+        {"_id": 1},
+    )
+    if account is None:
+        return RegisterResponse(challenge_id=challenge_id)
+
+    profile = await database["account_profiles"].find_one(
+        {"_id": account["_id"], "details.dateOfBirth": payload.date_of_birth.isoformat()},
+        {"_id": 1},
+    )
+    if profile is None:
+        return RegisterResponse(challenge_id=challenge_id)
+
+    user = await users.find_one_and_update(
+        {
+            "_id": account["_id"],
+            **account_lookup,
+            "password_hash": {"$exists": True, "$ne": None},
+            "signup_challenge": {"$exists": False},
+            "$or": [
+                {"password_reset": {"$exists": False}},
+                {"password_reset.expires_at": {"$lte": now}},
+            ],
+        },
+        {"$set": {"password_reset": {
+            "id": challenge_id,
+            "digest": digest,
+            "expires_at": now + timedelta(minutes=10),
+            "attempts_left": 5,
+        }}},
+        projection={"email": 1},
+    )
+    if user:
+        tasks.add_task(deliver_reset_code, user["_id"], user["email"], challenge_id, code)
+    return RegisterResponse(challenge_id=challenge_id)
+
+
+@router.post("/password/reset/complete", status_code=204)
+async def complete_password_reset(payload: AddPasswordInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    digest = signup_code_digest(payload.challenge_id, payload.code)
+    eligible = {
+        "password_reset.id": payload.challenge_id,
+        "password_reset.expires_at": {"$gt": datetime.now(timezone.utc)},
+        "password_reset.attempts_left": {"$gt": 0},
+    }
+    matching = {**eligible, "password_reset.digest": digest}
+    if not await users.find_one(matching, {"_id": 1}):
+        await users.update_one(eligible, {"$inc": {"password_reset.attempts_left": -1}})
+        raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
+
+    salt = secrets.token_bytes(16)
+    password_hash = await asyncio.to_thread(hash_password, payload.password, salt)
+    matching["password_reset.expires_at"] = {"$gt": datetime.now(timezone.utc)}
+    result = await users.update_one(
+        matching,
+        {
+            "$set": {"password_salt": salt, "password_hash": password_hash},
+            "$unset": {"password_reset": ""},
+            "$inc": {"credential_version": 1},
+        },
+    )
+    if not result.modified_count:
+        raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
+
+    return Response(status_code=204)
+
+
+
+async def require_named_guest(request: Request) -> dict:
+    user = await session_user(request)
+    if not user or not user.get("is_guest") or not user.get("username"):
+        raise HTTPException(403, "Start a guest session with a username first.")
+    return user
+
+
+@router.post("/guest/upgrade/start", response_model=RegisterResponse)
+async def start_guest_upgrade(payload: GuestUpgradeInput, request: Request) -> RegisterResponse:
+    require_trusted_origin(request)
+    guest_user = await require_named_guest(request)
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+
+    email = normalize_email(str(payload.email))
+    if await users.find_one({"email": email}, {"_id": 1}):
+        raise HTTPException(409, "That email already has an account. Sign in to it instead.")
+
+    now = datetime.now(timezone.utc)
+    challenge_id = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    result = await users.update_one(
+        {
+            "_id": guest_user["_id"],
+            "is_guest": True,
+            "$or": [
+                {"guest_upgrade": {"$exists": False}},
+                {"guest_upgrade.expires_at": {"$lte": now}},
+            ],
+        },
+        {"$set": {"guest_upgrade": {
+            "id": challenge_id,
+            "email": email,
+            "role": payload.role,
+            "digest": signup_code_digest(challenge_id, code),
+            "session": session_key(request.cookies[COOKIE_NAME]),
+            "expires_at": now + timedelta(minutes=10),
+            "attempts_left": 5,
+        }}},
+    )
+    if not result.modified_count:
+        raise HTTPException(409, "A code may already be active. Try again when it expires.")
+
+    try:
+        await send_signup_code(email, code)
+    except EmailDeliveryError as error:
+        await users.update_one(
+            {"_id": guest_user["_id"], "guest_upgrade.id": challenge_id},
+            {"$unset": {"guest_upgrade": ""}},
+        )
+        raise HTTPException(503, "We couldn't send your code. Please try again.") from error
+    return RegisterResponse(challenge_id=challenge_id)
+
+
+@router.post("/guest/upgrade/complete", response_model=UserResponse)
+async def complete_guest_upgrade(
+    payload: AddPasswordInput, request: Request, response: Response,
+) -> UserResponse:
+    require_trusted_origin(request)
+    guest_user = await require_named_guest(request)
+    now = datetime.now(timezone.utc)
+    eligible = {
+        "_id": guest_user["_id"],
+        "is_guest": True,
+        "guest_upgrade.id": payload.challenge_id,
+        "guest_upgrade.session": session_key(request.cookies[COOKIE_NAME]),
+        "guest_upgrade.expires_at": {"$gt": now},
+        "guest_upgrade.attempts_left": {"$gt": 0},
+    }
+    matching = {
+        **eligible,
+        "guest_upgrade.digest": signup_code_digest(payload.challenge_id, payload.code),
+    }
+    attempt = await users.find_one(matching, {"guest_upgrade": 1})
+    if attempt is None:
+        await users.update_one(eligible, {"$inc": {"guest_upgrade.attempts_left": -1}})
+        raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
+
+    salt = secrets.token_bytes(16)
+    password_hash = await asyncio.to_thread(hash_password, payload.password, salt)
+    await require_named_guest(request)
+    now = datetime.now(timezone.utc)
+    matching["guest_upgrade.expires_at"] = {"$gt": now}
+    try:
+        user = await users.find_one_and_update(
+            matching,
+            {
+                "$set": {
+                    "email": attempt["guest_upgrade"]["email"],
+                    "role": attempt["guest_upgrade"]["role"],
+                    "provider": "email",
+                    "email_verified_at": now,
+                    "password_hash": password_hash,
+                    "password_salt": salt,
+                },
+                "$unset": {"is_guest": "", "guest_expires_at": "", "guest_upgrade": ""},
+                "$inc": {"credential_version": 1},
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError as error:
+        await users.update_one(matching, {"$unset": {"guest_upgrade": ""}})
+        raise HTTPException(409, "That email already has an account. Sign in to it instead.") from error
+    if user is None:
+        raise HTTPException(400, "The code expired or was already used.")
+
+    await create_session(user, request, response)
+    return public_user(user)

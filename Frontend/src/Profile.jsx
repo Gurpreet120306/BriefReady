@@ -355,6 +355,16 @@ export default function Profile() {
                     <i className="bi bi-compass" aria-hidden="true" /> Guided tour
                 </button>}
             </header>
+            {user?.is_guest && (
+                <Link className="button button-secondary" to={user.username ? "/account/upgrade" : "/login"}>
+                    {user.username ? "Link email and password" : "Continue as guest to activate your username"}
+                </Link>
+            )}
+            {user?.can_add_password && (
+                <Link className="button button-secondary" to="/account/password">
+                    Add a BriefReady password
+                </Link>
+            )}
             {user === undefined ? <p role="status">Checking session…</p>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>
