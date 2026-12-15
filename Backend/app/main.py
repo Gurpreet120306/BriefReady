@@ -8,7 +8,6 @@ from app.routes.briefs import router as briefs_router
 
 from app.config import settings
 from app.database import connect_database, close_database
-from app.routes.account_data import router as account_router
 from app.routes.auth import create_auth_indexes, router as auth_router
 from app.routes.google_auth import router as google_auth_router
 
@@ -32,7 +31,6 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.include_router(account_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 
 if all((
@@ -77,6 +75,3 @@ async def root():
 @app.get("/api/v1/health")
 async def health_check():
     return {"status": "healthy"}
-
-from app.routes.workspace import router as workspace_router
-app.include_router(workspace_router, prefix="/api/v1")

@@ -1,4 +1,3 @@
-import { saveSection } from "./workspace";
 export function readBriefRevision(id) {
     if (!id) return {};
     try {
@@ -11,6 +10,5 @@ export function readBriefRevision(id) {
 export function saveBriefRevision(id, changes) {
     const revision = { ...readBriefRevision(id), ...changes };
     if (id) localStorage.setItem(`briefready-revision:${id}`, JSON.stringify(revision));
-    if (id) saveSection(id,"revision",revision);
     return revision;
 }

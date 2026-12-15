@@ -1,39 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
+import { formatBriefRequest } from "./briefClarifications";
 
-export default function RequestChanges({ selected, onToggleSuggestion, onClearSuggestions, onApply, pending, setPending, disabled }) {
+export default function RequestChanges({ originalRequest, priorAnswers, technicalLevel, selected, onToggleSuggestion, onClearSuggestions, onApply, pending, setPending, disabled }) {
     const fileInput = useRef(null);
     const textInput = useRef(null);
     const inFlight = useRef(null);
     const [changes, setChanges] = useState("");
     const [attachment, setAttachment] = useState(null);
-    const [feedback, setFeedback] = useState(null);
+    const [error, setError] = useState("");
     const edit = selected.find(({ action }) => action === "Edit");
-    const applyingSuggestions = selected.length > 0;
-    const error = feedback && (feedback.suggestions === undefined || feedback.suggestions === applyingSuggestions)
-        ? feedback.message : "";
-    const submitLabel = "Revise brief";
-    const pendingLabel = "Revising brief…";
     const busy = disabled || pending;
-    const hasChanges = edit ? Boolean(changes.trim()) : Boolean(applyingSuggestions || changes.trim() || attachment);
+    const hasChanges = Boolean(selected.length || changes.trim() || attachment);
 
     useEffect(() => () => inFlight.current?.abort(), []);
-
-    useEffect(() => {
-        if (!feedback) return undefined;
-        const timeout = window.setTimeout(() => setFeedback(null), 5000);
-        return () => window.clearTimeout(timeout);
-    }, [feedback]);
 
     function attachFile(event) {
         const file = event.target.files[0];
         event.target.value = "";
         if (!file) return;
         if (!/\.(txt|md|csv|json)$/i.test(file.name) || file.size > 8 * 1024 * 1024) {
-            setFeedback({ message: "Choose a TXT, Markdown, CSV, or JSON file up to 8 MB." });
+            setError("Choose a TXT, Markdown, CSV, or JSON file up to 8 MB.");
             return;
         }
-        setFeedback(null);
+        setError("");
         setAttachment(file);
     }
 
@@ -41,7 +31,7 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
         onClearSuggestions();
         setChanges("");
         setAttachment(null);
-        setFeedback(null);
+        setError("");
     }
 
     async function applyChanges(event) {
@@ -51,26 +41,43 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
         const controller = new AbortController();
         inFlight.current = controller;
         setPending(true);
-        setFeedback(null);
+        setError("");
 
         try {
-            const wording = changes.trim();
             const fileText = attachment ? await attachment.text() : "";
             if (controller.signal.aborted) return;
 
+            const wording = changes.trim();
+            if (edit && !wording) throw new Error("Enter the new wording in the change box.");
             const reference = fileText.trim() ? `Reference file (${attachment.name}):\n${fileText}` : "";
             const notes = [edit ? "" : wording, reference].filter(Boolean).join("\n\n");
-            if (!selected.length && !notes) throw new Error("The attachment is empty. Enter a change or choose another file.");
-            if (notes.length > MAX_REQUEST_LENGTH) throw new Error("Keep change instructions and attached text under 20,000 characters.");
+            const revision = [
+                selected.length ? `Selected improvements:\n${selected.map(({ action, title }) => `• ${action}: ${title}`).join("\n")}` : "",
+                edit ? `New wording for ${edit.title}\n${wording}` : "",
+                notes,
+            ].filter(Boolean).join("\n\n");
+            if (!revision) throw new Error("The attachment is empty. Enter a change or choose another file.");
 
-            const selections = selected.map(item => item === edit ? { ...item, replacement: wording } : item);
-            await onApply({ selections, notes });
-            if (!controller.signal.aborted) reset();
+            const revisionLabel = "Requested brief changes";
+            const contextLabel = "Current project brief";
+            const earlierChanges = priorAnswers.find(({ question }) => question === revisionLabel)?.answer;
+            const answers = priorAnswers.filter(({ question }) => question !== revisionLabel && question !== contextLabel);
+            const projectRequest = formatBriefRequest(originalRequest, [
+                ...answers,
+                { question: revisionLabel, answer: [earlierChanges, revision].filter(Boolean).join("\n\n") },
+            ], technicalLevel);
+            if (projectRequest.length > MAX_REQUEST_LENGTH) {
+                throw new Error("The brief and changes exceed 20,000 characters. Shorten the changes or remove the attachment.");
+            }
+
+            // Yield for the pending button to render before committing the local revision.
+            await new Promise((resolve) => window.setTimeout(resolve, 250));
+            if (controller.signal.aborted) return;
+            const selections = selected.map((item) => item === edit ? { ...item, replacement: wording } : item);
+            onApply({ request: projectRequest, selections, notes });
+            reset();
         } catch (failure) {
-            if (!controller.signal.aborted) setFeedback({
-                message: failure.message || "Could not save the change. Please retry.",
-                suggestions: applyingSuggestions,
-            });
+            if (!controller.signal.aborted) setError(failure.message);
         } finally {
             inFlight.current = null;
             if (!controller.signal.aborted) setPending(false);
@@ -79,7 +86,6 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
 
     return (
         <form className="request-changes" aria-label="Change the project brief" onSubmit={applyChanges}>
-            {error && <p className="request-change-feedback" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</p>}
             <div className="request-composer">
                 {selected.length > 0 && (
                     <div className="request-chips" role="group" aria-label="Selected improvements">
@@ -97,7 +103,7 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
                 <textarea
                     ref={textInput}
                     value={changes}
-                    onChange={(event) => setChanges(event.target.value)}
+                    onChange={(event) => { setChanges(event.target.value); setError(""); }}
                     disabled={busy}
                     rows={2}
                     maxLength={MAX_REQUEST_LENGTH}
@@ -128,18 +134,19 @@ export default function RequestChanges({ selected, onToggleSuggestion, onClearSu
                         <button
                             type="submit"
                             className="button button-primary request-composer-submit"
-                            aria-label={pending ? pendingLabel : submitLabel}
-                            title={pending ? undefined : submitLabel}
+                            aria-label={pending ? "Applying changes" : "Apply changes"}
+                            title={pending ? undefined : "Apply changes"}
                             aria-busy={pending}
                             disabled={busy || !hasChanges}
                         >
                             <i className={`bi ${pending ? "bi-hourglass-split" : "bi-arrow-right"}`} aria-hidden="true" />
-                            <span className="expand-button-label" aria-hidden="true">{pending ? pendingLabel : submitLabel}</span>
+                            <span className="expand-button-label" aria-hidden="true">{pending ? "Applying changes…" : "Apply changes"}</span>
                         </button>
                     </div>
                 </div>
-                <span className="visually-hidden" role="status">{pending ? pendingLabel : ""}</span>
+                <span className="visually-hidden" role="status">{pending ? "Applying changes…" : ""}</span>
             </div>
+            {error && <p className="questions-error" role="alert">{error}</p>}
         </form>
     );
 }

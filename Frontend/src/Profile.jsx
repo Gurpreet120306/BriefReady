@@ -44,35 +44,26 @@ function ProfileDetails({ user, storageKey }) {
         }
     }
 
-    const [saving, setSaving] = useState(false);
-
-    async function saveProfile(event) {
+    function saveProfile(event) {
         event.preventDefault();
-        if (saving || readingPhoto || (!draft && !saved.legacy)) return;
-        const current = draft ?? saved;
-        setSaving(true);
+        if (!draft || readingPhoto) return;
         const next = {
-            ...current,
-            displayName: current.displayName.trim(),
-            organization: current.organization.trim(),
-            bio: current.bio.trim(),
+            ...draft,
+            displayName: draft.displayName.trim(),
+            organization: draft.organization.trim(),
+            bio: draft.bio.trim(),
         };
 
         try {
-            await saveProfileDetails(storageKey, next);
+            saveProfileDetails(storageKey, next);
             setDraft(null);
             setError("");
-            setStatus(user ? "Profile saved to your account." : "Profile saved in this browser.");
-        } catch (reason) {
+            setStatus("Profile saved in this browser.");
+        } catch {
             setStatus("");
-            setError(reason.message || "Could not save your profile.");
-        } finally {
-            setSaving(false);
+            setError("This browser could not save your profile. Your edits are still in the form.");
         }
     }
-
-    if (saved.loading) return <p role="status">Loading profile…</p>;
-    if (saved.error) return <p role="alert">{saved.error} Reload to try again.</p>;
 
     return (
         <section className="profile-details" aria-labelledby="profile-name">
@@ -86,7 +77,6 @@ function ProfileDetails({ user, storageKey }) {
                 </div>
             </div>
             <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details">
-                <fieldset disabled={saving} style={{ display: "contents" }}>
                 <div className="profile-photo-actions">
                     <input ref={photoInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
                     <button className="button button-secondary" type="button" disabled={readingPhoto}
@@ -118,11 +108,9 @@ function ProfileDetails({ user, storageKey }) {
                     </label>
                 </div>
                 <div className="profile-form-footer">
-                    <p>{saved.legacy ? "These details are from this browser. Save to sync them to your account."
-                        : user ? "Optional details. Saved to your account." : "Optional details. Saved in this browser."}</p>
-                    <button className="button button-primary" type="submit" disabled={(!draft && !saved.legacy) || readingPhoto || saving}>{saving ? "Saving…" : "Save profile"}</button>
+                    <p>Optional details. Saved in this browser.</p>
+                    <button className="button button-primary" type="submit" disabled={!draft || readingPhoto}>Save profile</button>
                 </div>
-                </fieldset>
                 {status && <p className="profile-message" role="status">{status}</p>}
                 {error && <p className="profile-message profile-error" role="alert">{error}</p>}
             </form>
@@ -146,11 +134,6 @@ export default function Profile() {
                 <span aria-current="page">Profile</span>
             </nav>
             <h1>Profile</h1>
-            {user?.can_add_password && (
-                <Link className="button button-secondary" to="/account/password">
-                    Add a BriefReady password
-                </Link>
-            )}
             {user === undefined ? <p role="status">Checking session…</p>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>

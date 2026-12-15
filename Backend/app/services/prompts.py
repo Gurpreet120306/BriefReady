@@ -1,4 +1,3 @@
-from app.services.scope_rules import ACCURACY, QUESTIONS
 
 SYSTEM_PROMPT = """
 You are BriefReady, a professional project
@@ -143,5 +142,3 @@ Missing decisions: Pages, functionality, content
 responsibilities, deadline and acceptance criteria.
 """
 
-
-SYSTEM_PROMPT += ACCURACY + QUESTIONS

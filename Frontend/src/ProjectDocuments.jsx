@@ -1,6 +1,3 @@
-import { evidence, pending, proposal, disclaimer, pdfText } from "./briefEvidence.js";
-import { useAuth } from "./authContext";
-import { profileStorageKey, useProfileDetails } from "./profileDetails";
 import { srsPreview, srsPdf } from "./srsExport";
 import { useEffect, useRef, useState } from "react";
 import { createDocx } from "./projectFileExports";
@@ -11,9 +8,7 @@ const DOCUMENT_GENERATORS = {
     srs: { label: "Generate AI SRS", title: "AI-generated SRS", path: "srs", icon: "bi-file-earmark-code" },
 };
 
-export default function ProjectDocuments({ brief, originalRequest, answers, summary, edited }) {
-    const { user } = useAuth();
-    const profile = useProfileDetails(profileStorageKey(user));
+export default function ProjectDocuments({ brief, originalRequest, answers, summary }) {
     const dialog = useRef(null);
     const exportOptions = useRef(null);
     const [documentPreview, setDocumentPreview] = useState(null);
@@ -61,8 +56,7 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
             if (!response.ok || !valid) {
                 throw new Error(typeof data?.detail === "string" ? data.detail : "The AI document could not be generated. Try again.");
             }
-            const facts = evidence(brief, originalRequest, answers, summary, profile.displayName || user?.name, edited);
-            setDocumentPreview(type === "brief" ? clientPreview(data, facts) : srsPreview(data, brief, facts));
+            setDocumentPreview(type === "brief" ? clientPreview(data, brief.title) : srsPreview(data, brief));
         } catch (error) {
             if (!controller.signal.aborted) setExportError(error.message || "The AI document could not be generated.");
         } finally {
@@ -150,54 +144,53 @@ async function buildPdf(preview) {
         import("pdfmake/build/pdfmake.js"), import("pdfmake/build/vfs_fonts.js"),
     ]);
     pdfMake.addVirtualFileSystem(fonts);
-    return pdfMake.createPdf(pdfDefinition(preview)).getBlob();
+    for (const compact of [false, true]) {
+        const definition = pdfDefinition(preview, compact);
+        const footer = definition.footer;
+        let pages = 0;
+        definition.footer = (page,total) => {
+            pages = total;
+            return footer(page,total);
+        };
+        const file = await pdfMake.createPdf(definition).getBlob();
+        if (pages === 3) return file;
+    }
+    throw new Error("The brief is too long. Shorten the project summary and try again.");
 }
 
-function clientPreview(doc, facts) {
-    const m = facts.meta, name = m.project;
-    const decisions = facts.issues.slice(0,5);
-    const sign = decisions.length || m.launch === pending || m.budget === "To be agreed"
-        ? "Preliminary Scope Acknowledgement" : "Scope acknowledgement";
-    const note = "Acknowledgement records review only. Outstanding requirements, costs and dates still require agreement.";
-    const dates = m.dates;
-    const amounts = [m.budget,"To be agreed","To be agreed"];
-    const exclusions = facts.negatives.length ? facts.negatives : [pending];
-    const scope = [...new Set([...facts.requirements,...facts.deliverables])];
-    const decisionsText = decisions.length ? decisions : ["No outstanding client decisions recorded in this brief."];
+function clientPreview(doc, project) {
+    const name = !project || /^project brief$/i.test(project) ? "" : project;
     const phaseNames = ["Discovery", "Design", "Build", "Testing", "Launch", "Support"];
     const sections = [
-        ["Project details",["Client — "+m.client,"Project — "+name,"Date — "+m.date,"Version — "+m.version,"Prepared by — "+m.author]],
-        ["Confirmed scope",scope.length ? scope : [pending]],
-        ["Current brief",facts.summary],
         ["At a glance", [doc.subtitle, ...doc.overview].join("\n\n")],
         ["The problem and the goal", [doc.problem, doc.goal, doc.success].join("\n\n")],
-        [proposal, doc.features.map((row) => row.join(" · "))],
-        ["Exclusions",exclusions], ["Future scope for review",doc.later],
+        ["What you will get", doc.features.map((row) => row.join(" · "))],
+        ["What is not included", ["Proposed, for your agreement", doc.excluded, doc.later].join("\n\n")],
         ["How it will work", doc.journey.join(" → ")],
-        ["Proposed timeline", doc.phases.map((row, index) => [phaseNames[index], ...row, dates[index]].join(" · "))],
-        ["Proposed responsibilities", doc.responsibilities.map((row) => row.join(" · "))],
-        ["Investment",doc.costs.map((v,i)=>v+" · "+amounts[i])],
+        ["Timeline", doc.phases.map((row, index) => [phaseNames[index], ...row].join(" · "))],
+        ["Responsibilities", doc.responsibilities.map((row) => row.join(" · "))],
+        ["Investment", doc.costs],
         ["Risks and assumptions", doc.risks.map((row) => row.join(" · "))],
-        ["Communication for review", doc.contact], ["Decisions Required from the Client",decisionsText],
-        ["Proposed next steps", doc.actions], [sign,[note,disclaimer,"Name __________    Signature __________    Date __________"]],
+        ["Keeping in touch", doc.contact],
+        ["Next steps and sign-off", doc.actions],
     ];
     const content = sections.map(([heading, body]) => [heading, ...(Array.isArray(body) ? body : [body])].join("\n\n")).join("\n\n");
-    return { type: "build", label: "Client project brief", title: name || "Project brief", doc, name, sections, content, summary:facts.summary, m, dates, amounts, decisionsText, sign, note, scope, exclusions,
+    return { type: "build", label: "Client project brief", title: name || "Project brief", doc, name, sections, content,
         filename:(name || "Project").replace(/[^\p{L}\p{N}]+/gu,"-").slice(0,64)+"-client-brief"};
 }
 
-function pdfDefinition({doc:d,name,summary,m:metadata,dates,amounts,decisionsText,sign,note,scope,exclusions},compact=false) {
+function pdfDefinition({doc:d,name},compact=false) {
     const navy="#0B2545",blue="#1D6FB8",ink="#1F2933",pale="#F3F6F9",white="#FFFFFF",m=42.52,w=595.28-2*m;
     const heading=(text,first=false)=>({text,bold:true,color:navy,fontSize:14,margin:[0,first?0:14,0,6],...(first?{pageBreak:"before"}:{})});
     const pad=compact?4:5;
     const layout={paddingTop:()=>pad,paddingBottom:()=>pad,paddingLeft:()=>pad,paddingRight:()=>pad,
         vLineWidth:()=>0,hLineWidth:()=>0.5,hLineColor:()=>"#D5DCE4"};
-    const table=(labels,rows,widths)=>({table:{widths,headerRows:1,dontBreakRows:false,
-        body:[labels,...rows].map((row,i)=>row.map(text=>({text:pdfText(text),color:i?ink:white,bold:!i,fillColor:i?(i%2?pale:white):navy})))},layout});
+    const table=(labels,rows,widths)=>({table:{widths,headerRows:1,dontBreakRows:true,
+        body:[labels,...rows].map((row,i)=>row.map(text=>({text,color:i?ink:white,bold:!i,fillColor:i?(i%2?pale:white):navy})))},layout});
     const flat={...layout,hLineWidth:()=>0,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0};
     const pair=(label,text)=>({columns:[{text:label,width:116,color:blue,bold:true},{text}],columnGap:8});
     const pairs=(labels,values)=>labels.map((label,i)=>({...pair(label,values[i]),margin:[0,i?(compact?4:8):0,0,0]}));
-    const meta=(label,value="")=>({stack:[{text:label,bold:true,color:navy},{text:pdfText(value||pending),margin:[0,3,0,0]}]});
+    const meta=(label,value="")=>({stack:[{text:label,bold:true,color:navy},{text:value||" ",margin:[0,3,0,0]}]});
     const card=([text,action,benefit])=>({fillColor:pale,margin:compact?6:8,stack:[
         {text,bold:true,color:blue,margin:[0,0,0,4]},{text:action},{text:benefit,margin:[0,8,0,0]}]});
     const cards=[0,2].map(i=>({margin:[0,i?8:0,0,0],layout:flat,table:{widths:["*",8,"*"],body:[[card(d.features[i]),"",card(d.features[i+1])]]}}));
@@ -215,31 +208,27 @@ function pdfDefinition({doc:d,name,summary,m:metadata,dates,amounts,decisionsTex
             {text:d.subtitle,color:white,alignment:"right",margin:[0,7,0,0]}
         ],margin:[12,8,12,8]}]]}},
         {margin:[0,8,0,0],layout:{...layout,paddingLeft:()=>0},table:{widths:["*","*","*", "*","*"],body:[
-            [{...meta("Client",metadata.client),colSpan:2},"",{...meta("Project",name),colSpan:3},"",""],
-            [meta("Date",metadata.date),meta("Version",metadata.version),{...meta("Prepared by",metadata.author),colSpan:3},"",""]
+            [{...meta("Client"),colSpan:2},"",{...meta("Project",name),colSpan:3},"",""],
+            [meta("Date"),meta("Version"),{...meta("Prepared by"),colSpan:3},"",""]
         ]}},
-        heading("Draft overview"),...pairs(["Project","Who it is for","Why it matters","What we need"],d.overview),
-        heading("Problem and proposed success check"),...pairs(["The problem","Our goal","Success check"],[d.problem,d.goal,d.success]),
-        heading("Current editable brief"),{text:pdfText(summary)},
-        heading("Confirmed scope"),{ul:(scope.length ? scope : [pending]).map(pdfText)},
-        heading(proposal),...cards,
-        heading("Exclusions and future scope"),{ul:exclusions.map(pdfText),markerColor:blue},
-        {text:"Future scope for review · "+d.later,margin:[0,5,0,0]},
-        heading("Proposed user journey"),flow,
-        heading("Proposed timeline"),table(["Phase","What you will see","Your approval","Date"],d.phases.map((row,i)=>[phases[i],...row,dates[i]]),[65,"*","*",100]),
-        heading("Proposed responsibilities"),table(["Team · pending agreement","Client · pending agreement"],d.responsibilities,["*","*"]),
-        heading("Investment"),table(["Cost item","What to agree","Amount"],d.costs.map((v,i)=>[["Budget / cap","Payment terms","Ongoing costs"][i],v,amounts[i]]),[92,"*",115]),
-        heading("Risks and proposed responses"),table(["What could happen","Proposed response"],d.risks,["*","*"]),
-        heading("Communication for review"),...pairs(["Meetings","Progress updates","Change requests"],d.contact),
-        heading("Decisions Required from the Client"),{ol:decisionsText.map(pdfText)},
-        heading("Proposed next steps"),...d.actions.map((text,i)=>({columns:[{text:String(i+1)+".",width:20,bold:true,color:blue},{text}],margin:[0,i?4:0,0,0]})),
-        {unbreakable:true,stack:[heading(sign),{text:note},
-        {text:disclaimer,fontSize:9,color:navy,margin:[0,6,0,4]},
-        {columns:["Name","Signature","Date"].map(text=>({stack:[{text,bold:true,color:navy},{canvas:[{type:"line",x1:0,x2:(w-24)/3,y1:22,y2:22,lineColor:navy,lineWidth:.6}]}]})),columnGap:12,margin:[0,8,0,0]}]}
+        heading("At a glance"),...pairs(["What we will build","Who it is for","Why it matters","What we need"],d.overview),
+        heading("The problem and the goal"),...pairs(["The problem","Our goal","Success check"],[d.problem,d.goal,d.success]),
+        heading("What you will get"),...cards,
+        heading("What is not included",true),{text:"Proposed, for your agreement",bold:true,color:blue,margin:[0,0,0,4]},
+        {ul:[d.excluded,d.later],markerColor:blue},
+        heading("How it will work"),flow,
+        heading("Timeline"),table(["Phase","What you will see","Your approval","Date"],d.phases.map((row,i)=>[phases[i],...row,""]),[68,"*","*",58]),
+        heading("Responsibilities"),table(["What we will do","What you will provide"],d.responsibilities,["*","*"]),
+        heading("Investment",true),table(["Cost item","What to agree","Amount"],d.costs.map((v,i)=>[["Project work","Payment milestone","Ongoing costs"][i],v,""]),[102,"*",75]),
+        heading("Risks and how we will handle them"),table(["What could happen","How we will respond"],d.risks,["*","*"]),
+        heading("Keeping in touch"),...pairs(["Meetings","Progress updates","Change requests"],d.contact),
+        heading("Next steps"),...d.actions.map((text,i)=>({columns:[{text:String(i+1)+".",width:20,bold:true,color:blue},{text}],margin:[0,i?4:0,0,0]})),
+        heading("Sign-off"),{text:"Your signature approves the work described here. We will agree costs and dates separately."},
+        {columns:["Name","Signature","Date"].map(text=>({stack:[{text,bold:true,color:navy},{canvas:[{type:"line",x1:0,x2:(w-24)/3,y1:22,y2:22,lineColor:navy,lineWidth:.6}]}]})),columnGap:12,margin:[0,8,0,0]}
     ];
     return {info:{title:"Project Brief",subject:d.subtitle},pageSize:"A4",pageMargins:[m,70,m,70],
         defaultStyle:{font:"Roboto",fontSize:10.5,color:ink,lineHeight:1.11,fontFeatures:["-liga"]},
         header:n=>n===1?null:{margin:[m,m,m,0],stack:[{text:"Project Brief",bold:true,color:navy,margin:[0,0,0,5]},line]},
-        footer:(n,total)=>({margin:[m,4,m,0],stack:[line,{columns:[{text:"Confidential"},{text:"Page "+n+" of "+total,alignment:"right"}],color:navy,margin:[0,5,0,0]}]}),
+        footer:n=>({margin:[m,4,m,0],stack:[line,{columns:[{text:"Confidential"},{text:"Page "+n+" of 3",alignment:"right"}],color:navy,margin:[0,5,0,0]}]}),
         content};
 }

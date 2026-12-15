@@ -1,4 +1,3 @@
-from app.services.scope_rules import review_new_draft
 
 import json
 
@@ -71,7 +70,7 @@ async def analyze_request(
                 original_request
             )
 
-            return review_new_draft(validated_brief, original_request)
+            return validated_brief
 
         except (
             ValidationError,

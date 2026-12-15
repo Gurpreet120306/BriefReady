@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import AccountProfile from "./AccountProfile";
-import AccountLoading from "./AccountLoading";
 import { useAuth } from "./authContext";
 import Brand from "./Brand";
 
@@ -27,7 +26,7 @@ export default function SiteNav() {
                     <a href={sectionHref("faq")} onClick={() => setMenuOpen(false)}>FAQ</a>
                     <a href={sectionHref("feedback")} onClick={() => setMenuOpen(false)}>Feedback</a>
                 </div>
-                {user === undefined ? <AccountLoading linkToProfile /> : user ? <AccountProfile linkToProfile /> : (
+                {user ? <AccountProfile linkToProfile /> : (
                     <Link to="/login" className="hero-button hero-button-primary nav-sign-in" onClick={() => setMenuOpen(false)}>
                         Sign in
                     </Link>
