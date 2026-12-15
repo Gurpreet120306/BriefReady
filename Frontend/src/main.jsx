@@ -6,6 +6,11 @@ import '@fontsource-variable/space-grotesk'
 import './index.css'
 import "./motion.css"
 import App from './App.jsx'
+import './MobileLayout.css'
+import './Theme.css'
+import { applyTheme, readTheme } from './theme'
+
+applyTheme(readTheme())
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

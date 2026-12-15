@@ -63,7 +63,7 @@ export default function AuthPage({ mode }) {
                 });
 
                 setUser(user);
-                navigate("/", { replace: true });
+                navigate("/", { replace: true, state: { startNewAccountTour: true } });
                 return;
             }
 

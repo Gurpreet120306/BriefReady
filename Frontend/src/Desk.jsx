@@ -93,7 +93,10 @@ export default function Desk() {
         return () => controller.abort();
     }, []);
 
-    const view = views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
+    const view = hash === "#desk-invite" ? "developers"
+        : views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
+    const mobileView = hash === "#desk-invite" ? "developers"
+        : hash === "#desk-messages" || params.get("view") === "messages" ? "messages" : view;
     const requestedProject = params.get("project");
     const projectId = requestedProject || (projects?.some(({ id }) => String(id) === lastProjectId) && lastProjectId)
         || (projects?.[0]?.id == null ? "" : String(projects[0].id));
@@ -124,7 +127,7 @@ export default function Desk() {
     }
 
     return (
-        <main className="desk-page dashboard-page">
+        <main className="desk-page dashboard-page" data-mobile-view={mobileView}>
             <header className="desk-header">
                 <div><h1>Desk</h1><p>Coordinate project work with your developers and clients.</p></div>
                 <ProjectPicker key={projectId} label="Project" value={projectId}
@@ -153,7 +156,7 @@ export default function Desk() {
             {error && <p className="desk-error" role="alert">{error}</p>}
             {projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
-                    view={view} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
+                    view={view} mobileView={mobileView} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <p role="status">Loading projects…</p> : <>
@@ -167,13 +170,22 @@ export default function Desk() {
     );
 }
 
-function DeskProject({ projectId, projectTitle, user, view, recentProjects, liveDesk, projects }) {
+function DeskProject({ projectId, projectTitle, user, view, mobileView, recentProjects, liveDesk, projects }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
     const [notice, setNotice] = useState("");
     const [error, setError] = useState("");
     const developerDialog = useRef(null);
+    const viewStart = useRef(null);
+
+    function returnToViews() {
+        if (!window.matchMedia("(max-width: 700px)").matches) return;
+        const marker = viewStart.current;
+        if (marker?.getBoundingClientRect().top < 0) {
+            requestAnimationFrame(() => marker.scrollIntoView({ block: "start" }));
+        }
+    }
     const [profile, setProfile] = useState(null);
     const [conversation, setConversation] = useState(projectId);
     const [invite, setInvite] = useState("");
@@ -305,12 +317,22 @@ function DeskProject({ projectId, projectTitle, user, view, recentProjects, live
             {error && <p className="desk-error" role="alert">{error}</p>}
             {notice && <p className="desk-notice" role="status">{notice}</p>}
             {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
-            <div className="workspace-toolbar">
+            <div ref={viewStart} className="desk-view-start" />
+            <div className="workspace-toolbar desk-view-toolbar">
                 <nav className="workspace-index" aria-label="Desk views">
                     {views.map(([id, label]) => (
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined}>
                             {label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}
+                        </Link>
+                    ))}
+                </nav>
+                <nav className="workspace-index desk-mobile-views" aria-label="Mobile Desk views">
+                    {[...views, ["messages", "Messages", "chat-left-text"]].map(([id, label, icon]) => (
+                        <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
+                            aria-current={mobileView === id ? "page" : undefined} onClick={returnToViews}>
+                            <Icon name={icon} />
+                            <span>{id === "developers" ? "Developers" : label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}</span>
                         </Link>
                     ))}
                 </nav>
@@ -359,10 +381,18 @@ function DeskProject({ projectId, projectTitle, user, view, recentProjects, live
                 </section>
                 <aside className="dash-card desk-messages" id="desk-messages" tabIndex={-1} aria-labelledby="desk-messages-title">
                     <header><span className="desk-avatar"><Icon name="chat-left-text" /></span>
-                        <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div></header>
+                        <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div>
+                        <a className="desk-mobile-conversation-link" href="#desk-conversation-list"
+                            onClick={(event) => {
+                                event.preventDefault();
+                                const list = document.getElementById("desk-conversation-list");
+                                list?.focus({ preventScroll: true });
+                                list?.scrollIntoView({ block: "start" });
+                            }}>Conversations</a>
+                    </header>
                     <DeskConversation key={conversation} projectId={conversation} user={user} liveDesk={liveDesk}
                         title={conversation === projectId ? title : projects.find(({ id }) => String(id) === conversation)?.title} />
-                    <section className="desk-conversations" aria-label="Project conversations">
+                    <section id="desk-conversation-list" tabIndex={-1} className="desk-conversations" aria-label="Project conversations">
                         <span className="field-label">Active conversation</span>
                         <strong>{conversation === projectId ? title || "Current project" : projects.find(({ id }) => String(id) === conversation)?.title || "Untitled project"}</strong>
                         <span className="field-label">Other conversations</span>

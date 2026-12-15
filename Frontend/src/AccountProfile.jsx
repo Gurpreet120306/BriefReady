@@ -1,3 +1,4 @@
+import ThemeToggle from "./ThemeToggle";
 import { closePopup, expandFrom } from "./popupMotion";
 import { useEffect, useId, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
@@ -5,7 +6,7 @@ import { useAuth } from "./authContext";
 import { profileStorageKey, useProfileDetails } from "./profileDetails";
 import "./AccountProfile.css";
 
-export default function AccountProfile({ linkToProfile = false, placement = "sidebar" }) {
+export default function AccountProfile({ linkToProfile = false, placement = "sidebar", showThemeToggle = true }) {
     const { user, signOut } = useAuth();
     const navigate = useNavigate();
     const menuId = useId();
@@ -110,6 +111,7 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
                     <NavLink to="/profile" onClick={() => closePopup(menu.current)}>
                         <i className="bi bi-gear" aria-hidden="true" /> Settings
                     </NavLink>
+                    {showThemeToggle && <ThemeToggle />}
                     <button type="button" onClick={handleSignOut} disabled={pending}>
                         <i className="bi bi-box-arrow-right" aria-hidden="true" /> {pending ? "Logging out…" : "Log out"}
                     </button>

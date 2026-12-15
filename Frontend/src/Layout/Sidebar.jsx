@@ -11,7 +11,7 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
     const sidebar = useRef(null);
     const previousPositions = useRef(null);
     const layoutAnimations = useRef([]);
-    const [historyOpen, setHistoryOpen] = useState(true);
+    const [historyOpen, setHistoryOpen] = useState(() => !window.matchMedia("(max-width: 700px)").matches);
     const deskActive = Boolean(useMatch("/dashboard/desk"));
     const { search } = useLocation();
     const workspaceMatch = useMatch("/dashboard/*");

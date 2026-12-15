@@ -175,7 +175,7 @@ export default function GenerateBrief() {
                                     requestAnimationFrame(() => requestField.current?.focus());
                                 }}
                             />
-                        ) : <form onSubmit={startBrief} aria-busy={pending}>
+                        ) : <form className="brief-start-form" onSubmit={startBrief} aria-busy={pending}>
                             <fieldset className="intake-experience" aria-describedby="intake-experience-hint" disabled={pending}>
                                 <legend>How technical should the questions be?</legend>
                                 <p className="request-hint" id="intake-experience-hint">Choose what you’re comfortable answering. Guided intake asks up to {INTAKE_QUESTION_LIMIT} questions.</p>
@@ -188,6 +188,9 @@ export default function GenerateBrief() {
                                         </label>
                                     ))}
                                 </div>
+                                {technicalLevel && <p className="intake-mobile-description" aria-live="polite">
+                                    {technicalExperience[technicalLevel]?.description}
+                                </p>}
                             </fieldset>
                             <label htmlFor="project-request">Project request</label>
                             <p className="request-hint" id="project-request-hint">Include the goal, what needs to be delivered, and any constraints you know.</p>
@@ -197,8 +200,15 @@ export default function GenerateBrief() {
                                 <div className="composer-toolbar">
                                     <button type="button" className="composer-attach" onClick={() => attachmentInputRef.current?.click()} aria-describedby="attachment-note" disabled={pending}>
                                         <i className="bi bi-paperclip" aria-hidden="true" />
-                                        Add images or files
+                                        Attach files
                                     </button>
+                                    <button type="button" className="example-fill" onClick={useExample} disabled={pending}>
+                                        <i className="bi bi-magic" aria-hidden="true" />
+                                        {exampleIndex < 0 ? "Use an example" : "Another example"}
+                                    </button>
+                                    <span className="request-character-count">
+                                        {projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}
+                                    </span>
                                 </div>
                                 {attachments.length > 0 && (
                                     <ul className="brief-attachments" aria-label="Attached files">
@@ -219,7 +229,6 @@ export default function GenerateBrief() {
                                     </ul>
                                 )}
                             </div>
-                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={useExample} disabled={pending}><i className="bi bi-magic" aria-hidden="true" />{exampleIndex < 0 ? "Use an example" : "Use another example"}</button><span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span></div>
                             <p className="attachment-note" id="attachment-note">Up to six files, 8 MB each. Generation uses the request and plain-text attachments. Images and other files are local references.</p>
                             {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
                             {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
@@ -244,17 +253,6 @@ export default function GenerateBrief() {
                             {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
                         </form>}
                     </section>
-
-                    <aside className="create-side">
-                        <section className="paper-note note-unclear side-process" aria-labelledby="intake-next">
-                            <h2 id="intake-next">What happens next</h2>
-                            <ol>
-                                <li><strong>Read the requirements</strong><span>See what the request already confirms.</span></li>
-                                <li><strong>Review open decisions</strong><span>Use the suggested questions to fill in gaps.</span></li>
-                                <li><strong>Confirm what to deliver</strong><span>Edit the brief before you share it.</span></li>
-                            </ol>
-                        </section>
-                    </aside>
                 </div>
             </main>
             <footer className="create-footer page-width"><span>© 2026 BriefReady</span></footer>

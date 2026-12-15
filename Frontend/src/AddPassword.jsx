@@ -4,8 +4,12 @@ import AuthLayout from "./AuthLayout";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
-export default function AddPassword() {
+export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }) {
     const { user, setUser } = useAuth();
+    const changing = mode === "change";
+    const revealing = mode === "reveal";
+    const allowed = revealing ? user.demo_password_reveal : changing ? user.has_password : user.can_add_password;
+    const [showPassword, setShowPassword] = useState(false);
     const [challenge, setChallenge] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
@@ -25,16 +29,19 @@ export default function AddPassword() {
         setPending(true);
         try {
             if (!challenge) {
-                const result = await authRequest("/password/setup/start", {});
+                const result = await authRequest(`/password/${mode}/start`, {});
                 setChallenge(result.challenge_id);
             } else {
-                const profile = await authRequest("/password/setup/complete", {
+                const profile = await authRequest(`/password/${mode}/complete`, {
                     challenge_id: challenge,
                     code: fields.get("code"),
                     password: fields.get("password"),
                 });
-                setUser(profile);
-                setComplete(true);
+                if (revealing) onReveal(profile.password);
+                else {
+                    setUser(profile);
+                    setComplete(true);
+                }
             }
         } catch (requestError) {
             setError(requestError.message || "Please try again.");
@@ -44,19 +51,15 @@ export default function AddPassword() {
     }
 
     return (
-        <AuthLayout
-            title="Add a BriefReady password"
-            heading={<>Manage how you <em>sign in.</em></>}
-            intro={user.can_add_password ? `We’ll verify your email at ${user.email}.` : undefined}
-        >
-            {complete || !user.can_add_password ? (
+        <>
+            {complete || !allowed ? (
                 <>
                     <p role="status">
                         {complete
-                            ? "Password added. You can now sign in with Google or your email and BriefReady password."
-                            : "Password setup is unavailable for this account."}
+                            ? changing ? "Password changed." : "Password added. You can now sign in with Google or your email and BriefReady password."
+                            : "Password management is unavailable for this account."}
                     </p>
-                    <Link className="text-link" to="/profile">Back to profile</Link>
+                    {!inDialog && <Link className="text-link" to="/profile">Back to profile</Link>}
                 </>
             ) : (
                 <form className="login-form register-form" onSubmit={submit}>
@@ -69,13 +72,19 @@ export default function AddPassword() {
                                         pattern="[0-9]{6}" maxLength={6} required />
                                 </span>
                             </label>
-                            <label className="auth-field">
-                                New BriefReady password
+                            {!revealing && <>
+                            <div className="auth-field">
+                                <label htmlFor="setup-new-password">New BriefReady password</label>
                                 <span className="input-wrap">
-                                    <input name="password" type="password" autoComplete="new-password"
+                                    <input id="setup-new-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password"
                                         minLength={8} maxLength={128} required />
+                                    <button type="button" className="password-toggle"
+                                        aria-label={showPassword ? "Hide new password" : "Show new password"}
+                                        onClick={() => setShowPassword((visible) => !visible)}>
+                                        <i className={showPassword ? "bi bi-eye-slash" : "bi bi-eye"} aria-hidden="true" />
+                                    </button>
                                 </span>
-                            </label>
+                            </div>
                             <label className="auth-field">
                                 Confirm password
                                 <span className="input-wrap">
@@ -83,15 +92,29 @@ export default function AddPassword() {
                                         minLength={8} maxLength={128} required />
                                 </span>
                             </label>
+                            </>}
                         </>
                     )}
                     <button className="sign-in-button" type="submit" disabled={pending}>
-                        {pending ? "Please wait…" : challenge ? "Save password" : "Send verification code"}
+                        {pending ? "Please wait…" : challenge ? (revealing ? "Verify and reveal" : "Save password") : "Send verification code"}
                     </button>
                     {challenge && <small className="field-hint">The code expires in 10 minutes.</small>}
                     {error && <p className="field-error" role="alert">{error}</p>}
                 </form>
             )}
+        </>
+    );
+}
+
+export default function AddPassword() {
+    const { user } = useAuth();
+    return (
+        <AuthLayout
+            title="Add a BriefReady password"
+            heading={<>Manage how you <em>sign in.</em></>}
+            intro={user.can_add_password ? `We’ll verify your email at ${user.email}.` : undefined}
+        >
+            <PasswordSetupForm />
         </AuthLayout>
     );
 }

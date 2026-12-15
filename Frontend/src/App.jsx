@@ -7,6 +7,7 @@ import Desk from "./Desk";
 import DeskPresence from "./DeskPresence";
 import GenerateBrief from "./GenerateBrief";
 import Home from "./Home";
+import GuidedTour from "./GuidedTour";
 import Layout from "./Layout/Layout";
 import Login from "./Login";
 import Profile from "./Profile";
@@ -69,6 +70,7 @@ export default function App() {
         <BrowserRouter>
             <AuthProvider>
                 <DeskPresence />
+                <GuidedTour />
                 <PageTransition>
                     <Routes>
                         <Route path="/" element={<Home />} />

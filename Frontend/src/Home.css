@@ -7,19 +7,43 @@
     background: var(--paper);
 }
 
-/* One viewport-sized backdrop keeps the color continuous through the scroll story. */
-.briefready-home > main::before {
+/* The fixed glow layers stay behind the scroll story and its moving cards. */
+.briefready-home > main::before,
+.briefready-home > main::after {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
+}
+
+.briefready-home > main::before {
     background: radial-gradient(
         ellipse at calc(22% + 42% * var(--brief-gradient-progress, 0))
             calc(28% + 38% * var(--brief-gradient-progress, 0)),
         rgb(237 182 140 / calc(.56 + .16 * var(--brief-gradient-flight, 0))),
         transparent 72%
     );
+}
+
+.briefready-home > main::after {
+    background:
+        radial-gradient(ellipse, #ffc99d80, transparent 69%) no-repeat,
+        radial-gradient(ellipse, #eeb38d70, transparent 71%) no-repeat;
+    background-size: 88% 95%, 78% 86%;
+    background-position: 28% 18%, 76% 78%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .briefready-home > main::after { animation: home-gradient-flow 19s ease-in-out infinite; }
+
+    @keyframes home-gradient-flow {
+        0%, 100% { background-position: 28% 18%, 76% 78%; background-size: 88% 95%, 78% 86%; }
+        23% { background-position: 58% 48%, 58% 48%; background-size: 72% 82%, 87% 94%; }
+        48% { background-position: calc(100% + 25vw) -18vh, -20vw calc(100% + 18vh); background-size: 76% 86%, 68% 73%; }
+        73% { background-position: 60% 70%, 57% 62%; background-size: 98% 88%, 67% 92%; }
+        89% { background-position: -14vw calc(100% + 16vh), calc(100% + 13vw) -20vh; background-size: 73% 94%, 91% 78%; }
+    }
 }
 
 .briefready-home .site-nav-wrap {
@@ -412,4 +436,13 @@
 .home-feedback-dialog .brief-actions { justify-content: flex-end; }
 @media (max-width: 580px) {
     .home-feedback-trigger { margin-inline-start: 0; }
+}
+
+.briefready-home .site-nav .account-profile-link {
+    border-color: transparent;
+    background: transparent;
+}
+
+.briefready-home .site-nav .account-profile-link:hover .account-profile-avatar {
+    box-shadow: 0 0 0 2px var(--line);
 }

@@ -164,3 +164,40 @@
 .profile-account-dialog { width: min(440px, calc(100% - 32px)); }
 .profile-account-dialog p { margin: 0 0 16px; color: var(--muted); }
 .profile-account-dialog .brief-actions { justify-content: flex-end; }
+
+.profile-password-trigger { align-self: end; justify-self: start; }
+.profile-password-dialog { width: min(460px, calc(100% - 32px)); }
+.profile-password-dialog p { overflow-wrap: anywhere; }
+
+.profile-organization-row { display: contents; }
+@container profile-details (380px < width <= 520px) {
+    .profile-organization-row:has(:is(.profile-password-trigger, .profile-password-field)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 14px;
+    }
+}
+
+.profile-password-field { display: grid; gap: 5px; min-width: 0; }
+.profile-password-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+
+.profile-password-value { position: relative; min-width: 0; }
+.profile-password-value:has(.profile-password-eye) input { padding-inline-end: 42px; }
+.profile-password-eye { position: absolute; inset: 0 1px 0 auto; min-width: 40px; }
+
+.profile-name-row, .profile-name-editor { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.profile-name-row .icon-button { flex: none; min-width: 32px; min-height: 36px; color: var(--red); }
+.profile-name-editor input {
+    width: min(100%, 220px);
+    min-width: 0;
+    min-height: 36px;
+    padding: 5px 8px;
+    border: 1px solid var(--field-line);
+    border-radius: var(--control-radius);
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+}
+
+.profile-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.profile-page-heading > .button { min-height: 44px; }

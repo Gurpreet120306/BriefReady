@@ -1,7 +1,9 @@
+import { startTourEvent } from "./GuidedTour";
+import { PasswordSetupForm } from "./AddPassword";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import CallingCodeSelect from "./CallingCodeSelect";
 import { splitCallingCode } from "./callingCodes";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { prepareProfilePhoto, profileStorageKey, saveProfileDetails, useProfileDetails } from "./profileDetails";
@@ -58,12 +60,37 @@ function ProfilePhoneField({ id, label, value, onChange, required = false }) {
 function ProfileDetails({ user, storageKey }) {
     const saved = useProfileDetails(storageKey);
     const [draft, setDraft] = useState(null);
+    const [nameEdit, setNameEdit] = useState(null);
+    const nameEditButton = useRef(null);
     const [differentWhatsApp, setDifferentWhatsApp] = useState(null);
     const [status, setStatus] = useState("");
     const [error, setError] = useState("");
     const [readingPhoto, setReadingPhoto] = useState(false);
     const photoInput = useRef(null);
     const accountDialog = useRef(null);
+    const passwordDialog = useRef(null);
+    const revealRequest = useRef(0);
+    const [passwordMode, setPasswordMode] = useState(null);
+    const [revealedPassword, setRevealedPassword] = useState("");
+    const canRevealPassword = import.meta.env.DEV && user?.demo_password_reveal;
+
+    useEffect(() => {
+        if (!revealedPassword) return;
+        const hide = () => setRevealedPassword("");
+        const timeout = window.setTimeout(hide, 15000);
+        window.addEventListener("blur", hide);
+        return () => {
+            window.clearTimeout(timeout);
+            window.removeEventListener("blur", hide);
+        };
+    }, [revealedPassword]);
+
+    function openPasswordDialog(event, mode) {
+        revealRequest.current++;
+        setRevealedPassword("");
+        setPasswordMode(mode);
+        showDialogFrom(passwordDialog.current, event.currentTarget);
+    }
     const [accountAction, setAccountAction] = useState("Deactivate account");
 
     function openAccountConfirmation(event, action) {
@@ -79,6 +106,12 @@ function ProfileDetails({ user, storageKey }) {
         setDraft((current) => ({ ...(current ?? saved), [field]: value }));
         setStatus("");
         setError("");
+    }
+
+    function finishNameEdit(apply) {
+        if (apply) update("displayName", nameEdit.trim());
+        setNameEdit(null);
+        requestAnimationFrame(() => nameEditButton.current?.focus());
     }
 
     async function choosePhoto(event) {
@@ -104,6 +137,7 @@ function ProfileDetails({ user, storageKey }) {
         const next = {
             ...details,
             displayName: details.displayName.trim(),
+            username: details.username.trim(),
             organization: details.organization.trim(),
             bio: details.bio.trim(),
             contactEmail: details.contactEmail.trim(),
@@ -122,6 +156,8 @@ function ProfileDetails({ user, storageKey }) {
             setError("This browser could not save your profile. Your edits are still in the form.");
         }
     }
+
+    const currentRevealRequest = revealRequest.current;
 
     return (
         <section className="profile-details" aria-labelledby="profile-name">
@@ -143,7 +179,29 @@ function ProfileDetails({ user, storageKey }) {
                             {readingPhoto && <span className="visually-hidden" role="status">Preparing photo…</span>}
                         </div>
                         <div>
-                            <h2 id="profile-name">{name}</h2>
+                            <div className="profile-name-row">
+                                <h2 id="profile-name" className={nameEdit === null ? undefined : "visually-hidden"}>{name}</h2>
+                                {nameEdit === null ? (
+                                    <button ref={nameEditButton} type="button" className="icon-button profile-name-edit"
+                                        aria-label="Edit display name" onClick={() => setNameEdit(details.displayName || user?.name || "")}>
+                                        <i className="bi bi-pencil" aria-hidden="true" />
+                                    </button>
+                                ) : (
+                                    <div className="profile-name-editor">
+                                        <input aria-label="Display name" autoComplete="nickname" maxLength={80} autoFocus
+                                            value={nameEdit} onChange={(event) => setNameEdit(event.target.value)}
+                                            onKeyDown={(event) => {
+                                                if (event.nativeEvent.isComposing || !["Enter", "Escape"].includes(event.key)) return;
+                                                event.preventDefault();
+                                                finishNameEdit(event.key === "Enter");
+                                            }} />
+                                        <button type="button" className="icon-button" aria-label="Apply display name"
+                                            onClick={() => finishNameEdit(true)}><i className="bi bi-check2" aria-hidden="true" /></button>
+                                        <button type="button" className="icon-button" aria-label="Cancel display name edit"
+                                            onClick={() => finishNameEdit(false)}><i className="bi bi-x-lg" aria-hidden="true" /></button>
+                                    </div>
+                                )}
+                            </div>
                             <p>{user ? user.email : "Guest profile · Saved in this browser"}</p>
                         </div>
                     </div>
@@ -154,19 +212,50 @@ function ProfileDetails({ user, storageKey }) {
                     <fieldset className="profile-group">
                         <legend>Personal details</legend>
                     <div className="profile-fields">
-                        <label htmlFor="profile-display-name">Display name
-                            <input id="profile-display-name" autoComplete="nickname" maxLength={80}
-                                placeholder={user?.name || "Name shown on your profile"} value={details.displayName}
-                                onChange={(event) => update("displayName", event.target.value)} />
+                        <label htmlFor="profile-username">Username
+                            <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                                maxLength={40} value={details.username} onChange={(event) => update("username", event.target.value)} />
                         </label>
                         <label htmlFor="profile-dob">Date of birth
                             <input id="profile-dob" type="date" autoComplete="bday" max={todayForDateInput()} value={details.dateOfBirth}
                                 onChange={(event) => update("dateOfBirth", event.target.value)} />
                         </label>
-                        <label htmlFor="profile-organization">Organization
-                            <input id="profile-organization" autoComplete="organization" maxLength={100} value={details.organization}
-                                onChange={(event) => update("organization", event.target.value)} />
-                        </label>
+                        <div className="profile-organization-row">
+                            <label htmlFor="profile-organization">Organization
+                                <input id="profile-organization" autoComplete="organization" maxLength={100} value={details.organization}
+                                    onChange={(event) => update("organization", event.target.value)} />
+                            </label>
+                            {user?.can_add_password && (
+                                <button type="button" className="button button-secondary profile-password-trigger"
+                                    aria-haspopup="dialog" aria-controls="profile-password-dialog"
+                                    onClick={(event) => openPasswordDialog(event, "setup")}>
+                                    Add a BriefReady password
+                                </button>
+                            )}
+                            {user?.has_password && !user.can_add_password && (
+                                <div className="profile-password-field">
+                                    <label htmlFor="profile-password-status">BriefReady password</label>
+                                    <div className="profile-password-control">
+                                        <div className="profile-password-value">
+                                            <input id="profile-password-status" readOnly autoComplete="off"
+                                                value={canRevealPassword ? revealedPassword : ""} placeholder="••••••••" />
+                                            {canRevealPassword && <button type="button" className="icon-button profile-password-eye"
+                                                aria-label={revealedPassword ? "Hide demo password" : "Reveal demo password with verification code"}
+                                                onClick={(event) => {
+                                                    if (revealedPassword) setRevealedPassword("");
+                                                    else openPasswordDialog(event, "reveal");
+                                                }}>
+                                                <i className={revealedPassword ? "bi bi-eye-slash" : "bi bi-eye"} aria-hidden="true" />
+                                            </button>}
+                                        </div>
+                                        <button type="button" className="button button-secondary" aria-haspopup="dialog"
+                                            aria-controls="profile-password-dialog" onClick={(event) => openPasswordDialog(event, "change")}>
+                                            Change
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                         <label className="profile-bio" htmlFor="profile-bio">Bio
                             <textarea id="profile-bio" rows={3} maxLength={300} value={details.bio}
                                 onChange={(event) => update("bio", event.target.value)} />
@@ -208,6 +297,23 @@ function ProfileDetails({ user, storageKey }) {
                     {error && <p className="profile-message profile-error" role="alert">{error}</p>}
                 </div>
             </form>
+            <dialog ref={passwordDialog} id="profile-password-dialog" className="project-document-dialog profile-password-dialog"
+                aria-labelledby="profile-password-title" {...dialogDismissal()}
+                onClose={() => { revealRequest.current++; setPasswordMode(null); }}>
+                <header className="card-heading">
+                    <h2 id="profile-password-title">{passwordMode === "reveal" ? "Reveal demo password" : passwordMode === "change" ? "Change BriefReady password" : "Add a BriefReady password"}</h2>
+                    <button type="button" className="icon-button" aria-label="Close password setup"
+                        onClick={() => closePopup(passwordDialog.current)}><i className="bi bi-x-lg" aria-hidden="true" /></button>
+                </header>
+                {user && passwordMode && <>
+                    <p>We’ll verify your email at {user.email}.</p>
+                    <PasswordSetupForm inDialog mode={passwordMode} onReveal={(password) => {
+                        if (revealRequest.current !== currentRevealRequest || !passwordDialog.current?.open || !canRevealPassword) return;
+                        setRevealedPassword(password);
+                        closePopup(passwordDialog.current);
+                    }} />
+                </>}
+            </dialog>
             {user && <dialog ref={accountDialog} className="project-document-dialog profile-account-dialog"
                 aria-labelledby="profile-account-action-title" aria-describedby="profile-account-action-description" {...dialogDismissal()}>
                 <header className="card-heading">
@@ -242,12 +348,13 @@ export default function Profile() {
 
     return (
         <main className="profile-page">
-            <h1>Profile</h1>
-            {user?.can_add_password && (
-                <Link className="button button-secondary" to="/account/password">
-                    Add a BriefReady password
-                </Link>
-            )}
+            <header className="profile-page-heading">
+                <h1>Profile</h1>
+                {user && <button type="button" className="button button-secondary"
+                    onClick={() => window.dispatchEvent(new Event(startTourEvent))}>
+                    <i className="bi bi-compass" aria-hidden="true" /> Guided tour
+                </button>}
+            </header>
             {user === undefined ? <p role="status">Checking session…</p>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>

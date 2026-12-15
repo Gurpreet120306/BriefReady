@@ -166,3 +166,5 @@
 .desk-attachment-controls:has(#desk-file:disabled) .desk-file-trigger { opacity: .55; cursor: default; }
 .desk-attachment-controls select { min-height: 38px; padding: 4px 7px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--sheet); color: var(--red); font-size: .85rem; }
 .desk-attachment-chip { flex-basis: 100%; font-size: .85rem; overflow-wrap: anywhere; }
+
+.desk-page .desk-mobile-views, .desk-view-start, .desk-mobile-conversation-link { display: none; }

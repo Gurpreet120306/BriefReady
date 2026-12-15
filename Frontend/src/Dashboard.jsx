@@ -322,6 +322,16 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const boardKey = `briefready-deliverable-board-${briefId || exampleStorageKey}`;
     const [board, setBoard] = useState(() => readBoard(boardKey));
     const [expandedTile, setExpandedTile] = useState("");
+    const [mobileOverview, setMobileOverview] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+
+    useEffect(() => {
+        const breakpoint = window.matchMedia("(max-width: 700px)");
+        const update = () => setMobileOverview(breakpoint.matches);
+        update();
+        breakpoint.addEventListener("change", update);
+        return () => breakpoint.removeEventListener("change", update);
+    }, []);
+
     const overview = useRef(null);
     const previousTileBounds = useRef(null);
     const overviewAnimations = useRef([]);
@@ -614,7 +624,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         requestAnimationFrame(() => {
             const trigger = document.getElementById(`overview-tile-${tile}`);
             trigger?.focus({ preventScroll: true });
-            trigger?.scrollIntoView({ block: "nearest" });
+            if (!mobileOverview) trigger?.scrollIntoView({ block: "nearest" });
         });
     }
 
@@ -882,7 +892,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         ),
     };
     const visibleTiles = [...suggestionTiles.map(({ name }) => name), "readiness"];
-    const orderedTiles = expandedTile ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
+    const orderedTiles = expandedTile && !mobileOverview ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
 
     return (
         <main className="dashboard-page">

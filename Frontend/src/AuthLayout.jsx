@@ -13,7 +13,6 @@ export default function AuthLayout({ heading, title, intro, children }) {
                 </div>
             </section>
             <section className="login-panel" aria-labelledby="auth-title">
-                <Brand className="mobile-brand" />
                 <div className="login-card">
                     <Link to="/" className="auth-home-link">
                         <i className="bi bi-arrow-left" aria-hidden="true" />
