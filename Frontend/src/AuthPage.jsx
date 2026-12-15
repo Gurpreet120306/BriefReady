@@ -13,7 +13,6 @@ const providers = [
     { id: "google", label: "Google" },
     { id: "github", label: "GitHub" },
     { id: "twitter", label: "X" },
-    { id: "apple", label: "Apple" },
     { id: "facebook", label: "Facebook" },
 ];
 
@@ -46,6 +45,22 @@ export default function AuthPage({ mode }) {
     const [error, setError] = useState("");
 
     const verifying = Boolean(challengeId);
+
+    async function continueAsGuest() {
+        if (pending) return;
+        setPending(true);
+        setError("");
+
+        try {
+            const profile = await authRequest("/guest", {});
+            setUser(profile);
+            navigate("/", { replace: true });
+        } catch (requestError) {
+            setError(requestError.message || "Unable to start a guest session.");
+        } finally {
+            setPending(false);
+        }
+    }
 
     async function submit(event) {
         event.preventDefault();
@@ -135,9 +150,9 @@ export default function AuthPage({ mode }) {
                         )}
 
                         <Field
-                            label="Email"
+                            label={signup ? "Email" : "Email or username"}
                             name="email"
-                            type="email"
+                            type={signup ? "email" : "text"}
                             autoComplete={signup ? "email" : "username"}
                             maxLength={254}
                         />
@@ -190,10 +205,13 @@ export default function AuthPage({ mode }) {
                                 <small className="field-hint">Your role is permanent.</small>
                             </fieldset>
                         ) : (
-                            <label className="remember-row">
-                                <input type="checkbox" name="remember" />
-                                <span>Keep me signed in</span>
-                            </label>
+                            <>
+                                <label className="remember-row">
+                                    <input type="checkbox" name="remember" />
+                                    <span>Keep me signed in</span>
+                                </label>
+                                <Link className="text-link" to="/forgot-password">Forgot password?</Link>
+                            </>
                         )}
                     </>
                 )}
@@ -231,7 +249,10 @@ export default function AuthPage({ mode }) {
                         <small className="field-hint">Choose your role before signing up with a provider.</small>
                     )}
 
-                    <Link className="google-button auth-guest" to="/">Continue as guest</Link>
+                    <button className="google-button auth-guest" type="button"
+                        onClick={continueAsGuest} disabled={pending}>
+                        Continue as guest
+                    </button>
 
                     <p className="signup-prompt">
                         {signup ? "Already have an account? " : "New to BriefReady? "}

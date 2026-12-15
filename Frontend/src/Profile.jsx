@@ -243,6 +243,11 @@ export default function Profile() {
     return (
         <main className="profile-page">
             <h1>Profile</h1>
+            {user?.is_guest && (
+                <Link className="button button-secondary" to={user.username ? "/account/upgrade" : "/login"}>
+                    {user.username ? "Link email and password" : "Continue as guest to activate your username"}
+                </Link>
+            )}
             {user?.can_add_password && (
                 <Link className="button button-secondary" to="/account/password">
                     Add a BriefReady password
