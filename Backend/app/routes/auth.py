@@ -100,6 +100,7 @@ class UserResponse(BaseModel):
     last_name: str | None = None
     username: str | None = None
     can_add_password: bool = False
+    has_password: bool = False
     is_guest: bool = False
 
 
@@ -144,6 +145,7 @@ def public_user(user: dict) -> UserResponse:
         last_name=user.get("last_name"),
         username=user.get("username"),
         can_add_password=bool(user.get("google_subject") and not user.get("password_hash")),
+        has_password=bool(user.get("password_hash")),
     )
 
 
@@ -434,13 +436,13 @@ async def logout(request: Request) -> Response:
 
 
 
-@router.post("/password/setup/start", response_model=RegisterResponse)
-async def start_password_setup(request: Request) -> RegisterResponse:
-    require_trusted_origin(request)
-    user = await require_user(request)
-
-    if not user.get("google_subject") or user.get("password_hash"):
-        raise HTTPException(409, "Adding a password is unavailable for this account.")
+async def _issue_password_challenge(
+    request: Request,
+    user: dict,
+    field: str,
+    eligibility_filter: dict,
+    purpose: str,
+) -> RegisterResponse:
     if not email_delivery_configured():
         raise HTTPException(503, "Email verification is temporarily unavailable.")
 
@@ -457,30 +459,88 @@ async def start_password_setup(request: Request) -> RegisterResponse:
 
     result = await users.update_one(
         {
-            "_id": user["_id"],
-            "google_subject": user["google_subject"],
-            "email": user["email"],
-            "password_hash": None,
+            **eligibility_filter,
             "$or": [
-                {"password_setup": {"$exists": False}},
-                {"password_setup.expires_at": {"$lte": now}},
+                {field: {"$exists": False}},
+                {f"{field}.expires_at": {"$lte": now}},
             ],
         },
-        {"$set": {"password_setup": challenge}},
+        {"$set": {field: challenge}},
     )
     if not result.modified_count:
         raise HTTPException(409, "A code may already be active. Try again after it expires.")
 
     try:
-        await send_signup_code(user["email"], code, purpose="add a password")
+        await send_signup_code(user["email"], code, purpose=purpose)
     except EmailDeliveryError as error:
         await users.update_one(
-            {"_id": user["_id"], "password_setup.id": challenge_id},
-            {"$unset": {"password_setup": ""}},
+            {"_id": user["_id"], f"{field}.id": challenge_id},
+            {"$unset": {field: ""}},
         )
         raise HTTPException(503, "We couldn't send your code. Please try again.") from error
 
     return RegisterResponse(challenge_id=challenge_id)
+
+
+async def _consume_password_challenge(
+    request: Request,
+    payload: AddPasswordInput,
+    field: str,
+    eligibility_filter: dict,
+    expired_detail: str,
+) -> UserResponse:
+    digest = signup_code_digest(payload.challenge_id, payload.code)
+    eligible = {
+        **eligibility_filter,
+        f"{field}.id": payload.challenge_id,
+        f"{field}.session": session_key(request.cookies[COOKIE_NAME]),
+        f"{field}.expires_at": {"$gt": datetime.now(timezone.utc)},
+        f"{field}.attempts_left": {"$gt": 0},
+    }
+
+    matching = {**eligible, f"{field}.digest": digest}
+    if not await users.find_one(matching, {"_id": 1}):
+        await users.update_one(eligible, {"$inc": {f"{field}.attempts_left": -1}})
+        raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
+
+    salt = secrets.token_bytes(16)
+    password_hash = await asyncio.to_thread(hash_password, payload.password, salt)
+    await require_user(request)
+    matching[f"{field}.expires_at"] = {"$gt": datetime.now(timezone.utc)}
+    updated = await users.find_one_and_update(
+        matching,
+        {
+            "$set": {"password_salt": salt, "password_hash": password_hash},
+            "$unset": {field: ""},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    if updated is None:
+        raise HTTPException(409, expired_detail)
+
+    return public_user(updated)
+
+
+@router.post("/password/setup/start", response_model=RegisterResponse)
+async def start_password_setup(request: Request) -> RegisterResponse:
+    require_trusted_origin(request)
+    user = await require_user(request)
+
+    if not user.get("google_subject") or user.get("password_hash"):
+        raise HTTPException(409, "Adding a password is unavailable for this account.")
+
+    return await _issue_password_challenge(
+        request,
+        user,
+        "password_setup",
+        {
+            "_id": user["_id"],
+            "google_subject": user["google_subject"],
+            "email": user["email"],
+            "password_hash": None,
+        },
+        "add a password",
+    )
 
 
 @router.post("/password/setup/complete", response_model=UserResponse)
@@ -492,39 +552,61 @@ async def complete_password_setup(
     if not user.get("google_subject") or user.get("password_hash"):
         raise HTTPException(409, "Adding a password is unavailable for this account.")
 
-    digest = signup_code_digest(payload.challenge_id, payload.code)
-    eligible = {
-        "_id": user["_id"],
-        "google_subject": user["google_subject"],
-        "email": user["email"],
-        "password_hash": None,
-        "password_setup.id": payload.challenge_id,
-        "password_setup.session": session_key(request.cookies[COOKIE_NAME]),
-        "password_setup.expires_at": {"$gt": datetime.now(timezone.utc)},
-        "password_setup.attempts_left": {"$gt": 0},
-    }
-
-    matching = {**eligible, "password_setup.digest": digest}
-    if not await users.find_one(matching, {"_id": 1}):
-        await users.update_one(eligible, {"$inc": {"password_setup.attempts_left": -1}})
-        raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
-
-    salt = secrets.token_bytes(16)
-    password_hash = await asyncio.to_thread(hash_password, payload.password, salt)
-    await require_user(request)
-    matching["password_setup.expires_at"] = {"$gt": datetime.now(timezone.utc)}
-    updated = await users.find_one_and_update(
-        matching,
+    return await _consume_password_challenge(
+        request,
+        payload,
+        "password_setup",
         {
-            "$set": {"password_salt": salt, "password_hash": password_hash},
-            "$unset": {"password_setup": ""},
+            "_id": user["_id"],
+            "google_subject": user["google_subject"],
+            "email": user["email"],
+            "password_hash": None,
         },
-        return_document=ReturnDocument.AFTER,
+        "The request expired or a password was already added.",
     )
-    if updated is None:
-        raise HTTPException(409, "The request expired or a password was already added.")
 
-    return public_user(updated)
+
+@router.post("/password/change/start", response_model=RegisterResponse)
+async def start_password_change(request: Request) -> RegisterResponse:
+    require_trusted_origin(request)
+    user = await require_user(request)
+
+    if not user.get("password_hash") or user.get("is_guest") or not user.get("email"):
+        raise HTTPException(409, "Changing password is unavailable for this account.")
+
+    return await _issue_password_challenge(
+        request,
+        user,
+        "password_change",
+        {
+            "_id": user["_id"],
+            "email": user["email"],
+            "password_hash": {"$exists": True, "$ne": None},
+        },
+        "change your password",
+    )
+
+
+@router.post("/password/change/complete", response_model=UserResponse)
+async def complete_password_change(
+    payload: AddPasswordInput, request: Request,
+) -> UserResponse:
+    require_trusted_origin(request)
+    user = await require_user(request)
+    if not user.get("password_hash") or user.get("is_guest") or not user.get("email"):
+        raise HTTPException(409, "Changing password is unavailable for this account.")
+
+    return await _consume_password_challenge(
+        request,
+        payload,
+        "password_change",
+        {
+            "_id": user["_id"],
+            "email": user["email"],
+            "password_hash": {"$exists": True, "$ne": None},
+        },
+        "The request expired or the password was already changed.",
+    )
 
 
 @router.post("/guest", response_model=UserResponse)
