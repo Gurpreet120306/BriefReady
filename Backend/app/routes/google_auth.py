@@ -108,6 +108,7 @@ async def google_callback(
             "name": name[:100],
             "email": email,
             "role": role,
+            "provider": "google",
             "google_subject": subject,
             "created_at": datetime.now(timezone.utc),
         }
@@ -125,7 +126,6 @@ async def google_callback(
             status_code=403, detail="Choose the sign-in option for your account role."
         )
 
-    destination = "/create" if user["role"] == "client" else "/dashboard"
-    response = redirect_to_page(destination)
+    response = redirect_to_page("/")
     await create_session(user, request, response)
     return response

@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,7 +23,7 @@ class Settings(BaseSettings):
         env_file=".env",
         extra="ignore"
     )
-    #authentication
+    # Authentication
     FRONTEND_ORIGIN: str = "http://localhost:5173"
     AUTH_COOKIE_SECURE: bool = True
     GOOGLE_CLIENT_ID: str = ""
@@ -30,6 +31,13 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = ""
     OAUTH_SESSION_SECRET: str = ""
     DEV_FRONTEND_ORIGIN: str = ""
+
+    OTP_SECRET: SecretStr | None = None
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: SecretStr | None = None
+    SMTP_FROM: str = ""
 
     @property
     def trusted_frontend_origins(self) -> list[str]:
