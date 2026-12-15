@@ -4,6 +4,10 @@ import AuthLayout from "./AuthLayout";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
+function RequiredMark() {
+    return <span className="text-link" aria-hidden="true"> *</span>;
+}
+
 export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }) {
     const { user, setUser } = useAuth();
     const changing = mode === "change";
@@ -65,19 +69,20 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                 <form className="login-form register-form" onSubmit={submit}>
                     {challenge && (
                         <>
+                            <small className="field-hint">Fields marked with * are required.</small>
                             <label className="auth-field">
-                                Email verification code
+                                <span>Email verification code<RequiredMark /></span>
                                 <span className="input-wrap">
                                     <input name="code" autoComplete="one-time-code" inputMode="numeric"
-                                        pattern="[0-9]{6}" maxLength={6} required />
+                                        pattern="[0-9]{6}" maxLength={6} placeholder="Enter the 6-digit code" required />
                                 </span>
                             </label>
                             {!revealing && <>
                             <div className="auth-field">
-                                <label htmlFor="setup-new-password">New BriefReady password</label>
+                                <label htmlFor="setup-new-password">New BriefReady password<RequiredMark /></label>
                                 <span className="input-wrap">
                                     <input id="setup-new-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password"
-                                        minLength={8} maxLength={128} required />
+                                        placeholder="At least 8 characters" minLength={8} maxLength={128} required />
                                     <button type="button" className="password-toggle"
                                         aria-label={showPassword ? "Hide new password" : "Show new password"}
                                         onClick={() => setShowPassword((visible) => !visible)}>
@@ -86,10 +91,10 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                                 </span>
                             </div>
                             <label className="auth-field">
-                                Confirm password
+                                <span>Confirm password<RequiredMark /></span>
                                 <span className="input-wrap">
                                     <input name="confirmation" type="password" autoComplete="new-password"
-                                        minLength={8} maxLength={128} required />
+                                        placeholder="Re-enter your password" minLength={8} maxLength={128} required />
                                 </span>
                             </label>
                             </>}

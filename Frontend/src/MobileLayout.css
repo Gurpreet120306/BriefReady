@@ -320,8 +320,6 @@
 
     .login-page .auth-home-link { margin: 0 0 4px; }
     .login-page .login-card h1 { font-size: clamp(1.9rem, 8vw, 2.6rem); }
-    .login-page .auth-providers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .login-page .auth-providers > a { grid-column: 1 / -1; }
 
     dialog:is(.project-document-dialog, .brief-share-dialog, .desk-profile-dialog) {
         max-width: calc(100% - 2 * var(--mobile-gutter));

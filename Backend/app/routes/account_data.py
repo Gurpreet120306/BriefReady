@@ -32,6 +32,10 @@ Owner = Annotated[ObjectId, Depends(current_account)]
 class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     displayName: str = Field(default="", max_length=80)
+    username: str = Field(default="", max_length=40)
+    contactEmail: str = Field(default="", max_length=254)
+    phone: str = Field(default="", max_length=36)
+    whatsapp: str = Field(default="", max_length=36)
     organization: str = Field(default="", max_length=100)
     bio: str = Field(default="", max_length=300)
     dateOfBirth: str = Field(default="", max_length=10)

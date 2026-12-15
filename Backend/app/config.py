@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = ""
+    FACEBOOK_APP_ID: str = ""
+    FACEBOOK_APP_SECRET: SecretStr | None = None
+    FACEBOOK_REDIRECT_URI: str = ""
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: SecretStr | None = None
+    GITHUB_REDIRECT_URI: str = ""
+    X_CLIENT_ID: str = ""
+    X_CLIENT_SECRET: SecretStr | None = None
+    X_REDIRECT_URI: str = ""
     OAUTH_SESSION_SECRET: str = ""
     DEV_FRONTEND_ORIGIN: str = ""
     DEMO_PASSWORD_REVEAL: bool = True

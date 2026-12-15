@@ -1,3 +1,4 @@
+import BirthDatePicker from "./BirthDatePicker";
 import { startTourEvent } from "./GuidedTour";
 import { PasswordSetupForm } from "./AddPassword";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
@@ -6,6 +7,7 @@ import { splitCallingCode } from "./callingCodes";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
+import { accountRequest } from "./accountApi";
 import { prepareProfilePhoto, profileStorageKey, saveProfileDetails, useProfileDetails } from "./profileDetails";
 import "./Profile.css";
 
@@ -44,11 +46,13 @@ function ProfilePhoneField({ id, label, value, onChange, required = false }) {
 
     return (
         <div className="profile-phone-field">
-            <label htmlFor={id}>{label}</label>
+            <label htmlFor={id}>
+                {label}{required && <span className="text-link" aria-hidden="true"> *</span>}
+            </label>
             <div className="profile-phone-input">
                 <CallingCodeSelect label={`${label} country calling code`} value={code} onChange={changeCode} />
                 <input id={id} type="tel" inputMode="tel" autoComplete={id === "profile-phone" ? "tel-national" : undefined}
-                    maxLength={32} placeholder={code ? "Number" : "+ Country code and number"}
+                    maxLength={32} placeholder={code ? "Enter phone number" : "e.g. +91 98765 43210"}
                     value={number} required={required} pattern={pattern} title={formatHint} aria-describedby={`${id}-hint`}
                     onChange={(event) => changeNumber(event.target.value)} />
             </div>
@@ -58,8 +62,15 @@ function ProfilePhoneField({ id, label, value, onChange, required = false }) {
 }
 
 function ProfileDetails({ user, storageKey }) {
-    const saved = useProfileDetails(storageKey);
+    const localProfile = useProfileDetails(storageKey);
+    const accountId = user?.id;
+    const cachedProfile = useRef(localProfile);
+    const [serverProfile, setServerProfile] = useState(null);
+    const [loadError, setLoadError] = useState("");
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const [saving, setSaving] = useState(false);
     const [draft, setDraft] = useState(null);
+    const [birthDateDraft, setBirthDateDraft] = useState(null);
     const [nameEdit, setNameEdit] = useState(null);
     const nameEditButton = useRef(null);
     const [differentWhatsApp, setDifferentWhatsApp] = useState(null);
@@ -98,7 +109,47 @@ function ProfileDetails({ user, storageKey }) {
         setStatus("");
         showDialogFrom(accountDialog.current, event.currentTarget);
     }
+    useEffect(() => {
+        if (!accountId) return;
+        let active = true;
+
+        accountRequest(accountId, "profile").then((profile) => {
+            if (!active) return;
+            setServerProfile(profile);
+            if (profile.details) {
+                try {
+                    saveProfileDetails(storageKey, { ...cachedProfile.current, ...profile.details });
+                } catch {
+                    // A browser cache failure does not prevent using the account profile.
+                }
+            }
+        }).catch((loadFailure) => {
+            if (active) setLoadError(loadFailure.message || "Could not load your profile.");
+        });
+
+        return () => { active = false; };
+    }, [accountId, storageKey, loadAttempt]);
+
+    const saved = serverProfile?.details
+        ? { ...localProfile, ...serverProfile.details }
+        : localProfile;
+    const hasBrowserProfile = Boolean(accountId && serverProfile?.version === 0
+        && Object.values(localProfile).some(Boolean));
+    const hasEdits = draft !== null || birthDateDraft !== null
+        || differentWhatsApp !== null || hasBrowserProfile;
     const details = draft ?? saved;
+    const [savedYear, savedMonth, savedDay] = (details.dateOfBirth || "").split("-").map(Number);
+    const birthDate = birthDateDraft ?? {
+        year: savedYear || "",
+        month: savedMonth || "",
+        day: savedDay || "",
+    };
+
+    function editBirthDate(value) {
+        setBirthDateDraft(value);
+        setStatus("");
+        setError("");
+    }
     const showWhatsApp = differentWhatsApp ?? Boolean(details.whatsapp);
     const name = details.displayName || user?.name || "Guest profile";
 
@@ -131,11 +182,28 @@ function ProfileDetails({ user, storageKey }) {
         }
     }
 
-    function saveProfile(event) {
+    async function saveProfile(event) {
         event.preventDefault();
-        if ((!draft && differentWhatsApp === null) || readingPhoto) return;
+        if (!hasEdits || readingPhoto || saving || (accountId && !serverProfile)) return;
+        let dateOfBirth = details.dateOfBirth;
+        if (birthDateDraft) {
+            const { year, month, day } = birthDateDraft;
+            if (!year && !month && !day) {
+                dateOfBirth = "";
+            } else {
+                const date = new Date(year, month - 1, day);
+                const iso = [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+                if (date.getFullYear() !== year || date.getMonth() !== month - 1
+                    || date.getDate() !== day || iso > todayForDateInput()) {
+                    setError("Select a valid month, day, and year for your date of birth.");
+                    return;
+                }
+                dateOfBirth = iso;
+            }
+        }
         const next = {
             ...details,
+            dateOfBirth,
             displayName: details.displayName.trim(),
             username: details.username.trim(),
             organization: details.organization.trim(),
@@ -145,23 +213,54 @@ function ProfileDetails({ user, storageKey }) {
             whatsapp: showWhatsApp ? details.whatsapp.trim() : "",
         };
 
+        setSaving(true);
+        setError("");
+        setStatus("");
         try {
-            saveProfileDetails(storageKey, next);
+            if (accountId) {
+                const nextProfile = await accountRequest(accountId, "profile", {
+                    version: serverProfile.version,
+                    details: next,
+                });
+                setServerProfile(nextProfile);
+                try {
+                    saveProfileDetails(storageKey, nextProfile.details);
+                } catch {
+                    // MongoDB already saved the profile.
+                }
+            } else {
+                saveProfileDetails(storageKey, next);
+            }
+
             setDraft(null);
+            setBirthDateDraft(null);
             setDifferentWhatsApp(null);
-            setError("");
-            setStatus("Profile saved in this browser.");
-        } catch {
-            setStatus("");
-            setError("This browser could not save your profile. Your edits are still in the form.");
+            setStatus(accountId ? "Profile saved to your account." : "Profile saved in this browser.");
+        } catch (saveError) {
+            setError(saveError.message || "Could not save your profile. Your edits are still in the form.");
+        } finally {
+            setSaving(false);
         }
     }
 
     const currentRevealRequest = revealRequest.current;
 
+    if (accountId && !serverProfile) {
+        return loadError ? (
+            <section className="profile-details" aria-label="Profile loading error">
+                <p role="alert">{loadError}</p>
+                <button type="button" className="button button-secondary" onClick={() => {
+                    setLoadError("");
+                    setLoadAttempt((attempt) => attempt + 1);
+                }}>Retry</button>
+            </section>
+        ) : <p role="status">Loading your profile…</p>;
+    }
+
+
     return (
         <section className="profile-details" aria-labelledby="profile-name">
-            <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details">
+            <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details" inert={saving}>
                 <header className="profile-card-header">
                     <div className="profile-identity">
                         <div className="profile-avatar-control">
@@ -188,7 +287,7 @@ function ProfileDetails({ user, storageKey }) {
                                     </button>
                                 ) : (
                                     <div className="profile-name-editor">
-                                        <input aria-label="Display name" autoComplete="nickname" maxLength={80} autoFocus
+                                        <input aria-label="Display name" placeholder="e.g. Maya Singh" autoComplete="nickname" maxLength={80} autoFocus
                                             value={nameEdit} onChange={(event) => setNameEdit(event.target.value)}
                                             onKeyDown={(event) => {
                                                 if (event.nativeEvent.isComposing || !["Enter", "Escape"].includes(event.key)) return;
@@ -214,15 +313,21 @@ function ProfileDetails({ user, storageKey }) {
                     <div className="profile-fields">
                         <label htmlFor="profile-username">Username
                             <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                                maxLength={40} value={details.username} onChange={(event) => update("username", event.target.value)} />
+                                maxLength={40} placeholder="e.g. maya_singh" value={details.username} onChange={(event) => update("username", event.target.value)} />
                         </label>
-                        <label htmlFor="profile-dob">Date of birth
-                            <input id="profile-dob" type="date" autoComplete="bday" max={todayForDateInput()} value={details.dateOfBirth}
-                                onChange={(event) => update("dateOfBirth", event.target.value)} />
-                        </label>
+                        <div>
+                            <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
+                                hint="Used when resetting your password." />
+                            {(birthDate.year || birthDate.month || birthDate.day) && (
+                                <button type="button" className="text-link"
+                                    onClick={() => editBirthDate({ year: "", month: "", day: "" })}>
+                                    Clear date
+                                </button>
+                            )}
+                        </div>
                         <div className="profile-organization-row">
                             <label htmlFor="profile-organization">Organization
-                                <input id="profile-organization" autoComplete="organization" maxLength={100} value={details.organization}
+                                <input id="profile-organization" autoComplete="organization" maxLength={100} placeholder="e.g. Acme Studio" value={details.organization}
                                     onChange={(event) => update("organization", event.target.value)} />
                             </label>
                             {user?.can_add_password && (
@@ -257,7 +362,7 @@ function ProfileDetails({ user, storageKey }) {
                             )}
                         </div>
                         <label className="profile-bio" htmlFor="profile-bio">Bio
-                            <textarea id="profile-bio" rows={3} maxLength={300} value={details.bio}
+                            <textarea id="profile-bio" rows={3} maxLength={300} placeholder="Tell us a little about yourself" value={details.bio}
                                 onChange={(event) => update("bio", event.target.value)} />
                         </label>
                     </div>
@@ -291,8 +396,9 @@ function ProfileDetails({ user, storageKey }) {
                             <button type="button" className="button button-primary" aria-haspopup="dialog"
                                 onClick={(event) => openAccountConfirmation(event, "Delete account")}>Delete account</button>
                         </div>}
-                        <button className="button button-primary" type="submit" disabled={(!draft && differentWhatsApp === null) || readingPhoto}>Save profile</button>
+                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving}>{saving ? "Saving…" : "Save profile"}</button>
                     </div>
+                    {hasBrowserProfile && <p className="profile-message">Select Save profile to copy these browser details to your account.</p>}
                     {status && <p className="profile-message" role="status">{status}</p>}
                     {error && <p className="profile-message profile-error" role="alert">{error}</p>}
                 </div>

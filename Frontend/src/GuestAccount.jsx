@@ -4,10 +4,14 @@ import AuthLayout from "./AuthLayout";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
+function RequiredMark() {
+    return <span className="text-link" aria-hidden="true"> *</span>;
+}
+
 function Field({ label, ...props }) {
     return (
         <label className="auth-field">
-            {label}
+            <span>{label}<RequiredMark /></span>
             <span className="input-wrap"><input required {...props} /></span>
         </label>
     );
@@ -65,13 +69,14 @@ export default function GuestAccount() {
             intro={challenge ? "Enter the code sent to your email." : undefined}
         >
             <form key={challenge || "details"} className="login-form register-form" onSubmit={submit}>
+                <small className="field-hint">Fields marked with * are required.</small>
                 {!challenge && (
                     <>
-                        <Field label="Email" name="email" type="email" autoComplete="email" maxLength={254} />
+                        <Field label="Email" name="email" placeholder="e.g. maya@example.com" type="email" autoComplete="email" maxLength={254} />
                         <label className="auth-field auth-role-field">
-                            Permanent account role
+                            <span>Permanent account role<RequiredMark /></span>
                             <select name="role" defaultValue="" required>
-                                <option value="" disabled>Choose a role</option>
+                                <option value="" disabled>Select Client or Developer</option>
                                 <option value="client">Client</option>
                                 <option value="developer">Developer</option>
                             </select>
@@ -80,11 +85,11 @@ export default function GuestAccount() {
                 )}
                 {challenge && (
                     <>
-                        <Field label="Verification code" name="code" autoComplete="one-time-code"
+                        <Field label="Verification code" name="code" placeholder="Enter the 6-digit code" autoComplete="one-time-code"
                             inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
-                        <Field label="Password" name="password" type="password" autoComplete="new-password"
+                        <Field label="Password" name="password" placeholder="At least 8 characters" type="password" autoComplete="new-password"
                             minLength={8} maxLength={128} />
-                        <Field label="Confirm password" name="confirmation" type="password"
+                        <Field label="Confirm password" name="confirmation" placeholder="Re-enter your password" type="password"
                             autoComplete="new-password" minLength={8} maxLength={128} />
                     </>
                 )}

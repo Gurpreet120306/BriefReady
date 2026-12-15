@@ -112,6 +112,9 @@ class UserResponse(BaseModel):
 async def create_auth_indexes() -> None:
     await users.create_index("email", unique=True)
     await users.create_index("google_subject", unique=True, sparse=True)
+    await users.create_index("facebook_subject", unique=True, sparse=True)
+    await users.create_index("github_subject", unique=True, sparse=True)
+    await users.create_index("x_subject", unique=True, sparse=True)
     await users.create_index("username_key", unique=True, sparse=True)
     await users.create_index("signup_challenge", unique=True, sparse=True)
     await users.create_index("signup_expires_at", expireAfterSeconds=0)

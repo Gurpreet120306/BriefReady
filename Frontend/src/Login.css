@@ -174,7 +174,12 @@
 
 .auth-providers {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+    gap: 8px;
+}
+
+.auth-providers > .auth-provider-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
 }
 
@@ -183,13 +188,105 @@
     cursor: not-allowed;
 }
 
-.auth-guest {
-    margin-top: 10px;
-}
-
 @media (max-width: 420px) {
     .auth-name-row,
     .auth-role-cards {
         grid-template-columns: 1fr;
     }
+}
+
+.auth-provider-google .bi,
+.auth-provider-icon .bi {
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.reset-birth-date {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.reset-birth-date legend {
+    margin-bottom: 6px;
+    color: var(--ink);
+    font-size: .95rem;
+    font-weight: 650;
+}
+
+.reset-birth-date-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.reset-birth-part {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    gap: 4px;
+    font-size: .85rem;
+}
+
+.reset-birth-part details {
+    position: relative;
+}
+
+.reset-birth-part summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--field-line);
+    border-radius: 999px;
+    background: var(--field);
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
+}
+
+.reset-birth-part summary::-webkit-details-marker {
+    display: none;
+}
+
+.reset-birth-options {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: calc(100% + 4px);
+    inset-inline: 0;
+    max-height: 168px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--field-line);
+    border-radius: var(--control-radius);
+    background: var(--field);
+    list-style: none;
+}
+
+.reset-birth-options button {
+    width: 100%;
+    min-height: 36px;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--control-radius);
+    color: var(--ink);
+    background: transparent;
+    text-align: left;
+}
+
+.reset-birth-options button:hover,
+.reset-birth-options button[aria-pressed="true"] {
+    background: var(--paper);
+}
+
+.reset-birth-part summary:focus-visible,
+.reset-birth-options button:focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: -2px;
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
-import { authRequest, googleAuthUrl } from "./authApi";
+import { authRequest, facebookAuthUrl, githubAuthUrl, googleAuthUrl, xAuthUrl } from "./authApi";
 import { useAuth } from "./authContext";
 
 const roles = [
@@ -10,21 +10,28 @@ const roles = [
 ];
 
 const providers = [
-    { id: "google", label: "Google" },
-    { id: "github", label: "GitHub" },
-    { id: "twitter", label: "X" },
-    { id: "facebook", label: "Facebook" },
+    { id: "google", icon: "google", label: "Google" },
+    { id: "facebook", icon: "facebook", label: "Facebook" },
+    { id: "twitter", icon: "twitter-x", label: "X" },
+    { id: "github", icon: "github", label: "GitHub" },
 ];
 
 // Enable additional providers here once their FastAPI routes are configured.
 const providerLinks = {
     google: googleAuthUrl,
+    facebook: facebookAuthUrl,
+    github: githubAuthUrl,
+    twitter: xAuthUrl,
 };
+
+function RequiredMark() {
+    return <span className="text-link" aria-hidden="true"> *</span>;
+}
 
 function Field({ label, name, ...inputProps }) {
     return (
         <label className="auth-field">
-            {label}
+            <span>{label}<RequiredMark /></span>
             <span className="input-wrap">
                 <input name={name} required {...inputProps} />
             </span>
@@ -45,6 +52,32 @@ export default function AuthPage({ mode }) {
     const [error, setError] = useState("");
 
     const verifying = Boolean(challengeId);
+
+    function renderProvider({ id, icon, label }) {
+        const buildLink = providerLinks[id];
+        const accessibleName = `Continue with ${label}`;
+        const className = id === "google"
+            ? "google-button auth-provider-google"
+            : "google-button auth-provider-icon";
+        const content = (
+            <>
+                <i className={`bi bi-${icon}`} aria-hidden="true" />
+                {id === "google" && <span>{accessibleName}</span>}
+            </>
+        );
+
+        return buildLink && (!signup || role) ? (
+            <a key={id} className={className} href={buildLink(mode, role)}
+                aria-label={accessibleName} title={accessibleName}>
+                {content}
+            </a>
+        ) : (
+            <button key={id} type="button" className={className} disabled
+                aria-label={accessibleName} title={accessibleName}>
+                {content}
+            </button>
+        );
+    }
 
     async function continueAsGuest() {
         if (pending) return;
@@ -128,10 +161,12 @@ export default function AuthPage({ mode }) {
             intro={verifying ? `Enter the six-digit code sent to ${email}.` : undefined}
         >
             <form className="login-form register-form" onSubmit={submit}>
+                <small className="field-hint">Fields marked with * are required.</small>
                 {verifying ? (
                     <Field
                         label="Verification code"
                         name="code"
+                        placeholder="Enter the 6-digit code"
                         inputMode="numeric"
                         autoComplete="one-time-code"
                         pattern="[0-9]{6}"
@@ -142,27 +177,29 @@ export default function AuthPage({ mode }) {
                         {signup && (
                             <>
                                 <div className="auth-name-row">
-                                    <Field label="First name" name="first_name" autoComplete="given-name" maxLength={50} />
-                                    <Field label="Last name" name="last_name" autoComplete="family-name" maxLength={50} />
+                                    <Field label="First name" name="first_name" placeholder="e.g. Maya" autoComplete="given-name" maxLength={50} />
+                                    <Field label="Last name" name="last_name" placeholder="e.g. Singh" autoComplete="family-name" maxLength={50} />
                                 </div>
-                                <Field label="Username" name="username" autoComplete="username" minLength={3} maxLength={30} />
+                                <Field label="Username" name="username" placeholder="e.g. maya_singh" autoComplete="username" minLength={3} maxLength={30} />
                             </>
                         )}
 
                         <Field
                             label={signup ? "Email" : "Email or username"}
                             name="email"
+                            placeholder={signup ? "e.g. maya@example.com" : "Email address or username"}
                             type={signup ? "email" : "text"}
                             autoComplete={signup ? "email" : "username"}
                             maxLength={254}
                         />
 
                         <div className="auth-field">
-                            <label htmlFor="auth-password">Password</label>
+                            <label htmlFor="auth-password">Password<RequiredMark /></label>
                             <div className="input-wrap">
                                 <input
                                     id="auth-password"
                                     name="password"
+                                    placeholder={signup ? "At least 8 characters" : "Enter your password"}
                                     type={showPassword ? "text" : "password"}
                                     autoComplete={signup ? "new-password" : "current-password"}
                                     minLength={signup ? 8 : undefined}
@@ -183,7 +220,7 @@ export default function AuthPage({ mode }) {
 
                         {signup ? (
                             <fieldset className="auth-role-picker">
-                                <legend>Choose your role</legend>
+                                <legend>Choose your role<RequiredMark /></legend>
                                 <div className="auth-role-cards">
                                     {roles.map(({ value, label, description }) => (
                                         <label key={value} className="auth-role-card">
@@ -206,11 +243,11 @@ export default function AuthPage({ mode }) {
                             </fieldset>
                         ) : (
                             <>
+                                <Link className="text-link" to="/forgot-password">Forgot password?</Link>
                                 <label className="remember-row">
                                     <input type="checkbox" name="remember" />
                                     <span>Keep me signed in</span>
                                 </label>
-                                <Link className="text-link" to="/forgot-password">Forgot password?</Link>
                             </>
                         )}
                     </>
@@ -230,29 +267,20 @@ export default function AuthPage({ mode }) {
                 <>
                     <div className="form-divider"><span />or continue with<span /></div>
                     <div className="auth-providers">
-                        {providers.map(({ id, label }) => {
-                            const buildLink = providerLinks[id];
-
-                            return buildLink && (!signup || role) ? (
-                                <a key={id} className="google-button" href={buildLink(mode, role)}>
-                                    {label}
-                                </a>
-                            ) : (
-                                <button key={id} type="button" className="google-button" disabled>
-                                    {label}
-                                </button>
-                            );
-                        })}
+                        {renderProvider(providers[0])}
+                        <div className="auth-provider-row">
+                            {providers.slice(1).map(renderProvider)}
+                            <button className="google-button auth-provider-icon" type="button"
+                                onClick={continueAsGuest} disabled={pending}
+                                aria-label="Continue as guest" title="Continue as guest">
+                                <i className="bi bi-person-circle" aria-hidden="true" />
+                            </button>
+                        </div>
                     </div>
 
                     {signup && !role && (
                         <small className="field-hint">Choose your role before signing up with a provider.</small>
                     )}
-
-                    <button className="google-button auth-guest" type="button"
-                        onClick={continueAsGuest} disabled={pending}>
-                        Continue as guest
-                    </button>
 
                     <p className="signup-prompt">
                         {signup ? "Already have an account? " : "New to BriefReady? "}

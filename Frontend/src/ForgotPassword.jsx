@@ -1,11 +1,29 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import BirthDatePicker from "./BirthDatePicker";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
+function readBirthDate(fields) {
+    const year = Number(fields.get("birth_year"));
+    const month = Number(fields.get("birth_month"));
+    const day = Number(fields.get("birth_day"));
+    const date = new Date(year, month - 1, day);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1
+        || date.getDate() !== day || date >= today) {
+        return "";
+    }
+
+    return [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
 export default function ForgotPassword() {
     const { setUser } = useAuth();
+    const [birthDate, setBirthDate] = useState({ month: "", day: "", year: "" });
     const [challenge, setChallenge] = useState("");
     const [complete, setComplete] = useState(false);
     const [pending, setPending] = useState(false);
@@ -33,9 +51,15 @@ export default function ForgotPassword() {
                 setUser(null);
                 setComplete(true);
             } else {
+                const birthDate = readBirthDate(fields);
+                if (!birthDate) {
+                    setError("Select a valid date of birth in the past.");
+                    return;
+                }
+
                 const result = await authRequest("/password/reset/start", {
                     identifier: fields.get("identifier").trim(),
-                    date_of_birth: fields.get("date_of_birth"),
+                    date_of_birth: birthDate,
                 });
                 setChallenge(result.challenge_id);
             }
@@ -52,27 +76,28 @@ export default function ForgotPassword() {
                 <p role="status">Password updated. Sign in with your new password.</p>
             ) : (
                 <form key={challenge || "email"} className="login-form register-form" onSubmit={submit}>
+                    <small className="field-hint">Fields marked with * are required.</small>
                     {challenge ? (
                         <>
                             <p className="field-hint">If your details match an account with a BriefReady password, we’ll send a code to its email. The code expires after 10 minutes.</p>
                             <label className="auth-field">
-                                Verification code
+                                <span>Verification code<span className="text-link" aria-hidden="true"> *</span></span>
                                 <span className="input-wrap">
-                                    <input name="code" autoComplete="one-time-code" inputMode="numeric"
+                                    <input name="code" placeholder="Enter the 6-digit code" autoComplete="one-time-code" inputMode="numeric"
                                         pattern="[0-9]{6}" maxLength={6} required />
                                 </span>
                             </label>
                             <label className="auth-field">
-                                New password
+                                <span>New password<span className="text-link" aria-hidden="true"> *</span></span>
                                 <span className="input-wrap">
-                                    <input name="password" type="password" autoComplete="new-password"
+                                    <input name="password" placeholder="At least 8 characters" type="password" autoComplete="new-password"
                                         minLength={8} maxLength={128} required />
                                 </span>
                             </label>
                             <label className="auth-field">
-                                Confirm new password
+                                <span>Confirm new password<span className="text-link" aria-hidden="true"> *</span></span>
                                 <span className="input-wrap">
-                                    <input name="confirmation" type="password" autoComplete="new-password"
+                                    <input name="confirmation" placeholder="Re-enter your new password" type="password" autoComplete="new-password"
                                         minLength={8} maxLength={128} required />
                                 </span>
                             </label>
@@ -80,17 +105,13 @@ export default function ForgotPassword() {
                     ) : (
                         <>
                             <label className="auth-field">
-                                Email or username
+                                <span>Email or username<span className="text-link" aria-hidden="true"> *</span></span>
                                 <span className="input-wrap">
-                                    <input name="identifier" autoComplete="username" maxLength={254} required />
+                                    <input name="identifier" placeholder="Email address or username" autoComplete="username" maxLength={254} required />
                                 </span>
                             </label>
-                            <label className="auth-field">
-                                Date of birth
-                                <span className="input-wrap">
-                                    <input name="date_of_birth" type="date" autoComplete="bday" required />
-                                </span>
-                            </label>
+                            <BirthDatePicker id="reset-dob" value={birthDate} onChange={setBirthDate}
+                                hint="Use the date saved in your profile." required />
                         </>
                     )}
                     <button className="sign-in-button" type="submit" disabled={pending}>
