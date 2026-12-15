@@ -72,7 +72,7 @@ function ProfileDetails({ user, storageKey }) {
     const revealRequest = useRef(0);
     const [passwordMode, setPasswordMode] = useState(null);
     const [revealedPassword, setRevealedPassword] = useState("");
-    const canRevealPassword = import.meta.env.DEV && user?.demo_password_reveal;
+    const canRevealPassword = Boolean(user?.demo_password_reveal);
 
     useEffect(() => {
         if (!revealedPassword) return;
