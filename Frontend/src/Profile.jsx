@@ -146,6 +146,11 @@ export default function Profile() {
                 <span aria-current="page">Profile</span>
             </nav>
             <h1>Profile</h1>
+            {user?.can_add_password && (
+                <Link className="button button-secondary" to="/account/password">
+                    Add a BriefReady password
+                </Link>
+            )}
             {user === undefined ? <p role="status">Checking session…</p>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>
