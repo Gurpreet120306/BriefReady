@@ -1,0 +1,117 @@
+.animated-book {
+    --book-stroke: var(--red);
+    --book-page: var(--sheet);
+    --book-cover-fill: color-mix(in srgb, var(--red) 12%, var(--sheet));
+    --book-turn-fill: color-mix(in srgb, var(--red) 7%, var(--sheet));
+    display: grid;
+    place-items: center;
+    width: clamp(72px, 12vw, 88px);
+    aspect-ratio: 80 / 56;
+    margin: 0 auto 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    touch-action: manipulation;
+}
+
+.animated-book:disabled { cursor: default; }
+.animated-book-art { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
+.animated-book-position { transform: translateX(-13.5px); }
+.animated-book[data-open="true"] .animated-book-position { transform: none; }
+
+.animated-book-art :is(path, circle) { stroke-linecap: round; stroke-linejoin: round; }
+.animated-book-cover, .animated-book-sheet { stroke: var(--book-stroke); stroke-width: 1.65; }
+.animated-book-sheet { fill: var(--book-page); }
+.animated-book-cover { fill: var(--book-cover-fill); }
+.animated-book[data-open="true"] .animated-book-cover { fill: var(--book-page); }
+
+.animated-book-edge, .animated-book-lines, .animated-book-cover-mark, .animated-book-ink {
+    fill: none;
+    stroke: var(--book-stroke);
+    stroke-width: 1.35;
+}
+
+.animated-book-edge { opacity: .46; }
+.animated-book-lines { opacity: .46; }
+.animated-book-cover-mark { opacity: .68; }
+.animated-book-inside-lines, .animated-book[data-open="true"] .animated-book-cover-mark { opacity: 0; }
+.animated-book[data-open="true"] .animated-book-inside-lines { opacity: .46; }
+
+.animated-book-fold, .animated-book-shuffle, .animated-book-leaf {
+    transform-box: view-box;
+    transform-origin: 40px 34px;
+}
+.animated-book-fold { transform: scaleX(1); }
+.animated-book[data-open="true"] .animated-book-fold { transform: scaleX(-1); }
+
+.animated-book-ink {
+    opacity: 0;
+    stroke-dasharray: .22 1;
+    stroke-dashoffset: .22;
+}
+
+.animated-book[data-centered="true"] .animated-book-ink { opacity: .8; }
+
+.animated-book-strap { opacity: 0; transform: translateX(4px); }
+.animated-book-strap path { fill: var(--book-cover-fill); stroke: var(--book-stroke); stroke-width: 1.55; }
+.animated-book-strap circle { fill: var(--book-stroke); }
+.animated-book[data-locked="true"] .animated-book-strap { opacity: 1; transform: none; }
+
+.animated-book-shuffle, .animated-book-leaf {
+    --leaf-start: 1;
+    --leaf-end: -1;
+    --leaf-bend: 9deg;
+    opacity: 0;
+    fill: var(--book-turn-fill);
+}
+
+.animated-book-leaf[data-direction="right"] {
+    --leaf-start: -1;
+    --leaf-end: 1;
+    --leaf-bend: -9deg;
+}
+
+.animated-book[data-turning="true"] .animated-book-shuffle { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .animated-book {
+        --book-fold-time: var(--book-cover-time);
+        --book-ease: cubic-bezier(.38, 0, .2, 1);
+    }
+    .animated-book[data-open="true"] { --book-fold-time: var(--book-opening-time); }
+    .animated-book-art { transition: scale 200ms var(--book-ease), rotate 240ms var(--book-ease); }
+    .animated-book:enabled:focus-visible .animated-book-art { scale: 1.045; rotate: -2deg; }
+    @media (hover: hover) {
+        .animated-book:enabled:hover .animated-book-art { scale: 1.045; rotate: -2deg; }
+    }
+    .animated-book:enabled:active .animated-book-art { scale: .95; rotate: 1deg; transition-duration: 100ms; }
+    .animated-book-position, .animated-book-fold { transition: transform var(--book-fold-time) var(--book-ease); }
+    .animated-book-cover { transition: fill var(--book-fold-time) var(--book-ease); }
+    .animated-book-cover-mark, .animated-book-inside-lines { transition: opacity calc(var(--book-fold-time) / 2) ease; }
+    .animated-book-ink { transition: opacity 160ms ease; }
+    .animated-book[data-centered="true"] .animated-book-ink { animation: animated-book-ink 1.55s var(--book-ease) infinite; }
+    .animated-book-strap { transition: transform 180ms var(--book-ease), opacity 120ms ease; }
+    .animated-book[data-locked="true"] .animated-book-strap { transition-delay: var(--book-cover-time); }
+    .animated-book-shuffle { animation: animated-book-page-flip 230ms var(--book-ease) var(--book-opening-time) 2; }
+    .animated-book-leaf {
+        animation: animated-book-page-flip var(--book-page-time) var(--book-ease) var(--book-turn-delay) var(--book-turn-count);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animated-book-leaf { opacity: .7; transform: scaleX(var(--leaf-end)); }
+}
+
+@keyframes animated-book-page-flip {
+    0% { opacity: 0; transform: scaleX(var(--leaf-start)); }
+    13% { opacity: 1; }
+    50% { transform: translateY(-1.5px) skewY(var(--leaf-bend)) scaleX(0); }
+    84% { opacity: 1; }
+    100% { opacity: 0; transform: scaleX(var(--leaf-end)); }
+}
+
+@keyframes animated-book-ink {
+    0% { stroke-dashoffset: .22; }
+    62%, 100% { stroke-dashoffset: -1; }
+}

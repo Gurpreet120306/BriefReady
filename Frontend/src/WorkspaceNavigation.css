@@ -1,0 +1,40 @@
+.workspace-page {
+    width: min(100%, 1480px);
+    margin-inline: auto;
+    padding: 0 clamp(16px, 3.4vw, 49px) 40px;
+}
+
+.workspace-page-heading {
+    --heading-top-space: clamp(20px, 3vw, 40px);
+    min-block-size: calc(var(--heading-top-space) + 74px);
+    padding-block: var(--heading-top-space) 16px;
+}
+.workspace-toolbar { margin-block-end: 19px; }
+
+.workspace-index {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--sheet);
+}
+
+.workspace-index > :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ink);
+    font-size: .875rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.workspace-index > :is(a, button):hover { background: var(--ochre-paper); color: var(--red); }
+.workspace-index > :is(a, button):is([aria-current="page"], [aria-pressed="true"]) { background: var(--rose); color: var(--red); }
+.workspace-index > :is(a, button):focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }

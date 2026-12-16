@@ -127,8 +127,8 @@ export default function Desk() {
     }
 
     return (
-        <main className="desk-page dashboard-page" data-mobile-view={mobileView}>
-            <header className="desk-header">
+        <main className="workspace-page desk-page dashboard-page" data-mobile-view={mobileView}>
+            <header className="workspace-page-heading desk-header">
                 <div><h1>Desk</h1><p>Coordinate project work with your developers and clients.</p></div>
                 <ProjectPicker key={projectId} label="Project" value={projectId}
                     options={[...(projectId && !project ? [{ slug: projectId, title: "Current project" }] : []),
@@ -228,6 +228,9 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
     const now = liveDesk.checkedAt;
     const messages = workspace?.messages ?? [];
     const ownPresence = availabilityFor(messages, user, now);
+    const isOnline = ownPresence === "online";
+    const presencePending = pending === "presence";
+    const presenceAction = isOnline ? "Go offline" : user.role === "client" ? "Go online & notify" : "Go online";
     const clientPresence = user.role === "developer" ? clientAvailability(messages, now) : null;
     const version = Number(workspace?.version ?? brief?.version);
     const canPost = Boolean(workspace && !sharedError && Number.isInteger(version) && version >= 1);
@@ -267,7 +270,7 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
     }
 
     function changePresence() {
-        const next = ownPresence === "online" ? "offline" : "online";
+        const next = isOnline ? "offline" : "online";
         if (next === "offline") setTabPresence(user, projectId, false);
         post("presence", { action: "comment", text: presenceText[next] }, () => setTabPresence(user, projectId, next === "online"),
             next === "online" ? "Live notice posted to project messages." : "Offline notice posted to project messages.");
@@ -299,24 +302,6 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                     <Status status={availabilityFor(messages, profile, now)} />
                 </>}
             </dialog>
-            <div className="desk-context">
-                <div className="desk-context-copy">
-                    {title && <h2>{title}</h2>}
-                    <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
-                </div>
-                <div className="desk-presence">
-                    {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
-                    <div><span className="field-label">Your availability</span>
-                        <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
-                    <button type="button" className="button button-primary" onClick={changePresence} disabled={!canPost || Boolean(pending)}>
-                        <Icon name="broadcast" /> {ownPresence === "online" ? "Go offline" : user.role === "client" ? "Go online & notify" : "Go online"}
-                    </button>
-                </div>
-            </div>
-            <p className="desk-hint">Stay online while this tab is open, or choose Go offline. Your online notice is posted to project messages.</p>
-            {error && <p className="desk-error" role="alert">{error}</p>}
-            {notice && <p className="desk-notice" role="status">{notice}</p>}
-            {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
             <div ref={viewStart} className="desk-view-start" />
             <div className="workspace-toolbar desk-view-toolbar">
                 <nav className="workspace-index" aria-label="Desk views">
@@ -337,6 +322,31 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                     ))}
                 </nav>
             </div>
+            <div className="desk-context">
+                <div className="desk-context-copy">
+                    {title && <h2>{title}</h2>}
+                    <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
+                </div>
+                <div className="desk-presence">
+                    {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
+                    <div><span className="field-label">Your availability</span>
+                        <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
+                    <button type="button" className="button button-primary desk-presence-action"
+                        aria-label={presencePending ? "Updating availability" : presenceAction}
+                        title={presencePending ? undefined : presenceAction}
+                        aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
+                        <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
+                        <span className="expand-button-label" aria-hidden="true">
+                            {presencePending ? "Updating availability…" : presenceAction}
+                        </span>
+                    </button>
+                    <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>
+                </div>
+            </div>
+            <p className="desk-hint">Stay online while this tab is open, or choose Go offline. Your online notice is posted to project messages.</p>
+            {error && <p className="desk-error" role="alert">{error}</p>}
+            {notice && <p className="desk-notice" role="status">{notice}</p>}
+            {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
             <div className="desk-layout">
                 <section className="dash-card desk-panel">
                     {view === "developers" && <div className="desk-panel-body">
