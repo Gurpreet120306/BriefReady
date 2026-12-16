@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import ResendCodeButton from "./ResendCodeButton";
+import useOtpChallenge from "./useOtpChallenge";
+import BirthDatePicker from "./BirthDatePicker";
 import { authRequest, facebookAuthUrl, githubAuthUrl, googleAuthUrl, xAuthUrl } from "./authApi";
 import { useAuth } from "./authContext";
 
@@ -39,14 +42,32 @@ function Field({ label, name, ...inputProps }) {
     );
 }
 
+function readBirthDate(fields) {
+    const year = Number(fields.get("birth_year"));
+    const month = Number(fields.get("birth_month"));
+    const day = Number(fields.get("birth_day"));
+    const date = new Date(year, month - 1, day);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1
+        || date.getDate() !== day || date >= today) {
+        return "";
+    }
+
+    return [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
 export default function AuthPage({ mode }) {
     const signup = mode === "register";
     const navigate = useNavigate();
     const { setUser } = useAuth();
 
     const [role, setRole] = useState("");
-    const [email, setEmail] = useState("");
-    const [challengeId, setChallengeId] = useState("");
+    const [birthDate, setBirthDate] = useState({ month: "", day: "", year: "" });
+    const otp = useOtpChallenge(signup ? "signup" : null);
+    const challengeId = otp.challenge;
+    const email = otp.email;
     const [showPassword, setShowPassword] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
@@ -111,16 +132,24 @@ export default function AuthPage({ mode }) {
                 });
 
                 setUser(user);
+                otp.clear();
                 navigate("/", { replace: true, state: { startNewAccountTour: true } });
                 return;
             }
 
             if (signup) {
+                const dateOfBirth = readBirthDate(fields);
+                if (!dateOfBirth) {
+                    setError("Select a valid date of birth in the past.");
+                    return;
+                }
+
                 const address = fields.get("email").trim();
                 const result = await authRequest("/register", {
                     first_name: fields.get("first_name").trim(),
                     last_name: fields.get("last_name").trim(),
                     username: fields.get("username").trim(),
+                    date_of_birth: dateOfBirth,
                     email: address,
                     password: fields.get("password"),
                     role,
@@ -130,8 +159,7 @@ export default function AuthPage({ mode }) {
                     throw new Error("Email verification is unavailable. Please try again later.");
                 }
 
-                setEmail(address);
-                setChallengeId(result.challenge_id);
+                otp.start(result.challenge_id, address);
                 return;
             }
 
@@ -181,6 +209,8 @@ export default function AuthPage({ mode }) {
                                     <Field label="Last name" name="last_name" placeholder="e.g. Singh" autoComplete="family-name" maxLength={50} />
                                 </div>
                                 <Field label="Username" name="username" placeholder="e.g. maya_singh" autoComplete="username" minLength={3} maxLength={30} />
+                                <BirthDatePicker id="signup-dob" value={birthDate} onChange={setBirthDate}
+                                    hint="You’ll use this date if you need to reset your password." required />
                             </>
                         )}
 
@@ -260,6 +290,10 @@ export default function AuthPage({ mode }) {
                 {signup && !verifying && (
                     <small className="field-hint">Next, verify your email with a one-time code.</small>
                 )}
+                {verifying && <ResendCodeButton key={challengeId} challengeId={challengeId}
+                    path="/register/resend" pending={pending} setPending={setPending}
+                    initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
+                    successMessage="A new code was sent. Use the latest email." />}
                 {error && <p className="field-error" role="alert">{error}</p>}
             </form>
 
@@ -270,11 +304,13 @@ export default function AuthPage({ mode }) {
                         {renderProvider(providers[0])}
                         <div className="auth-provider-row">
                             {providers.slice(1).map(renderProvider)}
-                            <button className="google-button auth-provider-icon" type="button"
-                                onClick={continueAsGuest} disabled={pending}
-                                aria-label="Continue as guest" title="Continue as guest">
-                                <i className="bi bi-person-circle" aria-hidden="true" />
-                            </button>
+                            {!signup && (
+                                <button className="google-button auth-provider-icon" type="button"
+                                    onClick={continueAsGuest} disabled={pending}
+                                    aria-label="Continue as guest" title="Continue as guest">
+                                    <i className="bi bi-person-circle" aria-hidden="true" />
+                                </button>
+                            )}
                         </div>
                     </div>
 

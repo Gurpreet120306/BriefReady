@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import ResendCodeButton from "./ResendCodeButton";
+import useOtpChallenge from "./useOtpChallenge";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
@@ -14,7 +16,8 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
     const revealing = mode === "reveal";
     const allowed = revealing ? user.demo_password_reveal : changing ? user.has_password : user.can_add_password;
     const [showPassword, setShowPassword] = useState(false);
-    const [challenge, setChallenge] = useState("");
+    const otp = useOtpChallenge(user?.id ? `password-${mode}:${user.id}` : null);
+    const challenge = otp.challenge;
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const [complete, setComplete] = useState(false);
@@ -34,13 +37,14 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
         try {
             if (!challenge) {
                 const result = await authRequest(`/password/${mode}/start`, {});
-                setChallenge(result.challenge_id);
+                otp.start(result.challenge_id);
             } else {
                 const profile = await authRequest(`/password/${mode}/complete`, {
                     challenge_id: challenge,
                     code: fields.get("code"),
                     password: fields.get("password"),
                 });
+                otp.clear();
                 if (revealing) onReveal(profile.password);
                 else {
                     setUser(profile);
@@ -104,6 +108,9 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                         {pending ? "Please wait…" : challenge ? (revealing ? "Verify and reveal" : "Save password") : "Send verification code"}
                     </button>
                     {challenge && <small className="field-hint">The code expires in 10 minutes.</small>}
+                    {challenge && (mode === "setup" || changing || revealing) && <ResendCodeButton key={challenge} challengeId={challenge}
+                        path={`/password/${mode}/resend`} pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
+                        successMessage="A new code was sent. Use the latest email." />}
                     {error && <p className="field-error" role="alert">{error}</p>}
                 </form>
             )}

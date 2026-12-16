@@ -55,6 +55,7 @@ Username = Annotated[
 class RegisterInput(BaseModel):
     first_name: Name
     last_name: Name
+    date_of_birth: PastDate
     username: Username
     email: EmailStr
     password: str = Field(min_length=8, max_length=128, repr=False)
@@ -65,8 +66,14 @@ class RegisterResponse(BaseModel):
     challenge_id: str
 
 
-class VerifyEmailInput(BaseModel):
+OTP_RESEND_COOLDOWN = timedelta(seconds=60)
+
+
+class ResendCodeInput(BaseModel):
     challenge_id: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+
+
+class VerifyEmailInput(ResendCodeInput):
     code: str = Field(pattern=r"^[0-9]{6}$", repr=False)
 
 
@@ -81,6 +88,7 @@ class ResetPasswordStartInput(BaseModel):
 
 class GuestUpgradeInput(BaseModel):
     email: EmailStr
+    date_of_birth: PastDate
     role: AccountRole
 
 
@@ -263,6 +271,7 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
             "name": f"{payload.first_name} {payload.last_name}",
             "first_name": payload.first_name,
             "last_name": payload.last_name,
+            "signup_date_of_birth": payload.date_of_birth.isoformat(),
             "username": payload.username,
             "username_key": username_key,
             "email": email,
@@ -277,6 +286,7 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
             "signup_code_digest": digest,
             "signup_expires_at": now + timedelta(minutes=10),
             "signup_attempts_left": 5,
+            "signup_resend_at": now + OTP_RESEND_COOLDOWN,
         })
     except DuplicateKeyError as error:
         raise HTTPException(409, "That email or username is unavailable.") from error
@@ -293,6 +303,41 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
         ) from error
 
     return RegisterResponse(challenge_id=challenge_id)
+
+
+@router.post("/register/resend", status_code=202)
+async def resend_signup_code(payload: ResendCodeInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+
+    now = datetime.now(timezone.utc)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    digest = signup_code_digest(payload.challenge_id, code)
+    user = await users.find_one_and_update(
+        {
+            "signup_challenge": payload.challenge_id,
+            "signup_expires_at": {"$gt": now},
+            "signup_attempts_left": {"$gt": 0},
+            "$or": [
+                {"signup_resend_at": {"$lte": now}},
+                {"signup_resend_at": {"$exists": False}},
+            ],
+        },
+        {"$set": {
+            "signup_code_digest": digest,
+            "signup_resend_at": now + OTP_RESEND_COOLDOWN,
+        }},
+        projection={"email": 1},
+    )
+    if user is None:
+        raise HTTPException(400, "Wait before requesting another code. If it expired, sign up again.")
+
+    try:
+        await send_signup_code(user["email"], code)
+    except EmailDeliveryError:
+        raise HTTPException(503, "We couldn't send your code. Try again after the cooldown.") from None
+    return Response(status_code=202)
 
 
 @router.post("/verify-email", response_model=UserResponse)
@@ -318,6 +363,7 @@ async def verify_email(
                 "signup_code_digest": "",
                 "signup_expires_at": "",
                 "signup_attempts_left": "",
+                "signup_resend_at": "",
             },
         },
         return_document=ReturnDocument.AFTER,
@@ -522,6 +568,7 @@ async def _issue_password_challenge(
         "session": session_key(request.cookies[COOKIE_NAME]),
         "expires_at": now + timedelta(minutes=10),
         "attempts_left": 5,
+        "resend_at": now + OTP_RESEND_COOLDOWN,
     }
 
     result = await users.update_one(
@@ -592,6 +639,50 @@ async def _consume_password_challenge(
     return public_user(updated)
 
 
+async def _resend_account_code(
+    request: Request,
+    challenge_id: str,
+    field: str,
+    account_filter: dict,
+    purpose: str,
+) -> Response:
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+
+    now = datetime.now(timezone.utc)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    digest = signup_code_digest(challenge_id, code)
+    email_field = f"{field}.email" if field == "guest_upgrade" else "email"
+    user = await users.find_one_and_update(
+        {
+            **account_filter,
+            f"{field}.id": challenge_id,
+            f"{field}.session": session_key(request.cookies[COOKIE_NAME]),
+            f"{field}.expires_at": {"$gt": now},
+            f"{field}.attempts_left": {"$gt": 0},
+            "$or": [
+                {f"{field}.resend_at": {"$lte": now}},
+                {f"{field}.resend_at": {"$exists": False}},
+            ],
+        },
+        {"$set": {
+            f"{field}.digest": digest,
+            f"{field}.resend_at": now + OTP_RESEND_COOLDOWN,
+        }},
+        projection={email_field: 1},
+    )
+    if user is None:
+        raise HTTPException(400, "Wait before requesting another code. If it expired, start again.")
+
+    email = user[field]["email"] if field == "guest_upgrade" else user["email"]
+    try:
+        await send_signup_code(email, code, purpose=purpose)
+    except EmailDeliveryError:
+        raise HTTPException(503, "We couldn't send your code. Try again after the cooldown.") from None
+
+    return Response(status_code=202)
+
+
 @router.post("/password/setup/start", response_model=RegisterResponse)
 async def start_password_setup(request: Request) -> RegisterResponse:
     require_trusted_origin(request)
@@ -604,6 +695,25 @@ async def start_password_setup(request: Request) -> RegisterResponse:
         request,
         user,
         "password_setup",
+        {
+            "_id": user["_id"],
+            "google_subject": user["google_subject"],
+            "email": user["email"],
+            "password_hash": None,
+        },
+        "add a password",
+    )
+
+
+@router.post("/password/setup/resend", status_code=202)
+async def resend_password_setup(payload: ResendCodeInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    user = await require_user(request)
+    if not user.get("google_subject") or user.get("password_hash"):
+        raise HTTPException(409, "Adding a password is unavailable for this account.")
+
+    return await _resend_account_code(
+        request, payload.challenge_id, "password_setup",
         {
             "_id": user["_id"],
             "google_subject": user["google_subject"],
@@ -658,6 +768,24 @@ async def start_password_change(request: Request) -> RegisterResponse:
     )
 
 
+@router.post("/password/change/resend", status_code=202)
+async def resend_password_change(payload: ResendCodeInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    user = await require_user(request)
+    if not user.get("password_hash") or user.get("is_guest") or not user.get("email"):
+        raise HTTPException(409, "Changing password is unavailable for this account.")
+
+    return await _resend_account_code(
+        request, payload.challenge_id, "password_change",
+        {
+            "_id": user["_id"],
+            "email": user["email"],
+            "password_hash": {"$exists": True, "$ne": None},
+        },
+        "change your password",
+    )
+
+
 @router.post("/password/change/complete", response_model=UserResponse)
 async def complete_password_change(
     payload: AddPasswordInput, request: Request,
@@ -697,6 +825,34 @@ async def start_password_reveal(request: Request) -> RegisterResponse:
     return await _issue_password_challenge(
         request,
         user,
+        "password_reveal",
+        {
+            "_id": user["_id"],
+            "email": user["email"],
+            "password_hash": {"$exists": True, "$ne": None},
+            "demo_password": {"$exists": True, "$ne": None},
+        },
+        "reveal your demo password",
+    )
+
+
+@router.post("/password/reveal/resend", status_code=202)
+async def resend_password_reveal(payload: ResendCodeInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    user = await require_user(request)
+
+    if (
+        _demo_password_key() is None
+        or not user.get("password_hash")
+        or not user.get("demo_password")
+        or user.get("is_guest")
+        or not user.get("email")
+    ):
+        raise HTTPException(409, "Password reveal is unavailable for this account.")
+
+    return await _resend_account_code(
+        request,
+        payload.challenge_id,
         "password_reveal",
         {
             "_id": user["_id"],
@@ -785,14 +941,20 @@ async def guest(request: Request, response: Response) -> UserResponse:
     raise HTTPException(503, "We couldn't start a guest session. Please try again.")
 
 
-async def deliver_reset_code(user_id, email: str, challenge_id: str, code: str) -> None:
+def profile_birth_date(account: dict, profile: dict | None) -> str | None:
+    upgraded_at = account.get("guest_upgraded_at")
+    profile_updated_at = (profile or {}).get("updated_at")
+    if upgraded_at and (not profile_updated_at or profile_updated_at <= upgraded_at):
+        return account.get("signup_date_of_birth")
+    return (profile or {}).get("details", {}).get("dateOfBirth", account.get("signup_date_of_birth"))
+
+
+async def deliver_reset_code(email: str, code: str) -> None:
     try:
         await send_signup_code(email, code, purpose="reset your password")
     except EmailDeliveryError:
-        await users.update_one(
-            {"_id": user_id, "password_reset.id": challenge_id},
-            {"$unset": {"password_reset": ""}},
-        )
+        # Keep the challenge eligible for a resend after the cooldown.
+        pass
 
 
 @router.post("/password/reset/start", response_model=RegisterResponse, status_code=202)
@@ -811,16 +973,16 @@ async def start_password_reset(
     account_lookup = {"email" if "@" in identifier else "username_key": identifier}
     account = await users.find_one(
         {**account_lookup, "is_guest": {"$ne": True}},
-        {"_id": 1},
+        {"_id": 1, "signup_date_of_birth": 1, "guest_upgraded_at": 1},
     )
     if account is None:
         return RegisterResponse(challenge_id=challenge_id)
 
     profile = await database["account_profiles"].find_one(
-        {"_id": account["_id"], "details.dateOfBirth": payload.date_of_birth.isoformat()},
-        {"_id": 1},
+        {"_id": account["_id"]},
+        {"_id": 0, "details.dateOfBirth": 1, "updated_at": 1},
     )
-    if profile is None:
+    if profile_birth_date(account, profile) != payload.date_of_birth.isoformat():
         return RegisterResponse(challenge_id=challenge_id)
 
     user = await users.find_one_and_update(
@@ -839,12 +1001,46 @@ async def start_password_reset(
             "digest": digest,
             "expires_at": now + timedelta(minutes=10),
             "attempts_left": 5,
+            "resend_at": now + OTP_RESEND_COOLDOWN,
         }}},
         projection={"email": 1},
     )
     if user:
-        tasks.add_task(deliver_reset_code, user["_id"], user["email"], challenge_id, code)
+        tasks.add_task(deliver_reset_code, user["email"], code)
     return RegisterResponse(challenge_id=challenge_id)
+
+
+@router.post("/password/reset/resend", status_code=202)
+async def resend_reset_code(
+    payload: ResendCodeInput, request: Request, tasks: BackgroundTasks,
+) -> Response:
+    require_trusted_origin(request)
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+
+    now = datetime.now(timezone.utc)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    digest = signup_code_digest(payload.challenge_id, code)
+    user = await users.find_one_and_update(
+        {
+            "password_reset.id": payload.challenge_id,
+            "password_reset.expires_at": {"$gt": now},
+            "password_reset.attempts_left": {"$gt": 0},
+            "$or": [
+                {"password_reset.resend_at": {"$lte": now}},
+                {"password_reset.resend_at": {"$exists": False}},
+            ],
+        },
+        {"$set": {
+            "password_reset.digest": digest,
+            "password_reset.resend_at": now + OTP_RESEND_COOLDOWN,
+        }},
+        projection={"email": 1},
+    )
+    if user:
+        tasks.add_task(deliver_reset_code, user["email"], code)
+    # Match the reset-start response behavior for unknown or ineligible accounts.
+    return Response(status_code=202)
 
 
 @router.post("/password/reset/complete", status_code=204)
@@ -917,10 +1113,12 @@ async def start_guest_upgrade(payload: GuestUpgradeInput, request: Request) -> R
             "id": challenge_id,
             "email": email,
             "role": payload.role,
+            "date_of_birth": payload.date_of_birth.isoformat(),
             "digest": signup_code_digest(challenge_id, code),
             "session": session_key(request.cookies[COOKIE_NAME]),
             "expires_at": now + timedelta(minutes=10),
             "attempts_left": 5,
+            "resend_at": now + OTP_RESEND_COOLDOWN,
         }}},
     )
     if not result.modified_count:
@@ -935,6 +1133,17 @@ async def start_guest_upgrade(payload: GuestUpgradeInput, request: Request) -> R
         )
         raise HTTPException(503, "We couldn't send your code. Please try again.") from error
     return RegisterResponse(challenge_id=challenge_id)
+
+
+@router.post("/guest/upgrade/resend", status_code=202)
+async def resend_guest_upgrade(payload: ResendCodeInput, request: Request) -> Response:
+    require_trusted_origin(request)
+    user = await require_named_guest(request)
+    return await _resend_account_code(
+        request, payload.challenge_id, "guest_upgrade",
+        {"_id": user["_id"], "is_guest": True},
+        "verify your email",
+    )
 
 
 @router.post("/guest/upgrade/complete", response_model=UserResponse)
@@ -961,6 +1170,11 @@ async def complete_guest_upgrade(
         await users.update_one(eligible, {"$inc": {"guest_upgrade.attempts_left": -1}})
         raise HTTPException(400, "The code is incorrect, expired, or out of attempts.")
 
+    birth_date = attempt["guest_upgrade"].get("date_of_birth")
+    if not birth_date:
+        await users.update_one(matching, {"$unset": {"guest_upgrade": ""}})
+        raise HTTPException(409, "Start the upgrade again to enter your date of birth.")
+
     salt = secrets.token_bytes(16)
     password_hash = await asyncio.to_thread(hash_password, payload.password, salt)
     await require_named_guest(request)
@@ -973,6 +1187,8 @@ async def complete_guest_upgrade(
                 "$set": {
                     "email": attempt["guest_upgrade"]["email"],
                     "role": attempt["guest_upgrade"]["role"],
+                    "signup_date_of_birth": birth_date,
+                    "guest_upgraded_at": now,
                     "provider": "email",
                     "email_verified_at": now,
                     "password_hash": password_hash,

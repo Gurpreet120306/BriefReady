@@ -8,6 +8,7 @@ import "./motion.css"
 import App from './App.jsx'
 import './MobileLayout.css'
 import './Theme.css'
+import './SiteGlass.css'
 import { applyTheme, readTheme } from './theme'
 
 applyTheme(readTheme())
