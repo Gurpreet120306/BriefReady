@@ -315,7 +315,7 @@ function ProfileDetails({ user, storageKey }) {
                             <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
                                 maxLength={40} placeholder="e.g. maya_singh" value={details.username} onChange={(event) => update("username", event.target.value)} />
                         </label>
-                        <div>
+                        <div className="profile-birth-date">
                             <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
                                 hint="Used when resetting your password." />
                             {(birthDate.year || birthDate.month || birthDate.day) && (

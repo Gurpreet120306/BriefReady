@@ -413,7 +413,7 @@
     .desk-page .desk-view-toolbar > nav:not(.desk-mobile-views) { display: none; }
     .desk-page .desk-view-toolbar .desk-mobile-views {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         grid-auto-flow: row;
     }
     .desk-page .desk-mobile-views > a {
@@ -425,11 +425,9 @@
     }
 
     .desk-page .desk-layout { margin-top: 8px; }
-    .desk-page:not([data-mobile-view="messages"]) .desk-layout > .desk-messages,
-    .desk-page[data-mobile-view="messages"] .desk-layout > .desk-panel { display: none; }
-    .desk-page .desk-messages header { align-items: center; flex-wrap: wrap; }
-    .desk-page .desk-messages header p { display: none; }
-    .desk-page .desk-mobile-conversation-link {
+    .desk-message-dock .desk-messages header { align-items: center; flex-wrap: wrap; }
+    .desk-message-dock .desk-messages header p { display: none; }
+    .desk-message-dock .desk-mobile-conversation-link {
         display: inline-flex;
         align-items: center;
         min-height: 44px;

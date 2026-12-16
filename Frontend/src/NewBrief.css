@@ -147,3 +147,23 @@
     .new-brief-levels { row-gap: 0; }
     .new-brief-levels label { min-height: 34px; }
 }
+
+.workspace-current-page { display: contents; }
+.app-content:has(> .workspace-new-brief) { display: flex; flex-direction: column; }
+@media (max-width: 700px) {
+    .app-shell:has(.workspace-new-brief) { display: grid; grid-template: auto 1fr / minmax(0, 1fr); }
+}
+.workspace-new-brief {
+    width: min(860px, 100%);
+    margin-inline: auto;
+    flex: 1;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding: 20px clamp(16px, 3vw, 32px);
+}
+.workspace-new-brief:focus { outline: none; }
+.workspace-new-brief .create-page { grid-row: 2; }
+.workspace-new-brief .new-brief-page { background: transparent; }
+.new-brief-heading { text-align: center; }
+.workspace-new-brief .new-brief-intro { margin-bottom: clamp(28px, 6vh, 52px); }
+.workspace-new-brief .new-brief-main { padding: 0; }

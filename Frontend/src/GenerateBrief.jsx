@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AnimatedBook from "./AnimatedBook";
 import GuidedIntake from "./GuidedIntake";
-import SiteNav from "./SiteNav";
 import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
@@ -14,7 +13,7 @@ import "./NewBrief.css";
 const MAX_ATTACHMENTS = 6;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
-export default function GenerateBrief() {
+export default function GenerateBrief({ onBriefCreated }) {
     const navigate = useNavigate();
     const [projectRequest, setProjectRequest] = useState("");
     const [technicalLevel, setTechnicalLevel] = useState("nontechnical");
@@ -91,6 +90,7 @@ export default function GenerateBrief() {
     }
 
     function openBrief(brief) {
+        onBriefCreated?.();
         navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`, { state: { brief } });
     }
 
@@ -152,9 +152,8 @@ export default function GenerateBrief() {
     }
 
     return (
-        <div className={`site-page create-page${guide ? "" : " new-brief-page"}`}>
-            <SiteNav />
-            {guide ? <main className="create-main">
+        <div className={`create-page${guide ? "" : " new-brief-page"}`}>
+            {guide ? <div className="create-main">
                 <header className="create-heading">
                     <div className="page-width">
                         <h1>Generate a brief</h1>
@@ -183,10 +182,12 @@ export default function GenerateBrief() {
                         />
                     </section>
                 </div>
-            </main> : <main className="new-brief-main">
-                <AnimatedBook ref={book} composerActive={composerHovered || composerFocused} locked={pending} />
-                <h1>What are we building today?</h1>
-                <p className="new-brief-intro">Turn your idea into a clear project brief.</p>
+            </div> : <div className="new-brief-main">
+                <header className="new-brief-heading">
+                    <AnimatedBook ref={book} composerActive={composerHovered || composerFocused} locked={pending} />
+                    <h1>What are we building today?</h1>
+                    <p className="new-brief-intro">Turn your idea into a clear project brief.</p>
+                </header>
                 <form className="new-brief-form" onSubmit={startBrief} aria-busy={pending}>
                     <div className="project-request-composer new-brief-composer"
                         onPointerEnter={(event) => { if (event.pointerType === "mouse") setComposerHovered(true); }}
@@ -269,7 +270,7 @@ export default function GenerateBrief() {
                         <button type="submit" value="direct" className="new-brief-tool" disabled={pending}>Generate directly</button>
                     </div>
                 </form>
-            </main>}
+            </div>}
         </div>
     );
 }

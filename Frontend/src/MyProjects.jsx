@@ -37,7 +37,7 @@ function ProjectLink({ project, grid }) {
 }
 
 export default function MyProjects() {
-    const { removeHistoryEntry } = useOutletContext();
+    const { removeHistoryEntry, openNewBrief } = useOutletContext();
     const [params, setParams] = useSearchParams();
     const requestedPage = Number(params.get("page") || 1);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -153,7 +153,7 @@ export default function MyProjects() {
                         <i className="bi bi-search" aria-hidden="true" />
                         <input aria-label="Search projects" type="search" placeholder="Search projects" value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} />
                     </label>
-                    <Link className="library-new" to="/create"><i className="bi bi-plus-lg" aria-hidden="true" />New brief</Link>
+                    <button type="button" className="library-new" onClick={openNewBrief}><i className="bi bi-plus-lg" aria-hidden="true" />New brief</button>
                 </div>
             </header>
             <div className="workspace-toolbar">
@@ -210,7 +210,7 @@ export default function MyProjects() {
                     <i className="bi bi-folder2-open" aria-hidden="true" />
                     <h2>{library.projects.length ? "No matching projects" : "No projects yet"}</h2>
                     <p>{library.projects.length ? "Try another search or status filter." : "Create a brief to start your first project."}</p>
-                    {!library.projects.length && <Link className="library-new" to="/create">Create a brief</Link>}
+                    {!library.projects.length && <button type="button" className="library-new" onClick={openNewBrief}>Create a brief</button>}
                 </div>
             )}
             {pageCount > 1 && (

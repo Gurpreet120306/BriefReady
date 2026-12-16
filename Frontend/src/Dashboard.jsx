@@ -283,7 +283,7 @@ export default function Dashboard() {
                 {user === undefined ? <p role="status">Checking your session…</p> : (
                     <>
                         <p>Start a brief to bring a project into your workspace.</p>
-                        <div className="brief-actions"><Link className="button button-primary" to="/create">Create brief</Link></div>
+                        <div className="brief-actions"><Link className="button button-primary" to="/dashboard?new=brief">Create brief</Link></div>
                     </>
                 )}
             </div>

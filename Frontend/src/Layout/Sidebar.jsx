@@ -5,7 +5,7 @@ import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryEntry, activeBriefId }) {
+export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryEntry, activeBriefId, onNewBrief, newBriefOpen }) {
     const { user } = useAuth();
     const historyToggle = useRef(null);
     const sidebar = useRef(null);
@@ -69,6 +69,10 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
             </div>
             <nav id="workspace-navigation" className="sidebar-nav" aria-label="Workspace navigation">
                 <div className="sidebar-primary">
+                    <button type="button" className="button button-primary sidebar-new-brief" aria-label="New brief"
+                        aria-expanded={newBriefOpen} aria-controls={newBriefOpen ? "workspace-new-brief" : undefined} onClick={onNewBrief}>
+                        <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
+                    </button>
                     <Link to="/dashboard" className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined} aria-label="Workspace">
                         <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
                     </Link>
@@ -88,9 +92,6 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                             <i className="bi bi-folder2-open" aria-hidden="true" /><span>My Projects</span>
                         </NavLink>
                     )}
-                    <NavLink to="/create" className="button button-primary sidebar-new-brief" aria-label="New brief">
-                        <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
-                    </NavLink>
                 </div>
                 {history && (
                     <section className="sidebar-history" aria-labelledby="sidebar-history-heading">

@@ -5,7 +5,7 @@
     --book-turn-fill: color-mix(in srgb, var(--red) 7%, var(--sheet));
     display: grid;
     place-items: center;
-    width: clamp(72px, 12vw, 88px);
+    width: clamp(80px, 13vw, 98px);
     aspect-ratio: 80 / 56;
     margin: 0 auto 8px;
     padding: 0;

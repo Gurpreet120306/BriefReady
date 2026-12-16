@@ -5,7 +5,6 @@ import AuthProvider from "./AuthProvider";
 import Dashboard from "./Dashboard";
 import Desk from "./Desk";
 import DeskPresence from "./DeskPresence";
-import GenerateBrief from "./GenerateBrief";
 import Home from "./Home";
 import GuidedTour from "./GuidedTour";
 import Layout from "./Layout/Layout";
@@ -76,7 +75,7 @@ export default function App() {
                 <PageTransition>
                     <Routes>
                         <Route path="/" element={<Home />} />
-                        <Route path="/create" element={<RequireSession><GenerateBrief /></RequireSession>} />
+                        <Route path="/create" element={<Navigate to="/dashboard?new=brief" replace />} />
                         <Route path="/login" element={<Login />} />
                         <Route path="/forgot-password" element={<ForgotPassword />} />
                         <Route path="/guest" element={<Navigate to="/login" replace />} />

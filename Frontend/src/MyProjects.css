@@ -7,7 +7,7 @@
 .library-search { width: 275px; max-width: 100%; min-height: 44px; padding-inline: 12px; border-radius: 9px; }
 .library-search:focus-within { border-color: var(--red); }
 .library-search input { width: 100%; min-width: 0; padding: 7px 0; border: 0; outline: none; color: var(--ink); background: transparent; font-size: .95rem; }
-.library-new { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding-inline: 13px; border-radius: 8px; color: var(--field); background: var(--brick-fill); font-size: .9rem; font-weight: 700; white-space: nowrap; }
+.library-new { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding-inline: 13px; border: 0; border-radius: 8px; color: var(--field); background: var(--brick-fill); font-size: .9rem; font-weight: 700; white-space: nowrap; }
 .library-new:hover { color: var(--sheet); background: var(--red-hover); }
 .library-view-actions { justify-content: flex-end; margin-block-end: 19px; }
 .library-sort { min-height: 38px; padding-inline: 8px; border-radius: 7px; }
