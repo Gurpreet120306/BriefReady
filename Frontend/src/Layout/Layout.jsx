@@ -10,17 +10,14 @@ import RequireSession from "../RequireSession";
 import "./Layout.css";
 
 export default function Layout() {
-    const { pathname, search, key: locationKey } = useLocation();
+    const { pathname, search } = useLocation();
     const newBriefMain = useRef(null);
-    const [newBriefLocation, setNewBriefLocation] = useState(null);
-    const dashboardCreation = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
-    const newBriefOpen = newBriefLocation === locationKey || dashboardCreation;
-    const openNewBrief = useCallback(() => {
-        setNewBriefLocation(locationKey);
-    }, [locationKey]);
+    const newBriefOpen = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
 
     useLayoutEffect(() => {
-        if (newBriefOpen) newBriefMain.current?.focus();
+        if (!newBriefOpen) return;
+        newBriefMain.current?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
     }, [newBriefOpen]);
 
     const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -67,34 +64,29 @@ export default function Layout() {
     const lastProjectId = history?.[0]?.id;
     const accountId = String(user?.id ?? user?.email ?? "");
     const liveProjectId = inDesk ? new URLSearchParams(search).get("project") : activeBriefId || lastProjectId;
-    const liveDesk = useDeskLive(inDesk || user?.role === "developer" ? liveProjectId : null, accountId);
+    const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
     const outletContext = useMemo(() => ({
-        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk, openNewBrief,
-    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk, openNewBrief]);
+        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
+    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
             <Sidebar
                 collapsed={leftCollapsed}
                 onToggle={() => setLeftCollapsed((value) => !value)}
-                history={history}
-                onRemoveHistoryEntry={removeHistoryEntry}
                 activeBriefId={activeBriefId}
-                onNewBrief={openNewBrief}
                 newBriefOpen={newBriefOpen}
             />
             <div className="app-content">
-                {user?.role === "developer" && liveProjectId && (
+                {!newBriefOpen && user?.role === "developer" && liveProjectId && (
                     <DeskOnlineNotice key={`${accountId}:${liveProjectId}`} projectId={liveProjectId}
                         accountId={accountId} workspace={liveDesk.workspace} checkedAt={liveDesk.checkedAt} />
                 )}
-                <div hidden={newBriefOpen} className={newBriefOpen ? undefined : "workspace-current-page"}>
-                    {!dashboardCreation && <Outlet context={outletContext} />}
-                </div>
-                {newBriefOpen && <main id="workspace-new-brief" className="workspace-new-brief"
-                    ref={newBriefMain} tabIndex={-1} aria-label="New brief">
-                    <RequireSession><GenerateBrief onBriefCreated={() => setNewBriefLocation(null)} /></RequireSession>
-                </main>}
+                {newBriefOpen ? (
+                    <main id="workspace-new-brief" className="workspace-new-brief" ref={newBriefMain} tabIndex={-1} aria-label="New brief">
+                        <RequireSession><GenerateBrief /></RequireSession>
+                    </main>
+                ) : <Outlet context={outletContext} />}
             </div>
         </div>
     );

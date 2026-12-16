@@ -1,21 +1,19 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryEntry, activeBriefId, onNewBrief, newBriefOpen }) {
+export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOpen }) {
     const { user } = useAuth();
-    const historyToggle = useRef(null);
     const sidebar = useRef(null);
     const previousPositions = useRef(null);
     const layoutAnimations = useRef([]);
-    const [historyOpen, setHistoryOpen] = useState(() => !window.matchMedia("(max-width: 700px)").matches);
     const deskActive = Boolean(useMatch("/dashboard/desk"));
     const { search } = useLocation();
     const workspaceMatch = useMatch("/dashboard/*");
-    const workspaceActive = Boolean(workspaceMatch && !deskActive);
+    const workspaceActive = Boolean(workspaceMatch && !deskActive && !newBriefOpen);
 
     function toggleSidebar() {
         if (window.matchMedia("(width > 700px) and (prefers-reduced-motion: no-preference)").matches) {
@@ -40,18 +38,6 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
         });
     }, [collapsed]);
 
-    function removeHistoryEntry(event, id, title) {
-        if (!window.confirm(`Remove “${title}” from Recent projects? You can still open it from My Projects.`)) return;
-        const button = event.currentTarget;
-        if (button.matches(":focus-visible")) {
-            const row = button.closest("li");
-            const adjacentRow = row.nextElementSibling ?? row.previousElementSibling;
-            const focusTarget = adjacentRow?.querySelector("a") ?? historyToggle.current;
-            focusTarget?.focus();
-        }
-        onRemoveHistoryEntry(id);
-    }
-
     return (
         <aside className="app-sidebar" ref={sidebar}>
             <div className="sidebar-topline">
@@ -69,10 +55,10 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
             </div>
             <nav id="workspace-navigation" className="sidebar-nav" aria-label="Workspace navigation">
                 <div className="sidebar-primary">
-                    <button type="button" className="button button-primary sidebar-new-brief" aria-label="New brief"
-                        aria-expanded={newBriefOpen} aria-controls={newBriefOpen ? "workspace-new-brief" : undefined} onClick={onNewBrief}>
+                    <Link to="/dashboard?new=brief" className="button button-primary sidebar-new-brief" aria-label="New brief"
+                        aria-current={newBriefOpen ? "page" : undefined}>
                         <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
-                    </button>
+                    </Link>
                     <Link to="/dashboard" className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined} aria-label="Workspace">
                         <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
                     </Link>
@@ -93,52 +79,6 @@ export default function Sidebar({ collapsed, onToggle, history, onRemoveHistoryE
                         </NavLink>
                     )}
                 </div>
-                {history && (
-                    <section className="sidebar-history" aria-labelledby="sidebar-history-heading">
-                        <h2 id="sidebar-history-heading">
-                            <button
-                                ref={historyToggle}
-                                className="sidebar-history-toggle"
-                                type="button"
-                                aria-expanded={historyOpen}
-                                aria-controls="sidebar-history-items"
-                                onClick={() => setHistoryOpen((open) => !open)}
-                            >
-                                Recent projects<i className="bi bi-chevron-down sidebar-history-chevron" aria-hidden="true" />
-                            </button>
-                        </h2>
-                        <div className="sidebar-history-fold" id="sidebar-history-items" inert={!historyOpen}>
-                            <div className="sidebar-history-items">
-                                {history.length ? (
-                                    <ul className="sidebar-history-list">
-                                        {history.map(({ id, title }) => (
-                                            <li key={id} className="sidebar-history-row">
-                                                <Link
-                                                    className={`sidebar-link${activeBriefId === id ? " active" : ""}`}
-                                                    to={`/dashboard?id=${encodeURIComponent(id)}`}
-                                                    aria-current={activeBriefId === id ? "page" : undefined}
-                                                    title={title}
-                                                >
-                                                    <i className="bi bi-chat-left-text" aria-hidden="true" />
-                                                    <span>{title}</span>
-                                                </Link>
-                                                <button
-                                                    className="sidebar-history-remove"
-                                                    type="button"
-                                                    aria-label={`Remove ${title} from Recent projects`}
-                                                    title="Remove from Recent projects"
-                                                    onClick={(event) => removeHistoryEntry(event, id, title)}
-                                                >
-                                                    <i className="bi bi-x-lg" aria-hidden="true" />
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : <p>No recent projects yet.</p>}
-                            </div>
-                        </div>
-                    </section>
-                )}
                 <div className="sidebar-account">
                     {user ? <AccountProfile linkToProfile /> : (
                         <>

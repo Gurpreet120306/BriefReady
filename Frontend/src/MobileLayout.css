@@ -41,7 +41,7 @@
     .briefready-home .home-demo { padding-block-start: 36px; }
     .briefready-home .home-faq { padding-block: 28px 36px; }
 
-    /* Use a predictable two-row workspace header with full-width recents. */
+    /* Keep the brand and account above the navigation on narrow screens. */
     .app-shell .app-sidebar {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -74,11 +74,6 @@
         line-height: 1.12;
         text-align: center;
     }
-
-    .app-shell .sidebar-primary > :first-child { grid-column: 1; }
-    .app-shell .sidebar-history { grid-column: 1 / -1; grid-row: 3; padding-top: 4px; }
-    .app-shell .sidebar-history-toggle { min-height: 40px; padding-inline: 6px; }
-    .app-shell .sidebar-history-items { max-block-size: 132px; }
 
     .workspace-page, .profile-page {
         padding-inline: var(--mobile-gutter);

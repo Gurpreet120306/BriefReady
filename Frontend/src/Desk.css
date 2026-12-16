@@ -273,5 +273,3 @@
 @media (prefers-reduced-motion: reduce) {
     .desk-message-dock .desk-messages[data-open] { transition: none; }
 }
-
-body:has(.workspace-new-brief) .desk-message-dock { display: none; }

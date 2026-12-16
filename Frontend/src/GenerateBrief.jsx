@@ -13,7 +13,7 @@ import "./NewBrief.css";
 const MAX_ATTACHMENTS = 6;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
-export default function GenerateBrief({ onBriefCreated }) {
+export default function GenerateBrief() {
     const navigate = useNavigate();
     const [projectRequest, setProjectRequest] = useState("");
     const [technicalLevel, setTechnicalLevel] = useState("nontechnical");
@@ -90,7 +90,6 @@ export default function GenerateBrief({ onBriefCreated }) {
     }
 
     function openBrief(brief) {
-        onBriefCreated?.();
         navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`, { state: { brief } });
     }
 
