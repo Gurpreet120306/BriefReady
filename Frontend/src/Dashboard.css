@@ -546,7 +546,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 }
 .request-composer-actions .request-composer-submit,
 .desk-presence .desk-presence-action,
-.new-brief-toolbar .new-brief-send {
+.new-brief-toolbar .new-brief-icon-action {
     min-width: 36px;
     min-height: 36px;
     gap: 0;
@@ -562,7 +562,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     font-size: .875rem;
     white-space: nowrap;
 }
-:is(.project-export-button, .request-composer-submit, .desk-presence-action, .new-brief-send):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
+:is(.project-export-button, .request-composer-submit, .desk-presence-action, .new-brief-icon-action):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
     max-inline-size: 10rem;
     margin-inline-start: 6px;
     visibility: visible;

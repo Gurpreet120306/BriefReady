@@ -6,7 +6,7 @@ import GuidedIntake from "./GuidedIntake";
 import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
-import { technicalExperience } from "./intakePreferences";
+import TechnicalityPicker from "./TechnicalityPicker";
 import "./Site.css";
 import "./NewBrief.css";
 
@@ -16,7 +16,8 @@ const MAX_FILE_SIZE = 8 * 1024 * 1024;
 export default function GenerateBrief() {
     const navigate = useNavigate();
     const [projectRequest, setProjectRequest] = useState("");
-    const [technicalLevel, setTechnicalLevel] = useState("nontechnical");
+    const [selectedTechnicalLevel, setSelectedTechnicalLevel] = useState("");
+    const technicalLevel = selectedTechnicalLevel || "nontechnical";
     const [examples] = useState(shuffleExamples);
     const [exampleIndex, setExampleIndex] = useState(-1);
     const [guide, setGuide] = useState(null);
@@ -193,17 +194,8 @@ export default function GenerateBrief() {
                         onPointerLeave={() => setComposerHovered(false)}
                         onFocus={() => setComposerFocused(true)}
                         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setComposerFocused(false); }}>
-                        <div className="new-brief-detail" role="group" aria-labelledby="new-brief-detail-label">
-                            <span id="new-brief-detail-label">How technical should the questions be?</span>
-                            <div className="new-brief-levels">
-                                {Object.entries(technicalExperience).map(([level, { label, description }]) => (
-                                    <label key={level} title={description}>
-                                        <input className="visually-hidden" type="radio" name="technical-level" value={level}
-                                            checked={technicalLevel === level} onChange={() => setTechnicalLevel(level)} disabled={pending} />
-                                        <span>{label}</span>
-                                    </label>
-                                ))}
-                            </div>
+                        <div className="new-brief-detail">
+                            <TechnicalityPicker value={selectedTechnicalLevel} onChange={setSelectedTechnicalLevel} disabled={pending} />
                         </div>
                         <label className="visually-hidden" htmlFor="project-request">Project request</label>
                         <textarea ref={requestField} id="project-request" name="project_request" value={projectRequest}
@@ -212,14 +204,15 @@ export default function GenerateBrief() {
                         <div className="new-brief-toolbar">
                             <div className="new-brief-tools">
                                 <input ref={attachmentInputRef} type="file" multiple hidden onChange={addAttachments} disabled={pending} />
-                                <button type="button" className="new-brief-tool"
+                                <button type="button" className="button new-brief-icon-action new-brief-attach" aria-label="Attach files"
                                     onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("right"); }}
                                     onClick={() => {
                                         book.current?.turnPages("right");
                                         attachmentInputRef.current?.click();
                                     }}
                                     aria-describedby="attachment-note" disabled={pending}>
-                                    <i className="bi bi-plus-lg" aria-hidden="true" />Attach files
+                                    <i className="bi bi-paperclip" aria-hidden="true" />
+                                    <span className="expand-button-label" aria-hidden="true">Attach files</span>
                                 </button>
                                 <button type="button" className="new-brief-tool"
                                     onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("left"); }}
@@ -232,7 +225,7 @@ export default function GenerateBrief() {
                                 </button>
                             </div>
                             {pending ? <button type="button" className="new-brief-tool" onClick={cancelGeneration}>Cancel generation</button>
-                                : <button type="submit" value="guided" className="button button-primary new-brief-send" aria-label="Send project request to start a guided brief">
+                                : <button type="submit" value="guided" className="button button-primary new-brief-icon-action new-brief-send" aria-label="Send project request to start a guided brief">
                                     <i className="bi bi-send" aria-hidden="true" />
                                     <span className="expand-button-label" aria-hidden="true">Send</span>
                                 </button>}

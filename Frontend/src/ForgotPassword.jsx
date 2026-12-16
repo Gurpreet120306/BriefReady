@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import ResendCodeButton from "./ResendCodeButton";
+import useOtpChallenge from "./useOtpChallenge";
 import BirthDatePicker from "./BirthDatePicker";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
@@ -24,7 +26,8 @@ function readBirthDate(fields) {
 export default function ForgotPassword() {
     const { setUser } = useAuth();
     const [birthDate, setBirthDate] = useState({ month: "", day: "", year: "" });
-    const [challenge, setChallenge] = useState("");
+    const otp = useOtpChallenge("password-reset");
+    const challenge = otp.challenge;
     const [complete, setComplete] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
@@ -49,6 +52,7 @@ export default function ForgotPassword() {
                     password: fields.get("password"),
                 });
                 setUser(null);
+                otp.clear();
                 setComplete(true);
             } else {
                 const birthDate = readBirthDate(fields);
@@ -61,7 +65,7 @@ export default function ForgotPassword() {
                     identifier: fields.get("identifier").trim(),
                     date_of_birth: birthDate,
                 });
-                setChallenge(result.challenge_id);
+                otp.start(result.challenge_id);
             }
         } catch (requestError) {
             setError(requestError.message || "Please try again.");
@@ -117,6 +121,9 @@ export default function ForgotPassword() {
                     <button className="sign-in-button" type="submit" disabled={pending}>
                         {pending ? "Please wait…" : challenge ? "Reset password" : "Send verification code"}
                     </button>
+                    {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
+                        path="/password/reset/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
+                        successMessage="If your details match and the request is still active, we’ll send a new code." />}
                     {error && <p className="field-error" role="alert">{error}</p>}
                 </form>
             )}

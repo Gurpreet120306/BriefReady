@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
+import ResendCodeButton from "./ResendCodeButton";
+import useOtpChallenge from "./useOtpChallenge";
+import BirthDatePicker from "./BirthDatePicker";
 import { authRequest } from "./authApi";
 import { useAuth } from "./authContext";
 
@@ -17,10 +20,28 @@ function Field({ label, ...props }) {
     );
 }
 
+function readBirthDate(fields) {
+    const year = Number(fields.get("birth_year"));
+    const month = Number(fields.get("birth_month"));
+    const day = Number(fields.get("birth_day"));
+    const date = new Date(year, month - 1, day);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1
+        || date.getDate() !== day || date >= today) {
+        return "";
+    }
+
+    return [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+}
+
 export default function GuestAccount() {
     const { user, setUser } = useAuth();
     const navigate = useNavigate();
-    const [challenge, setChallenge] = useState("");
+    const [birthDate, setBirthDate] = useState({ month: "", day: "", year: "" });
+    const otp = useOtpChallenge(user?.is_guest ? `guest-upgrade:${user.id}` : null);
+    const challenge = otp.challenge;
     const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
 
@@ -35,11 +56,17 @@ export default function GuestAccount() {
         setPending(true);
         try {
             if (!challenge) {
+                const dateOfBirth = readBirthDate(values);
+                if (!dateOfBirth) {
+                    setError("Select a valid date of birth in the past.");
+                    return;
+                }
                 const response = await authRequest("/guest/upgrade/start", {
+                    date_of_birth: dateOfBirth,
                     email: values.get("email").trim(),
                     role: values.get("role"),
                 });
-                setChallenge(response.challenge_id);
+                otp.start(response.challenge_id);
                 return;
             }
 
@@ -53,6 +80,7 @@ export default function GuestAccount() {
                 code: values.get("code"),
                 password: values.get("password"),
             });
+            otp.clear();
             navigate("/", { replace: true });
             setUser(profile);
         } catch (requestError) {
@@ -73,6 +101,8 @@ export default function GuestAccount() {
                 {!challenge && (
                     <>
                         <Field label="Email" name="email" placeholder="e.g. maya@example.com" type="email" autoComplete="email" maxLength={254} />
+                        <BirthDatePicker id="upgrade-dob" value={birthDate} onChange={setBirthDate}
+                            hint="You’ll use this date if you need to reset your password." required />
                         <label className="auth-field auth-role-field">
                             <span>Permanent account role<RequiredMark /></span>
                             <select name="role" defaultValue="" required>
@@ -96,6 +126,9 @@ export default function GuestAccount() {
                 <button type="submit" className="sign-in-button" disabled={pending}>
                     {pending ? "Please wait…" : challenge ? "Verify and activate account" : "Send verification code"}
                 </button>
+                {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
+                    path="/guest/upgrade/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
+                    successMessage="A new code was sent. Use the latest email." />}
                 {error && <p className="field-error" role="alert">{error}</p>}
             </form>
         </AuthLayout>

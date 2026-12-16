@@ -9,7 +9,7 @@
     --book-clasp: color-mix(in srgb, var(--red) 50%, #e6ad70);
     display: grid;
     place-items: center;
-    width: clamp(80px, 13vw, 98px);
+    width: clamp(86px, 14vw, 108px);
     aspect-ratio: 80 / 56;
     margin: 0 auto 8px;
     padding: 0;
