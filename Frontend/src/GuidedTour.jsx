@@ -7,26 +7,26 @@ import "./GuidedTour.css";
 const steps = [
     {
         title: "Welcome to BriefReady",
-        text: "Take a quick look around. You can use the page during the tour and return to it from your account menu.",
-        target: ".site-nav, .sidebar-primary",
+        text: "Take a quick look around. You can use the page during the tour and restart the tour from your Profile.",
+        target: ".sidebar-primary, .site-nav",
     },
     {
         title: "Review a brief",
-        text: "Open Checklist to track deliverables or Open decisions to see what still needs an answer.",
-        path: "/dashboard",
-        target: ".workspace-index, .dashboard-heading",
+        text: "This example brief shows how to track deliverables in Checklist and review questions in Open decisions.",
+        path: "/dashboard?example=e-commerce",
+        target: '[aria-label="Project brief navigation"], .dashboard-heading',
     },
     {
         title: "Find your projects",
         text: "Try searching for a project or switching between grid and list views.",
         path: "/projects",
-        target: ".library-header",
+        target: ".library-header-actions",
     },
     {
         title: "Coordinate in Desk",
-        text: "Choose a project to see its developers, tasks, and history. On a phone, tap Messages to open the conversation.",
+        text: "Choose a project to see its developers, tasks, and history. Use the floating Messages button to open the conversation.",
         path: "/dashboard/desk",
-        target: ".desk-view-toolbar, .desk-header",
+        target: ".desk-header .home-example-picker, .desk-header",
     },
     {
         title: "Make your profile yours",
@@ -37,8 +37,8 @@ const steps = [
     {
         title: "Start your first brief",
         text: "Pick a technical level and enter a request. You can try Use an example to fill the editor, then finish the tour and keep working here.",
-        path: "/create",
-        target: ".project-request-composer",
+        path: "/dashboard?new=brief",
+        target: "#workspace-new-brief .new-brief-composer",
     },
 ];
 
@@ -70,7 +70,9 @@ function AccountTour() {
         window.addEventListener(startTourEvent, start);
         if (location.state?.startNewAccountTour && !startingPage.current) {
             start();
-            navigate(startingPage.current, { replace: true, state: null });
+            const remainingState = { ...location.state };
+            delete remainingState.startNewAccountTour;
+            navigate(startingPage.current, { replace: true, state: remainingState });
         }
 
         return () => window.removeEventListener(startTourEvent, start);
@@ -89,10 +91,14 @@ function AccountTour() {
                 .find((element) => element.getClientRects().length > 0);
 
             if (nextTarget !== target) {
+                if (target) resizeObserver.unobserve(target);
                 target?.removeAttribute("data-tour-highlight");
                 target = nextTarget ?? null;
                 target?.setAttribute("data-tour-highlight", "");
-                target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                if (target) {
+                    resizeObserver.observe(target);
+                    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }
             }
 
             const bounds = target?.getBoundingClientRect();
@@ -163,7 +169,7 @@ function AccountTour() {
             cancelAnimationFrame(frame);
             target?.removeAttribute("data-tour-highlight");
         };
-    }, [step, location.pathname]);
+    }, [step, location.pathname, location.search]);
 
     function finish() {
         setIndex(null);

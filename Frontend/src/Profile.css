@@ -201,3 +201,24 @@
 
 .profile-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .profile-page-heading > .button { min-height: 44px; }
+
+.profile-birth-date {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+.profile-birth-date .reset-birth-date legend { margin-bottom: 5px; font-size: .875rem; }
+.profile-birth-date .reset-birth-date-columns {
+    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+}
+.profile-birth-date .reset-birth-part details { min-width: 0; }
+.profile-birth-date .reset-birth-part summary {
+    min-height: 42px;
+    min-width: 0;
+    border-radius: var(--control-radius);
+}
+.profile-birth-date .reset-birth-part summary span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.profile-birth-date .reset-birth-part summary i { flex: none; }

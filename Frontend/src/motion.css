@@ -4,7 +4,7 @@
         --motion-enter: cubic-bezier(.22, .84, .35, 1);
     }
 
-    :where(.home-intro-copy, .create-heading, .dashboard-heading, .desk-header, .library-header, .profile-page, .auth-card) h1 {
+    :where(.home-intro-copy, .create-heading, .new-brief-main, .dashboard-heading, .desk-header, .library-header, .profile-page, .auth-card) h1 {
         animation: br-heading-arrive 360ms var(--motion-enter) both;
     }
 

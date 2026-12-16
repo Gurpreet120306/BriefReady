@@ -1,8 +1,8 @@
-.dashboard-page { --dashboard-gutter: clamp(16px, 3.4vw, 49px); width: min(100%, 1480px); margin-inline: auto; padding: 0 var(--dashboard-gutter) 40px; overflow-wrap: anywhere; }
+.dashboard-page { overflow-wrap: anywhere; }
 .workspace-bar { display: flex; align-items: center; gap: 9px; min-height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .workspace-bar a { color: var(--red); font-weight: 650; }
 .workspace-bar i { font-size: .7rem; }
-.dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: clamp(20px, 3vw, 40px) 16px; }
+.dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .app-content:has(> .dashboard-page > .dashboard-heading) {
     position: relative;
     isolation: isolate;
@@ -20,30 +20,6 @@
 }
 .dashboard-heading h1 { min-width: 0; margin: 0; font-size: clamp(1.65rem, 3.2vw, 3.4rem); line-height: 1.02; letter-spacing: -.065em; }
 .brief-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.workspace-toolbar { margin-block-end: 19px; }
-.workspace-index {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 5px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--sheet);
-}
-.workspace-index a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
-    padding-inline: 9px;
-    border-radius: 4px;
-    color: var(--ink);
-    font-size: .875rem;
-    font-weight: 650;
-    text-decoration: none;
-}
-.workspace-index a:hover { background: var(--ochre-paper); color: var(--red); }
-.workspace-index a[aria-current="page"] { background: var(--rose); color: var(--red); }
-.workspace-index a:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
 .brief-export-dock { display: flex; justify-content: flex-end; flex: none; margin-block-start: 8px; }
 .brief-export-dock .project-export-button { min-width: 44px; height: 44px; gap: 0; padding: 0 12px; border-radius: 999px; box-shadow: var(--paper-shadow); }
 .dashboard-page h2[tabindex] { scroll-margin-top: 18px; }
@@ -568,7 +544,9 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     text-decoration: underline;
     text-underline-offset: 4px;
 }
-.request-composer-actions .request-composer-submit {
+.request-composer-actions .request-composer-submit,
+.desk-presence .desk-presence-action,
+.new-brief-toolbar .new-brief-send {
     min-width: 36px;
     min-height: 36px;
     gap: 0;
@@ -584,7 +562,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     font-size: .875rem;
     white-space: nowrap;
 }
-:is(.project-export-button, .request-composer-submit):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
+:is(.project-export-button, .request-composer-submit, .desk-presence-action, .new-brief-send):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
     max-inline-size: 10rem;
     margin-inline-start: 6px;
     visibility: visible;

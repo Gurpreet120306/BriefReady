@@ -59,7 +59,7 @@ function HomeHero({ example, onExampleChange, collected }) {
                     <h1>From first ask<br /> to <em>clear scope.</em></h1>
                     <p>Turn a client request into a project brief. See what’s confirmed and what you still need to ask.</p>
                     <div className="hero-actions">
-                        <Link to="/create" className="hero-button hero-button-primary">Generate a brief <Icon name="arrow-right" /></Link>
+                        <Link to="/dashboard?new=brief" className="hero-button hero-button-primary">Generate a brief <Icon name="arrow-right" /></Link>
                         <Link to="/projects" className="hero-button hero-button-outline">Your projects <Icon name="arrow-up-right" /></Link>
                     </div>
                     <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />

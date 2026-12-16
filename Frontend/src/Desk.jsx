@@ -1,5 +1,6 @@
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import { uploadDeskFile, readDeskAttachment, downloadDeskFile, MAX_DESK_FILE } from "./deskAttachments";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
@@ -66,7 +67,7 @@ function MessageTime({ value }) {
 export default function Desk() {
     const { user } = useAuth();
     const { lastProjectId, recentProjects, liveDesk } = useOutletContext();
-    const { hash } = useLocation();
+    const { hash, key: locationKey } = useLocation();
     const [params, setParams] = useSearchParams();
     const [code, setCode] = useState("");
     const [codeError, setCodeError] = useState("");
@@ -95,8 +96,7 @@ export default function Desk() {
 
     const view = hash === "#desk-invite" ? "developers"
         : views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
-    const mobileView = hash === "#desk-invite" ? "developers"
-        : hash === "#desk-messages" || params.get("view") === "messages" ? "messages" : view;
+    const openMessages = hash === "#desk-messages" || params.get("view") === "messages";
     const requestedProject = params.get("project");
     const projectId = requestedProject || (projects?.some(({ id }) => String(id) === lastProjectId) && lastProjectId)
         || (projects?.[0]?.id == null ? "" : String(projects[0].id));
@@ -112,7 +112,7 @@ export default function Desk() {
     }, [requestedProject, projectId, setParams]);
 
     useEffect(() => {
-        if (!["#desk-messages", "#desk-invite"].includes(hash) || !projectId) return;
+        if (hash !== "#desk-invite" || !projectId) return;
         const messages = document.getElementById(hash.slice(1));
         messages?.scrollIntoView({ block: "nearest" });
         messages?.focus({ preventScroll: true });
@@ -127,8 +127,8 @@ export default function Desk() {
     }
 
     return (
-        <main className="desk-page dashboard-page" data-mobile-view={mobileView}>
-            <header className="desk-header">
+        <main className="workspace-page desk-page dashboard-page">
+            <header className="workspace-page-heading desk-header">
                 <div><h1>Desk</h1><p>Coordinate project work with your developers and clients.</p></div>
                 <ProjectPicker key={projectId} label="Project" value={projectId}
                     options={[...(projectId && !project ? [{ slug: projectId, title: "Current project" }] : []),
@@ -156,13 +156,13 @@ export default function Desk() {
             {error && <p className="desk-error" role="alert">{error}</p>}
             {projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
-                    view={view} mobileView={mobileView} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
+                    view={view} openMessages={openMessages} locationKey={locationKey} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <p role="status">Loading projects…</p> : <>
                         <h2>Open a project to use Desk</h2>
                         <p>Desk keeps developers, deliverables, and messages together for each project.</p>
-                        <Link className="button button-primary" to="/create">Generate a brief</Link>
+                        <Link className="button button-primary" to="/dashboard?new=brief">Generate a brief</Link>
                     </>}
                 </section>
             )}
@@ -170,7 +170,7 @@ export default function Desk() {
     );
 }
 
-function DeskProject({ projectId, projectTitle, user, view, mobileView, recentProjects, liveDesk, projects }) {
+function DeskProject({ projectId, projectTitle, user, view, openMessages, locationKey, recentProjects, liveDesk, projects }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
@@ -178,6 +178,19 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
     const [error, setError] = useState("");
     const developerDialog = useRef(null);
     const viewStart = useRef(null);
+    const messagesTrigger = useRef(null);
+    const messagesPanel = useRef(null);
+    const [messagesOverride, setMessagesOverride] = useState(null);
+    const messagesOpen = messagesOverride?.locationKey === locationKey ? messagesOverride.open : openMessages;
+
+    function toggleMessages() {
+        if (messagesOpen) messagesTrigger.current?.focus();
+        setMessagesOverride({ locationKey, open: !messagesOpen });
+    }
+
+    useEffect(() => {
+        if (messagesOpen) messagesPanel.current?.focus({ preventScroll: true });
+    }, [messagesOpen]);
 
     function returnToViews() {
         if (!window.matchMedia("(max-width: 700px)").matches) return;
@@ -228,6 +241,9 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
     const now = liveDesk.checkedAt;
     const messages = workspace?.messages ?? [];
     const ownPresence = availabilityFor(messages, user, now);
+    const isOnline = ownPresence === "online";
+    const presencePending = pending === "presence";
+    const presenceAction = isOnline ? "Go offline" : user.role === "client" ? "Go online & notify" : "Go online";
     const clientPresence = user.role === "developer" ? clientAvailability(messages, now) : null;
     const version = Number(workspace?.version ?? brief?.version);
     const canPost = Boolean(workspace && !sharedError && Number.isInteger(version) && version >= 1);
@@ -267,7 +283,7 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
     }
 
     function changePresence() {
-        const next = ownPresence === "online" ? "offline" : "online";
+        const next = isOnline ? "offline" : "online";
         if (next === "offline") setTabPresence(user, projectId, false);
         post("presence", { action: "comment", text: presenceText[next] }, () => setTabPresence(user, projectId, next === "online"),
             next === "online" ? "Live notice posted to project messages." : "Offline notice posted to project messages.");
@@ -299,24 +315,6 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                     <Status status={availabilityFor(messages, profile, now)} />
                 </>}
             </dialog>
-            <div className="desk-context">
-                <div className="desk-context-copy">
-                    {title && <h2>{title}</h2>}
-                    <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
-                </div>
-                <div className="desk-presence">
-                    {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
-                    <div><span className="field-label">Your availability</span>
-                        <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
-                    <button type="button" className="button button-primary" onClick={changePresence} disabled={!canPost || Boolean(pending)}>
-                        <Icon name="broadcast" /> {ownPresence === "online" ? "Go offline" : user.role === "client" ? "Go online & notify" : "Go online"}
-                    </button>
-                </div>
-            </div>
-            <p className="desk-hint">Stay online while this tab is open, or choose Go offline. Your online notice is posted to project messages.</p>
-            {error && <p className="desk-error" role="alert">{error}</p>}
-            {notice && <p className="desk-notice" role="status">{notice}</p>}
-            {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
             <div ref={viewStart} className="desk-view-start" />
             <div className="workspace-toolbar desk-view-toolbar">
                 <nav className="workspace-index" aria-label="Desk views">
@@ -328,15 +326,40 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                     ))}
                 </nav>
                 <nav className="workspace-index desk-mobile-views" aria-label="Mobile Desk views">
-                    {[...views, ["messages", "Messages", "chat-left-text"]].map(([id, label, icon]) => (
+                    {views.map(([id, label, icon]) => (
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
-                            aria-current={mobileView === id ? "page" : undefined} onClick={returnToViews}>
+                            aria-current={view === id ? "page" : undefined} onClick={returnToViews}>
                             <Icon name={icon} />
                             <span>{id === "developers" ? "Developers" : label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}</span>
                         </Link>
                     ))}
                 </nav>
             </div>
+            <div className="desk-context">
+                <div className="desk-context-copy">
+                    {title && <h2>{title}</h2>}
+                    <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
+                </div>
+                <div className="desk-presence">
+                    {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
+                    <div><span className="field-label">Your availability</span>
+                        <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
+                    <button type="button" className="button button-primary desk-presence-action"
+                        aria-label={presencePending ? "Updating availability" : presenceAction}
+                        title={presencePending ? undefined : presenceAction}
+                        aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
+                        <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
+                        <span className="expand-button-label" aria-hidden="true">
+                            {presencePending ? "Updating availability…" : presenceAction}
+                        </span>
+                    </button>
+                    <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>
+                </div>
+            </div>
+            <p className="desk-hint">Stay online while this tab is open, or choose Go offline. Your online notice is posted to project messages.</p>
+            {error && <p className="desk-error" role="alert">{error}</p>}
+            {notice && <p className="desk-notice" role="status">{notice}</p>}
+            {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
             <div className="desk-layout">
                 <section className="dash-card desk-panel">
                     {view === "developers" && <div className="desk-panel-body">
@@ -379,7 +402,16 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                         <DeskHistory events={workspace?.events ?? []} recentProjects={recentProjects} loaded={Boolean(workspace)} />
                     </div>}
                 </section>
-                <aside className="dash-card desk-messages" id="desk-messages" tabIndex={-1} aria-labelledby="desk-messages-title">
+            </div>
+            {createPortal(
+                <div className="desk-message-dock" onKeyDown={(event) => {
+                    if (event.key === "Escape" && messagesOpen && !event.defaultPrevented) {
+                        event.preventDefault();
+                        toggleMessages();
+                    }
+                }}>
+                <aside className="dash-card desk-messages" id="desk-messages" ref={messagesPanel}
+                    data-open={messagesOpen} inert={!messagesOpen} tabIndex={-1} aria-labelledby="desk-messages-title">
                     <header><span className="desk-avatar"><Icon name="chat-left-text" /></span>
                         <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div>
                         <a className="desk-mobile-conversation-link" href="#desk-conversation-list"
@@ -389,6 +421,8 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                                 list?.focus({ preventScroll: true });
                                 list?.scrollIntoView({ block: "start" });
                             }}>Conversations</a>
+                        <button type="button" className="button button-secondary desk-message-close"
+                            aria-label="Close messages" onClick={toggleMessages}><Icon name="x-lg" /></button>
                     </header>
                     <DeskConversation key={conversation} projectId={conversation} user={user} liveDesk={liveDesk}
                         title={conversation === projectId ? title : projects.find(({ id }) => String(id) === conversation)?.title} />
@@ -402,7 +436,14 @@ function DeskProject({ projectId, projectTitle, user, view, mobileView, recentPr
                         ))}
                     </section>
                 </aside>
-            </div>
+                <button ref={messagesTrigger} type="button" className="button button-primary desk-message-trigger"
+                    aria-label={messagesOpen ? "Close messages" : "Open messages"} aria-expanded={messagesOpen}
+                    aria-controls="desk-messages" onClick={toggleMessages}>
+                    <Icon name={messagesOpen ? "x-lg" : "chat-left-text"} />
+                </button>
+                </div>,
+                document.body,
+            )}
         </>
     );
 }

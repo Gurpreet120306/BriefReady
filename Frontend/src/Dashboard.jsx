@@ -277,13 +277,13 @@ export default function Dashboard() {
     }
 
     return (
-        <main className="dashboard-page">
+        <main className="workspace-page dashboard-page">
             <div className="dash-card workspace-message">
                 <h1>Workspace</h1>
                 {user === undefined ? <p role="status">Checking your session…</p> : (
                     <>
                         <p>Start a brief to bring a project into your workspace.</p>
-                        <div className="brief-actions"><Link className="button button-primary" to="/create">Create brief</Link></div>
+                        <div className="brief-actions"><Link className="button button-primary" to="/dashboard?new=brief">Create brief</Link></div>
                     </>
                 )}
             </div>
@@ -681,7 +681,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
 
     if (briefId && !brief) {
         return (
-            <main className="dashboard-page">
+            <main className="workspace-page dashboard-page">
                 <div className="dash-card workspace-message" role={error ? "alert" : "status"}>
                     <h1>{error ? "Couldn’t load this brief" : "Loading brief…"}</h1>
                     {error && <><p>{error}. Check the connection and try again.</p><div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard?example=e-commerce">View example</Link></div></>}
@@ -895,8 +895,8 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const orderedTiles = expandedTile && !mobileOverview ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
 
     return (
-        <main className="dashboard-page">
-            <header className="dashboard-heading">
+        <main className="workspace-page dashboard-page">
+            <header className="workspace-page-heading dashboard-heading">
                 <h1>{data.title || "Project brief"}</h1>
                 {briefId && <div className="dashboard-project-code">
                     <span className="field-label">Project code</span>
