@@ -74,15 +74,12 @@ export function recommendationsFor(brief) {
             ? [{ title: title.trim(), reason: typeof reason === "string" ? reason : "" }]
             : [];
     });
-    return ideas.length ? ideas : decisionSuggestionsFor({ missing_decisions: brief.missing_decisions });
-}
+    if (ideas.length) return ideas;
 
-export function decisionSuggestionsFor(brief) {
-    return [
-        ...(brief.missing_decisions || []).map(({ topic, description }) => ({ label: topic, reason: description })),
-        ...(brief.unclear_wording || []).map(({ quote, reason }) => ({ label: quote, reason })),
-    ].filter(({ label }) => typeof label === "string" && label.trim())
-        .map(({ label, reason }) => ({ title: `Clarify ${label.trim()}`, reason }));
+    return (brief.missing_decisions || []).map(({ topic, description }) => ({
+        title: `Clarify ${topic}`,
+        reason: description,
+    }));
 }
 
 export function normalizedTitle(title) {

@@ -1,73 +1,92 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Outlet, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../authContext";
-import { accountRequest } from "../accountApi";
 import { getBriefHistoryKey, readBriefHistory, useBriefId } from "../briefHistory";
+import DeskOnlineNotice from "../DeskOnlineNotice";
+import { useDeskLive } from "../useDeskLive";
 import Sidebar from "./Sidebar";
+import GenerateBrief from "../GenerateBrief";
+import RequireSession from "../RequireSession";
 import "./Layout.css";
 
-const queues = new Map();
-
-async function sync(id, body) {
-    const send = payload => accountRequest(id, "recent", payload);
-    const state = await send();
-    if (!state.initialized) {
-        const key = getBriefHistoryKey({ id });
-        const old = readBriefHistory(key);
-        const initialized = await send({
-            action: "initialize",
-            previous: old.filter(x => !x.removed).slice(0,100).map(x => x.id),
-            hidden: old.filter(x => x.removed).slice(0,1000).map(x => x.id),
-        });
-        try { localStorage.removeItem(key); } catch { /* Already imported. */ }
-        if (!body) return initialized.items;
-    }
-    return body ? (await send(body)).items : state.items;
-}
-
 export default function Layout() {
-    const [leftCollapsed, setLeftCollapsed] = useState(false);
-    const [recent, setRecent] = useState({});
-    const { user } = useAuth();
-    const id = user?.id;
-    const activeBriefId = useBriefId();
-    const history = id ? (recent.id === id ? recent.items : null) : user === null ? [] : null;
+    const { pathname, search } = useLocation();
+    const newBriefMain = useRef(null);
+    const newBriefOpen = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
 
-    const refresh = useCallback((body) => {
-        if (!id) return;
-        const before = queues.get(id) || Promise.resolve();
-        const next = before.then(() => sync(id, body))
-            .then(items => setRecent({ id, items }))
-            .catch(error => setRecent(old => ({
-                id, items: old.id === id ? old.items : [], error: error.message, retry: body,
-            })))
-            .finally(() => { if (queues.get(id) === next) queues.delete(id); });
-        queues.set(id, next);
-    }, [id]);
+    useLayoutEffect(() => {
+        if (!newBriefOpen) return;
+        newBriefMain.current?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+    }, [newBriefOpen]);
+
+    const [leftCollapsed, setLeftCollapsed] = useState(false);
+    const [sessionHistory, setSessionHistory] = useState({});
+    const { user } = useAuth();
+    const activeBriefId = useBriefId();
+    const inDesk = useMatch("/dashboard/desk");
+    const storageKey = getBriefHistoryKey(user);
+    const storedHistory = useMemo(() => readBriefHistory(storageKey), [storageKey]);
+    const changedHistory = sessionHistory[storageKey];
+    const history = useMemo(() => storageKey ? (changedHistory ?? storedHistory).filter((entry) => !entry.removed) : null, [storageKey, changedHistory, storedHistory]);
 
     useEffect(() => {
-        function reload() { refresh(); }
-        reload();
-        window.addEventListener("focus", reload);
-        return () => window.removeEventListener("focus", reload);
-    }, [refresh]);
+        if (!storageKey || !changedHistory) return;
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(changedHistory));
+        } catch {
+            // Keep the history available in this session when storage is unavailable.
+        }
+    }, [storageKey, changedHistory]);
 
-    const recordBrief = useCallback(project => refresh({ action: "open", id: project }), [refresh]);
-    const removeHistoryEntry = useCallback(project => refresh({ action: "remove", id: project }), [refresh]);
+    const recordBrief = useCallback((id, title) => {
+        if (!storageKey) return;
+        setSessionHistory((current) => {
+            const entries = current[storageKey] ?? storedHistory;
+            if (entries.some((entry) => entry.id === id && entry.removed)) return current;
+            if (entries[0]?.id === id && entries[0].title === title) return current;
+            return {
+                ...current,
+                [storageKey]: [{ id, title }, ...entries.filter((entry) => entry.id !== id)],
+            };
+        });
+    }, [storageKey, storedHistory]);
+
+    const removeHistoryEntry = useCallback((id) => {
+        if (!storageKey) return;
+        setSessionHistory((current) => ({
+            ...current,
+            // Keep only the ID so opening this project cannot restore the deleted history entry.
+            [storageKey]: [{ id, removed: true }, ...(current[storageKey] ?? storedHistory).filter((entry) => entry.id !== id)],
+        }));
+    }, [storageKey, storedHistory]);
+
     const lastProjectId = history?.[0]?.id;
-    const outletContext = useMemo(() => ({ recordBrief, removeHistoryEntry, lastProjectId }),
-        [recordBrief, removeHistoryEntry, lastProjectId]);
+    const accountId = String(user?.id ?? user?.email ?? "");
+    const liveProjectId = inDesk ? new URLSearchParams(search).get("project") : activeBriefId || lastProjectId;
+    const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
+    const outletContext = useMemo(() => ({
+        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
+    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
-            <Sidebar collapsed={leftCollapsed} onToggle={() => setLeftCollapsed(value => !value)}
-                history={history} onRemoveHistoryEntry={removeHistoryEntry} activeBriefId={activeBriefId} />
+            <Sidebar
+                collapsed={leftCollapsed}
+                onToggle={() => setLeftCollapsed((value) => !value)}
+                activeBriefId={activeBriefId}
+                newBriefOpen={newBriefOpen}
+            />
             <div className="app-content">
-                {id && recent.id === id && recent.error && <div role="alert">
-                    Recent projects could not sync. {recent.error}{" "}
-                    <button type="button" onClick={() => refresh(recent.retry)}>Retry</button>
-                </div>}
-                <Outlet context={outletContext} />
+                {!newBriefOpen && user?.role === "developer" && liveProjectId && (
+                    <DeskOnlineNotice key={`${accountId}:${liveProjectId}`} projectId={liveProjectId}
+                        accountId={accountId} workspace={liveDesk.workspace} checkedAt={liveDesk.checkedAt} />
+                )}
+                {newBriefOpen ? (
+                    <main id="workspace-new-brief" className="workspace-new-brief" ref={newBriefMain} tabIndex={-1} aria-label="New brief">
+                        <RequireSession><GenerateBrief /></RequireSession>
+                    </main>
+                ) : <Outlet context={outletContext} />}
             </div>
         </div>
     );

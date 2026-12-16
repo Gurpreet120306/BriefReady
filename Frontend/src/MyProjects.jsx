@@ -145,35 +145,35 @@ export default function MyProjects() {
     const grid = view === "grid";
 
     return (
-        <main className="projects-library">
-            <header className="library-header">
+        <main className="workspace-page projects-library">
+            <header className="workspace-page-heading library-header">
                 <h1 ref={heading} tabIndex={-1}>My projects</h1>
                 <div className="library-header-actions">
                     <label className="library-search">
                         <i className="bi bi-search" aria-hidden="true" />
                         <input aria-label="Search projects" type="search" placeholder="Search projects" value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} />
                     </label>
-                    <Link className="library-new" to="/create"><i className="bi bi-plus-lg" aria-hidden="true" />New brief</Link>
+                    <Link className="library-new" to="/dashboard?new=brief"><i className="bi bi-plus-lg" aria-hidden="true" />New brief</Link>
                 </div>
             </header>
-            <div className="library-toolbar">
-                <div className="library-filters" role="group" aria-label="Project status">
+            <div className="workspace-toolbar">
+                <div className="workspace-index" role="group" aria-label="Project status">
                     {filters.map(([value, label]) => (
                         <button type="button" aria-pressed={filter === value} onClick={() => changeFilter(setFilter, value)} key={value}>{label}</button>
                     ))}
                 </div>
-                <div className="library-view-actions">
-                    <label className="library-sort">
-                        <i className="bi bi-sort-down" aria-hidden="true" />
-                        <select aria-label="Sort projects" value={sort} onChange={(event) => changeFilter(setSort, event.target.value)}>
-                            <option value="updated">Recently updated</option>
-                            <option value="title">Name A–Z</option>
-                        </select>
-                    </label>
-                    <div className="library-view-picker" role="group" aria-label="Project layout">
-                        <button type="button" aria-pressed={grid} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}><i className="bi bi-grid" aria-hidden="true" /></button>
-                        <button type="button" aria-pressed={!grid} aria-label="List view" title="List view" onClick={() => setView("list")}><i className="bi bi-list-ul" aria-hidden="true" /></button>
-                    </div>
+            </div>
+            <div className="library-view-actions">
+                <label className="library-sort">
+                    <i className="bi bi-sort-down" aria-hidden="true" />
+                    <select aria-label="Sort projects" value={sort} onChange={(event) => changeFilter(setSort, event.target.value)}>
+                        <option value="updated">Recently updated</option>
+                        <option value="title">Name A–Z</option>
+                    </select>
+                </label>
+                <div className="library-view-picker" role="group" aria-label="Project layout">
+                    <button type="button" aria-pressed={grid} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}><i className="bi bi-grid" aria-hidden="true" /></button>
+                    <button type="button" aria-pressed={!grid} aria-label="List view" title="List view" onClick={() => setView("list")}><i className="bi bi-list-ul" aria-hidden="true" /></button>
                 </div>
             </div>
 
@@ -210,7 +210,7 @@ export default function MyProjects() {
                     <i className="bi bi-folder2-open" aria-hidden="true" />
                     <h2>{library.projects.length ? "No matching projects" : "No projects yet"}</h2>
                     <p>{library.projects.length ? "Try another search or status filter." : "Create a brief to start your first project."}</p>
-                    {!library.projects.length && <Link className="library-new" to="/create">Create a brief</Link>}
+                    {!library.projects.length && <Link className="library-new" to="/dashboard?new=brief">Create a brief</Link>}
                 </div>
             )}
             {pageCount > 1 && (

@@ -1,5 +1,3 @@
-import { openQuestions } from "./briefEvidence.js";
-import { saveSection } from "./workspace";
 import { useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
@@ -49,21 +47,6 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
         drafts[key] !== undefined && drafts[key].trim() !== (answers[key] || "")
     ));
 
-    const [copyNote, setCopyNote] = useState("");
-    const toCopy = openQuestions(editableQuestions.filter(([k])=>!answers[k] && !drafts[k]?.trim()).map(([,item])=>item));
-    async function copyQuestions() {
-        const list = toCopy.map((item,i)=>(i+1)+". "+item.question.trim()).join("\n");
-        try {
-            await navigator.clipboard.writeText([
-                "Hi, before we finalise the project scope, could you please clarify the following?",
-                list, "Thank you. These details will help us finalise the project brief.",
-            ].join("\n\n"));
-            setCopyNote("Questions copied.");
-        } catch {
-            setCopyNote("Clipboard unavailable. Select and copy the questions manually.");
-        }
-    }
-
     function generateQuestions() {
         if (!nextBatch.length) return;
         setGeneratedKeys((current) => [...new Set([...current, ...nextBatch.map(([key]) => key)])]);
@@ -88,10 +71,9 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
             setAnswers(nextAnswers);
             setDrafts({});
             try {
-                if (briefId) await saveSection(briefId,"answers",nextAnswers);
                 localStorage.setItem(storageKey, JSON.stringify(nextAnswers));
                 setStorageError(false);
-                setStatus(briefId ? "Answers saved." : "Answers saved in this browser.");
+                setStatus("Answers saved in this browser.");
             } catch {
                 setStorageError(true);
                 setStatus("");
@@ -167,9 +149,6 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                     </div>
                     {questionCount > 0 && (
                         <div className="questions-controls">
-                            {toCopy.length>0 && <button className="button button-secondary" type="button" onClick={copyQuestions}>
-                                <i className="bi bi-copy" aria-hidden="true" /> Copy questions
-                            </button>}
                             {editableQuestions.length > 0 && (
                                 <button className="button button-primary" type="button" aria-controls="current-clarification-questions"
                                     onClick={generateQuestions} disabled={!nextBatch.length}>
@@ -185,7 +164,6 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                         </div>
                     )}
                 </div>
-                {copyNote && <p className="questions-note" role="status">{copyNote}</p>}
                 {questionCount === 0 ? <p className="empty-state">No clarification questions for this brief.</p> : (
                     <>
                         <span className="visually-hidden" role="status">{generationStatus}</span>

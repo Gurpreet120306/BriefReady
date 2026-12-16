@@ -1,21 +1,25 @@
 import { saveBriefRevision } from "./briefRevision";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import AnimatedBook from "./AnimatedBook";
+import DailyCrossword from "./DailyCrossword.jsx";
 import GuidedIntake from "./GuidedIntake";
-import SiteNav from "./SiteNav";
 import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
-import { INTAKE_QUESTION_LIMIT, technicalExperience } from "./intakePreferences";
+import TechnicalityPicker from "./TechnicalityPicker";
 import "./Site.css";
+import "./NewBrief.css";
 
 const MAX_ATTACHMENTS = 6;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
 export default function GenerateBrief() {
     const navigate = useNavigate();
+    const [crosswordOrigin, setCrosswordOrigin] = useState(null);
     const [projectRequest, setProjectRequest] = useState("");
-    const [technicalLevel, setTechnicalLevel] = useState("");
+    const [selectedTechnicalLevel, setSelectedTechnicalLevel] = useState("");
+    const technicalLevel = selectedTechnicalLevel || "nontechnical";
     const [examples] = useState(shuffleExamples);
     const [exampleIndex, setExampleIndex] = useState(-1);
     const [guide, setGuide] = useState(null);
@@ -24,11 +28,14 @@ export default function GenerateBrief() {
     const [error, setError] = useState("");
     const [attachments, setAttachments] = useState([]);
     const [attachmentError, setAttachmentError] = useState("");
+    const [composerHovered, setComposerHovered] = useState(false);
+    const [composerFocused, setComposerFocused] = useState(false);
     const previewUrls = useRef(new Set());
     const attachmentInputRef = useRef(null);
     const nextAttachmentId = useRef(0);
     const generationRequest = useRef(null);
     const requestField = useRef(null);
+    const book = useRef(null);
 
     useEffect(() => {
         const urls = previewUrls.current;
@@ -39,11 +46,12 @@ export default function GenerateBrief() {
         };
     }, []);
 
-    function useExample() {
+    function fillExample() {
         const next = (exampleIndex + 1) % examples.length;
         setExampleIndex(next);
         setProjectRequest(examples[next].original_request);
         setError("");
+        requestField.current?.focus();
     }
 
     function addAttachments(event) {
@@ -109,6 +117,8 @@ export default function GenerateBrief() {
         }
         const controller = new AbortController();
         generationRequest.current = controller;
+        book.current?.clearTurns();
+        setComposerFocused(false);
         setPending(true);
         setGenerationStatus("");
         setError("");
@@ -144,120 +154,118 @@ export default function GenerateBrief() {
     }
 
     return (
-        <div className="site-page create-page">
-            <SiteNav />
-            <main className="create-main">
+        <div className={`create-page${guide ? "" : " new-brief-page"}`}>
+            {guide ? <div className="create-main">
                 <header className="create-heading">
                     <div className="page-width">
                         <h1>Generate a brief</h1>
-                        <p>Describe your project and let AI ask follow-up questions, or generate a brief directly.</p>
                     </div>
                 </header>
                 <div className="create-layout page-width">
                     <section className="request-form-card">
-                        {guide ? (
-                            <GuidedIntake
-                                initialBrief={guide.brief}
-                                projectRequest={guide.request}
-                                technicalLevel={technicalLevel}
-                                onOpenBrief={(brief, responses) => {
-                                    if (responses.length) {
-                                        const answers = responses.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n");
-                                        saveBriefRevision(brief.id, {
-                                            request: formatBriefRequest(guide.request, responses, technicalLevel),
-                                            answersText: `Clarifications\n\n${answers}`,
-                                        });
-                                    }
-                                    openBrief(brief);
-                                }}
-                                onBack={() => {
-                                    setGuide(null);
-                                    requestAnimationFrame(() => requestField.current?.focus());
-                                }}
-                            />
-                        ) : <form onSubmit={startBrief} aria-busy={pending}>
-                            <fieldset className="intake-experience" aria-describedby="intake-experience-hint" disabled={pending}>
-                                <legend>How technical should the questions be?</legend>
-                                <p className="request-hint" id="intake-experience-hint">Choose what you’re comfortable answering. Guided intake asks up to {INTAKE_QUESTION_LIMIT} questions.</p>
-                                <div className="intake-experience-options">
-                                    {Object.entries(technicalExperience).map(([level, { label, description }]) => (
-                                        <label key={level}>
-                                            <input type="radio" name="technical-level" value={level} required
-                                                checked={technicalLevel === level} onChange={() => setTechnicalLevel(level)} />
-                                            <span><strong>{label}</strong><small>{description}</small></span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                            <label htmlFor="project-request">Project request</label>
-                            <p className="request-hint" id="project-request-hint">Include the goal, what needs to be delivered, and any constraints you know.</p>
-                            <div className="project-request-composer">
-                                <textarea ref={requestField} id="project-request" name="project_request" aria-describedby="project-request-hint" value={projectRequest} onChange={(event) => setProjectRequest(event.target.value)} placeholder="Paste or write the request here." rows={8} minLength={5} maxLength={MAX_REQUEST_LENGTH} required disabled={pending} />
-                                <input ref={attachmentInputRef} type="file" multiple hidden onChange={addAttachments} disabled={pending} />
-                                <div className="composer-toolbar">
-                                    <button type="button" className="composer-attach" onClick={() => attachmentInputRef.current?.click()} aria-describedby="attachment-note" disabled={pending}>
-                                        <i className="bi bi-paperclip" aria-hidden="true" />
-                                        Add images or files
-                                    </button>
-                                </div>
-                                {attachments.length > 0 && (
-                                    <ul className="brief-attachments" aria-label="Attached files">
-                                        {attachments.map((attachment) => (
-                                            <li className="brief-attachment" key={attachment.id}>
-                                                {attachment.previewUrl
-                                                    ? <img src={attachment.previewUrl} alt="" />
-                                                    : <i className="bi bi-file-earmark" aria-hidden="true" />}
-                                                <span className="brief-attachment-name" title={attachment.file.name}>
-                                                    {attachment.file.name}
-                                                    <small>{attachment.includeText ? "Used for generation" : "Local reference"}</small>
-                                                </span>
-                                                <button type="button" onClick={() => removeAttachment(attachment)} aria-label={`Remove ${attachment.file.name}`} disabled={pending}>
-                                                    <i className="bi bi-x-lg" aria-hidden="true" />
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </div>
-                            <div className="textarea-foot"><button type="button" className="example-fill" onClick={useExample} disabled={pending}><i className="bi bi-magic" aria-hidden="true" />{exampleIndex < 0 ? "Use an example" : "Use another example"}</button><span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span></div>
-                            <p className="attachment-note" id="attachment-note">Up to six files, 8 MB each. Generation uses the request and plain-text attachments. Images and other files are local references.</p>
-                            {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
-                            {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
-                            <div className="form-submit-row intake-start-actions">
-                                <span><i className="bi bi-lock" aria-hidden="true" /> Remove sensitive details before submitting.</span>
-                                <div className="intake-actions">
-                                    {pending ? (
-                                        <button type="button" className="hero-button hero-button-outline" onClick={cancelGeneration}>
-                                            <i className="bi bi-x-lg" aria-hidden="true" />Cancel generation
-                                        </button>
-                                    ) : (
-                                        <>
-                                            <button type="submit" value="guided" className="hero-button hero-button-primary">
-                                                <i className="bi bi-stars" aria-hidden="true" />Start guided brief
-                                            </button>
-                                            <button type="submit" value="direct" className="hero-button hero-button-outline">Generate directly</button>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-                            {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
-                            {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
-                        </form>}
+                        <GuidedIntake
+                            initialBrief={guide.brief}
+                            projectRequest={guide.request}
+                            technicalLevel={technicalLevel}
+                            onOpenBrief={(brief, responses) => {
+                                if (responses.length) {
+                                    const answers = responses.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n");
+                                    saveBriefRevision(brief.id, {
+                                        request: formatBriefRequest(guide.request, responses, technicalLevel),
+                                        answersText: `Clarifications\n\n${answers}`,
+                                    });
+                                }
+                                openBrief(brief);
+                            }}
+                            onBack={() => {
+                                setGuide(null);
+                                requestAnimationFrame(() => requestField.current?.focus());
+                            }}
+                        />
                     </section>
-
-                    <aside className="create-side">
-                        <section className="paper-note note-unclear side-process" aria-labelledby="intake-next">
-                            <h2 id="intake-next">What happens next</h2>
-                            <ol>
-                                <li><strong>Read the requirements</strong><span>See what the request already confirms.</span></li>
-                                <li><strong>Review open decisions</strong><span>Use the suggested questions to fill in gaps.</span></li>
-                                <li><strong>Confirm what to deliver</strong><span>Edit the brief before you share it.</span></li>
-                            </ol>
-                        </section>
-                    </aside>
                 </div>
-            </main>
-            <footer className="create-footer page-width"><span>© 2026 BriefReady</span></footer>
+            </div> : <div className="new-brief-main">
+                <header className="new-brief-heading">
+                    <AnimatedBook ref={book} composerActive={composerHovered || composerFocused} locked={pending} onUnlock={setCrosswordOrigin} />
+                    <h1>What are we building today?</h1>
+                    <p className="new-brief-intro">Turn your idea into a clear project brief.</p>
+                </header>
+                <form className="new-brief-form" onSubmit={startBrief} aria-busy={pending}>
+                    <div className="project-request-composer new-brief-composer"
+                        onPointerEnter={(event) => { if (event.pointerType === "mouse") setComposerHovered(true); }}
+                        onPointerLeave={() => setComposerHovered(false)}
+                        onFocus={() => setComposerFocused(true)}
+                        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setComposerFocused(false); }}>
+                        <div className="new-brief-detail">
+                            <TechnicalityPicker value={selectedTechnicalLevel} onChange={setSelectedTechnicalLevel} disabled={pending} />
+                        </div>
+                        <label className="visually-hidden" htmlFor="project-request">Project request</label>
+                        <textarea ref={requestField} id="project-request" name="project_request" value={projectRequest}
+                            onChange={(event) => setProjectRequest(event.target.value)} placeholder="Describe your project, goal, or idea…"
+                            rows={2} minLength={5} maxLength={MAX_REQUEST_LENGTH} required disabled={pending} />
+                        <div className="new-brief-toolbar">
+                            <div className="new-brief-tools">
+                                <input ref={attachmentInputRef} type="file" multiple hidden onChange={addAttachments} disabled={pending} />
+                                <button type="button" className="button new-brief-icon-action new-brief-attach" aria-label="Attach files"
+                                    onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("right"); }}
+                                    onClick={() => {
+                                        book.current?.turnPages("right");
+                                        attachmentInputRef.current?.click();
+                                    }}
+                                    aria-describedby="attachment-note" disabled={pending}>
+                                    <i className="bi bi-paperclip" aria-hidden="true" />
+                                    <span className="expand-button-label" aria-hidden="true">Attach files</span>
+                                </button>
+                                <button type="button" className="new-brief-tool"
+                                    onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("left"); }}
+                                    onClick={() => {
+                                        book.current?.turnPages("left");
+                                        fillExample();
+                                    }} disabled={pending}>
+                                    <i className="bi bi-stars" aria-hidden="true" />
+                                    {exampleIndex < 0 ? "Use an example" : "Another example"}
+                                </button>
+                            </div>
+                            {pending ? <button type="button" className="new-brief-tool" onClick={cancelGeneration}>Cancel generation</button>
+                                : <button type="submit" value="guided" className="button button-primary new-brief-icon-action new-brief-send" aria-label="Send project request to start a guided brief">
+                                    <i className="bi bi-send" aria-hidden="true" />
+                                    <span className="expand-button-label" aria-hidden="true">Send</span>
+                                </button>}
+                        </div>
+                        {attachments.length > 0 && (
+                            <ul className="brief-attachments" aria-label="Attached files">
+                                {attachments.map((attachment) => (
+                                    <li className="brief-attachment" key={attachment.id}>
+                                        {attachment.previewUrl
+                                            ? <img src={attachment.previewUrl} alt="" />
+                                            : <i className="bi bi-file-earmark" aria-hidden="true" />}
+                                        <span className="brief-attachment-name" title={attachment.file.name}>
+                                            {attachment.file.name}
+                                            <small>{attachment.includeText ? "Used for generation" : "Local reference"}</small>
+                                        </span>
+                                        <button type="button" onClick={() => removeAttachment(attachment)} aria-label={`Remove ${attachment.file.name}`} disabled={pending}>
+                                            <i className="bi bi-x-lg" aria-hidden="true" />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <div className="new-brief-helper">
+                        <p id="attachment-note">Up to six files, 8 MB each. Only plain-text files are included in generation.</p>
+                        <span>{projectRequest.length.toLocaleString()} / {MAX_REQUEST_LENGTH.toLocaleString()}</span>
+                    </div>
+                    {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
+                    {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
+                    {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
+                    {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
+                    <div className="new-brief-footnote">
+                        <span>Remove sensitive details before submitting.</span>
+                        <button type="submit" value="direct" className="new-brief-tool" disabled={pending}>Generate directly</button>
+                    </div>
+                </form>
+            </div>}
+            {crosswordOrigin && <DailyCrossword origin={crosswordOrigin} onClose={() => setCrosswordOrigin(null)} />}
         </div>
     );
 }

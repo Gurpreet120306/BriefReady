@@ -4,7 +4,7 @@ import "./Login.css";
 
 export default function AuthLayout({ heading, title, intro, children }) {
     return (
-        <main className="login-page">
+        <main className="login-page login-page-glass">
             <section className="login-story" aria-label="About BriefReady">
                 <Brand />
                 <div className="story-content">
@@ -13,7 +13,6 @@ export default function AuthLayout({ heading, title, intro, children }) {
                 </div>
             </section>
             <section className="login-panel" aria-labelledby="auth-title">
-                <Brand className="mobile-brand" />
                 <div className="login-card">
                     <Link to="/" className="auth-home-link">
                         <i className="bi bi-arrow-left" aria-hidden="true" />

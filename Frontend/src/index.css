@@ -85,3 +85,35 @@ i.bi { flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Keep native select interaction, with animated pickers where customizable selects are supported. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+    select, select::picker(select) { appearance: base-select; }
+    select::picker-icon { color: var(--red); }
+    select:open::picker-icon { rotate: 180deg; }
+    select::picker(select) {
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: var(--control-radius);
+        background: var(--sheet);
+        color: var(--ink);
+        box-shadow: var(--paper-shadow);
+    }
+    select option { min-height: 36px; padding: 6px 8px; border-radius: var(--control-radius); }
+    select option:is(:hover, :focus-visible, :checked) { background: var(--rose); }
+
+    @media (prefers-reduced-motion: no-preference) {
+        select::picker-icon { transition: rotate 180ms ease; }
+        select::picker(select) {
+            opacity: 0;
+            scale: .96;
+            transform-origin: center top;
+            transition: opacity 150ms ease, scale 190ms cubic-bezier(.22, 1, .36, 1),
+                display 190ms allow-discrete, overlay 190ms allow-discrete;
+        }
+        select:open::picker(select) { opacity: 1; scale: 1; }
+        @starting-style {
+            select:open::picker(select) { opacity: 0; scale: .96; }
+        }
+    }
+}

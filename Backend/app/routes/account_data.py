@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo.errors import DuplicateKeyError
 
 from app.database import database, briefs_collection
-from app.routes.auth import require_user, require_trusted_origin
+from app.routes.auth import profile_birth_date, require_user, require_trusted_origin
 
 router = APIRouter(prefix="/account/{account_id}", tags=["Account"])
 profiles = database["account_profiles"]
@@ -32,6 +32,10 @@ Owner = Annotated[ObjectId, Depends(current_account)]
 class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     displayName: str = Field(default="", max_length=80)
+    username: str = Field(default="", max_length=40)
+    contactEmail: str = Field(default="", max_length=254)
+    phone: str = Field(default="", max_length=36)
+    whatsapp: str = Field(default="", max_length=36)
     organization: str = Field(default="", max_length=100)
     bio: str = Field(default="", max_length=300)
     dateOfBirth: str = Field(default="", max_length=10)
@@ -75,8 +79,15 @@ class ProfileSave(BaseModel):
 
 @router.get("/profile")
 async def get_profile(owner: Owner):
-    row = await profiles.find_one({"_id": owner}, {"_id": 0, "version": 1, "details": 1})
-    return row or {"version": 0, "details": None}
+    row = await profiles.find_one({"_id": owner}, {"_id": 0, "version": 1, "details": 1, "updated_at": 1})
+    account = await database["users"].find_one(
+        {"_id": owner}, {"signup_date_of_birth": 1, "guest_upgraded_at": 1}
+    )
+    birth_date = profile_birth_date(account or {}, row)
+    if row is None:
+        return {"version": 0, "details": {"dateOfBirth": birth_date} if birth_date else None}
+    details = {**row["details"], "dateOfBirth": birth_date or ""}
+    return {"version": row["version"], "details": details}
 
 
 @router.post("/profile", dependencies=writes)

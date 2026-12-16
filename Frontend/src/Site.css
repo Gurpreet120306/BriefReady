@@ -3,7 +3,8 @@
 .site-nav { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(10px, 2vw, 24px); min-height: 74px; }
 .site-brand { display: inline-flex; width: fit-content; align-items: center; gap: 9px; color: var(--ink); font: 700 1.55rem/1 var(--heading-font); letter-spacing: -.065em; }
 .site-brand > span:last-child > span { color: var(--red); }
-.brand-symbol { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border-radius: var(--control-radius); color: var(--field); background: var(--brick-fill); font: 1.05rem/1 var(--body-font); }
+.brand-symbol { display: block; width: 33px; height: 33px; flex: none; object-fit: contain; }
+.site-nav > .site-brand .brand-symbol { width: clamp(37px, 4vw, 40px); height: clamp(37px, 4vw, 40px); translate: 0 -1px; }
 .site-nav-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 clamp(12px, 2vw, 36px); }
 .site-nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; }
 .site-nav-links a:hover { color: var(--red); }
@@ -126,7 +127,7 @@
 .create-heading { padding-block: clamp(31px, 5vw, 68px); border-bottom: 1px solid var(--line); }
 .create-heading h1 { margin: 0; font-size: clamp(3rem, 6.2vw, 6rem); letter-spacing: -.065em; line-height: .96; }
 .create-heading p { max-width: 55ch; margin: 15px 0 0; color: var(--muted); }
-.create-layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(235px, 1fr); align-items: start; gap: clamp(23px, 5vw, 72px); padding-top: clamp(25px, 5vw, 54px); }
+.create-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; padding-top: clamp(25px, 5vw, 54px); }
 .request-form-card { min-width: 0; padding: clamp(16px, 3vw, 34px); border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); box-shadow: var(--paper-shadow); }
 .request-form-card label { display: block; margin-bottom: 4px; font: 500 1.55rem var(--heading-font); }
 .request-hint { max-width: 62ch; margin: 0 0 14px; color: var(--muted); font-size: .95rem; }
@@ -152,11 +153,11 @@
 .project-request-composer:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
 .project-request-composer textarea { display: block; width: 100%; min-height: 155px; padding: 14px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--ink); line-height: 1.65; }
 .project-request-composer textarea::placeholder { color: var(--muted); opacity: 1; }
-.composer-toolbar, .textarea-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: .8rem; }
+.composer-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: .8rem; }
 .composer-toolbar { padding: 3px 8px; border-top: 1px solid var(--line); }
 .composer-attach, .example-fill { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 0; padding: 0 8px; color: var(--red); background: transparent; font-weight: 650; }
 .composer-attach:hover, .example-fill:hover { background: var(--rose); }
-.textarea-foot { justify-content: space-between; }
+.request-character-count { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .brief-attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px 8px; margin: 0; list-style: none; }
 .brief-attachment { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); font-size: .85rem; }
 .brief-attachment img, .brief-attachment > i { width: 36px; height: 36px; flex: none; border-radius: 4px; background: var(--paper); }
@@ -193,16 +194,6 @@
 .create-error { display: flex; gap: 8px; padding: 10px 12px; margin-bottom: 12px; color: var(--red); background: var(--rose); font-size: .875rem; overflow-wrap: anywhere; }
 .button-spinner { width: 1em; height: 1em; border: 2px solid color-mix(in oklch, var(--sheet), transparent 65%); border-top-color: var(--sheet); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.create-side { display: grid; gap: 10px; }
-.side-process { padding: 22px clamp(16px, 2.5vw, 28px); }
-.side-process h2 { margin: 0 0 12px; font-size: clamp(1.85rem, 3vw, 2.4rem); letter-spacing: -.04em; }
-.side-process ol { margin: 0; padding-inline-start: 1.45rem; }
-.side-process li { padding: 10px 0 10px 4px; }
-.side-process li + li { border-top: 1px solid var(--note-edge); }
-.side-process li::marker { color: var(--note-ink); font-weight: 700; }
-.side-process strong, .side-process span { display: block; }
-.side-process strong { font-size: 1rem; }
-.side-process span { margin-top: 2px; color: var(--muted); font-size: .925rem; }
 .site-footer a:hover { text-decoration: underline; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -238,3 +229,37 @@
 .project-request-composer:focus-within { border-color: var(--red); box-shadow: 0 0 0 3px #96271924; }
 .request-form-card .project-request-composer textarea { min-height: 160px; border: 0; border-radius: 10px 10px 0 0; background: transparent; box-shadow: none; padding: 14px 15px 10px; }
 .request-form-card .project-request-composer textarea:focus { border-color: transparent; box-shadow: none; }
+
+.intake-mobile-description { display: none; }
+
+@media (width > 700px) {
+    .create-page .create-main { padding-bottom: clamp(16px, 3vh, 28px); }
+    .create-page .create-heading { padding-block: clamp(12px, 2.5vh, 24px); }
+    .create-page .create-heading h1 { font-size: clamp(2.65rem, 5.2vw, 4.5rem); }
+    .create-page .create-heading p { margin-top: 7px; }
+    .create-page .create-layout { padding-top: clamp(12px, 2vh, 22px); }
+    .create-page .request-form-card { padding: clamp(16px, 2vw, 24px); }
+    .create-page .brief-start-form {
+        display: grid;
+        grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr);
+        align-items: start;
+        column-gap: clamp(20px, 3vw, 36px);
+    }
+    .create-page .brief-start-form > * { grid-column: 2; }
+    .create-page .brief-start-form > .intake-experience {
+        grid-column: 1;
+        grid-row: 1 / span 6;
+        margin: 0;
+        padding: 0 clamp(16px, 2vw, 24px) 0 0;
+        border: 0;
+        border-inline-end: 1px solid var(--line);
+    }
+    .create-page .intake-experience-options { grid-template-columns: minmax(0, 1fr); }
+    .create-page .request-form-card .project-request-composer textarea {
+        height: clamp(105px, calc(100dvh - 535px), 255px);
+        min-height: 105px;
+    }
+    .create-page .attachment-note { line-height: 1.35; }
+    .create-page .intake-start-actions { padding-top: 8px; gap: 7px; }
+    .create-page .create-footer { padding-block: 7px; }
+}

@@ -1,0 +1,42 @@
+@media (prefers-reduced-motion: no-preference) {
+    :root {
+        --motion-rebound: cubic-bezier(.22, 1.24, .38, 1);
+        --motion-enter: cubic-bezier(.22, .84, .35, 1);
+    }
+
+    :where(.home-intro-copy, .create-heading, .new-brief-main, .dashboard-heading, .desk-header, .library-header, .profile-page, .auth-card) h1 {
+        animation: br-heading-arrive 360ms var(--motion-enter) both;
+    }
+
+    :is(.hero-button, .button, .sidebar-link, .icon-button, .home-example-trigger, .home-faq-item button, .library-new):not(:disabled) {
+        scale: 1;
+        transition: scale 230ms var(--motion-rebound), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+    :is(.hero-button, .button, .sidebar-link, .icon-button, .home-example-trigger, .home-faq-item button, .library-new):not(:disabled):active {
+        scale: .974;
+        transition-duration: 90ms;
+    }
+
+    .home-example-trigger .bi-chevron-down,
+    .home-faq-item button .bi-chevron-down,
+    .dashboard-tile-chevron {
+        transition-timing-function: var(--motion-rebound);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        :is(.library-project, .desk-conversations button) {
+            translate: 0 0;
+            transition: translate 240ms var(--motion-rebound), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+        }
+        :is(.library-project, .desk-conversations button):hover {
+            translate: 0 -2px;
+            box-shadow: var(--paper-shadow);
+        }
+    }
+}
+
+@keyframes br-heading-arrive {
+    from { opacity: .65; translate: 0 5px; }
+    to { opacity: 1; translate: 0 0; }
+}
+

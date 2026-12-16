@@ -1,0 +1,54 @@
+:root {
+    --site-glass-tint: rgb(224 144 97 / 24%);
+    --site-glass-glow: rgb(255 227 181 / 68%);
+    --site-glass-start: rgb(255 253 249 / 88%);
+    --site-glass-end: rgb(250 239 224 / 67%);
+    --site-glass-rim: rgb(255 255 255 / 82%);
+    --site-glass-shadow: rgb(83 52 33 / 13%);
+}
+
+:root[data-theme="dark"] {
+    --site-glass-tint: rgb(169 89 55 / 24%);
+    --site-glass-glow: rgb(126 85 57 / 23%);
+    --site-glass-start: rgb(71 52 41 / 86%);
+    --site-glass-end: rgb(43 31 26 / 77%);
+    --site-glass-rim: rgb(255 220 191 / 16%);
+    --site-glass-shadow: rgb(0 0 0 / 27%);
+}
+
+body {
+    background:
+        radial-gradient(ellipse at 8% 6%, var(--site-glass-tint), transparent 52rem),
+        radial-gradient(ellipse at 95% 42%, var(--site-glass-glow), transparent 48rem),
+        var(--paper);
+}
+
+.app-shell {
+    background: transparent;
+}
+
+:is(.site-page, .briefready-home) .site-nav-wrap,
+#root :is(.brief-preview, .request-form-card, .profile-details, .library-project,
+    .library-empty, .library-message, .desk-context, .desk-panel, .desk-messages-view .desk-messages,
+    .workspace-message, .dashboard-detail > .dash-card, .desk-layout > .checklist-card,
+    .dashboard-tile-shell, .board-card),
+dialog:is(.project-document-dialog, .brief-share-dialog, .desk-profile-dialog):not(.profile-password-dialog) {
+    background-color: var(--sheet);
+    background: linear-gradient(155deg, var(--site-glass-start), var(--site-glass-end));
+    box-shadow: inset 0 1px 0 var(--site-glass-rim), 0 8px 26px var(--site-glass-shadow);
+}
+
+/* Blur only the surfaces that sit over other content. */
+:is(.site-page, .briefready-home) .site-nav-wrap,
+dialog:is(.project-document-dialog, .brief-share-dialog, .desk-profile-dialog):not(.profile-password-dialog) {
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
+    backdrop-filter: blur(14px) saturate(125%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root,
+    :root[data-theme="dark"] {
+        --site-glass-start: var(--sheet);
+        --site-glass-end: var(--sheet);
+    }
+}

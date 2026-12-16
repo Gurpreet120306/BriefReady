@@ -3,8 +3,9 @@ import { useLocation, useMatch } from "react-router-dom";
 export function useBriefId() {
     const pathMatch = useMatch("/dashboard/:briefId");
     const workspaceMatch = useMatch("/dashboard");
+    const deskMatch = useMatch("/dashboard/desk");
     const { search, state } = useLocation();
-    if (!pathMatch && !workspaceMatch) return undefined;
+    if (deskMatch || (!pathMatch && !workspaceMatch)) return undefined;
 
     const query = new URLSearchParams(search);
     const id = query.get("id") || query.get("briefId") || pathMatch?.params.briefId || state?.briefId || state?.brief?.id;

@@ -1,0 +1,42 @@
+.guided-tour {
+    position: fixed;
+    z-index: 30;
+    top: max(16px, env(safe-area-inset-top));
+    left: 16px;
+    width: min(350px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: 12px 16px 16px;
+    border: 1px solid var(--field-line);
+    border-radius: var(--surface-radius);
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: var(--paper-shadow), 0 8px 30px #20130c32;
+}
+
+.guided-tour-spotlight {
+    position: fixed;
+    z-index: 29;
+    border-radius: var(--control-radius);
+    box-shadow: 0 0 0 200vmax rgb(19 12 9 / .57);
+    pointer-events: none;
+}
+.guided-tour > header { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .82rem; }
+.guided-tour h2 { margin: 0; font-size: 1.55rem; line-height: 1.1; }
+.guided-tour p { margin: 7px 0 12px; color: var(--muted); font-size: .9rem; }
+.guided-tour-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.guided-tour-actions > :first-child { margin-inline-end: auto; }
+
+[data-tour-highlight] {
+    outline: 2px solid var(--red);
+    outline-offset: 4px;
+    border-radius: var(--control-radius);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .guided-tour { animation: settle 220ms ease-out both; }
+}
+
+@media (max-width: 580px) {
+    .guided-tour { width: min(350px, calc(100% - 24px)); }
+}

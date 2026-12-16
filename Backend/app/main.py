@@ -11,6 +11,8 @@ from app.database import connect_database, close_database
 from app.routes.account_data import router as account_router
 from app.routes.auth import create_auth_indexes, router as auth_router
 from app.routes.google_auth import router as google_auth_router
+from app.routes.facebook_auth import router as facebook_auth_router
+from app.routes.social_auth import providers as extra_social_providers, router as social_auth_router
 
 
 
@@ -35,12 +37,18 @@ app = FastAPI(
 app.include_router(account_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 
-if all((
+google_enabled = all((
     settings.GOOGLE_CLIENT_ID,
     settings.GOOGLE_CLIENT_SECRET,
     settings.GOOGLE_REDIRECT_URI,
-    settings.OAUTH_SESSION_SECRET,
-)):
+))
+facebook_enabled = all((
+    settings.FACEBOOK_APP_ID,
+    settings.FACEBOOK_APP_SECRET,
+    settings.FACEBOOK_REDIRECT_URI,
+))
+
+if settings.OAUTH_SESSION_SECRET and (google_enabled or facebook_enabled or extra_social_providers):
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.OAUTH_SESSION_SECRET,
@@ -49,7 +57,12 @@ if all((
         same_site="lax",
         https_only=settings.AUTH_COOKIE_SECURE,
     )
-    app.include_router(google_auth_router, prefix="/api/v1")
+    if google_enabled:
+        app.include_router(google_auth_router, prefix="/api/v1")
+    if facebook_enabled:
+        app.include_router(facebook_auth_router, prefix="/api/v1")
+    if extra_social_providers:
+        app.include_router(social_auth_router, prefix="/api/v1")
 
 app.include_router(
     briefs_router,

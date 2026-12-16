@@ -11,6 +11,26 @@ export function googleAuthUrl(flow, role) {
     return `${API_URL}/api/v1/auth/google/start?${params.toString()}`;
 }
 
+export function facebookAuthUrl(flow, role) {
+    const params = new URLSearchParams({ flow });
+    if (role) params.set("role", role);
+    return `${API_URL}/api/v1/auth/facebook/start?${params.toString()}`;
+}
+
+function providerAuthUrl(provider, flow, role) {
+    const params = new URLSearchParams({ flow });
+    if (role) params.set("role", role);
+    return `${API_URL}/api/v1/auth/${provider}/start?${params.toString()}`;
+}
+
+export function githubAuthUrl(flow, role) {
+    return providerAuthUrl("github", flow, role);
+}
+
+export function xAuthUrl(flow, role) {
+    return providerAuthUrl("x", flow, role);
+}
+
 export async function authRequest(path, body) {
     const response = await fetch(`${API_URL}/api/v1/auth${path}`, {
         credentials: "include",
