@@ -2,6 +2,8 @@ import { useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
 import { INTAKE_QUESTION_LIMIT, questionsForIntake } from "./intakePreferences";
+import ClientQuestionShortlist from "./ClientQuestionShortlist";
+import { prioritizeClientQuestions } from "./clientQuestions";
 
 const QUESTIONS_PER_BATCH = 3;
 const REVISION_CONTEXT = new Set(["requested brief changes", "current project brief"]);
@@ -29,12 +31,13 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
 
     const priorQuestionKeys = new Set(priorAnswers.map(({ question }) => questionKey(question)));
     const recordedQuestions = priorAnswers.filter(({ question }) => !REVISION_CONTEXT.has(questionKey(question)));
-    const unansweredItems = questionsForIntake(items, technicalLevel)
+    const unansweredItems = prioritizeClientQuestions(questionsForIntake(items, technicalLevel))
         .filter(({ question }) => !priorQuestionKeys.has(questionKey(question)));
     const remainingLimit = Math.max(0, INTAKE_QUESTION_LIMIT - recordedQuestions.length);
     const uniqueQuestions = new Map(unansweredItems.map((item) => [JSON.stringify([item.question, item.related_topic]), item]));
     const editableQuestions = [...uniqueQuestions].slice(0, technicalLevel ? remainingLimit : uniqueQuestions.size);
     const answered = editableQuestions.filter(([key]) => answers[key]);
+    const shortlist = unansweredItems.filter((item) => !answers[JSON.stringify([item.question, item.related_topic])]);
     const history = [
         ...answered,
         ...recordedQuestions.map(({ question, answer }) => [`answered:${questionKey(question)}`, { question, recordedAnswer: answer }]),
@@ -164,6 +167,7 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                         </div>
                     )}
                 </div>
+                <ClientQuestionShortlist questions={shortlist} />
                 {questionCount === 0 ? <p className="empty-state">No clarification questions for this brief.</p> : (
                     <>
                         <span className="visually-hidden" role="status">{generationStatus}</span>

@@ -591,6 +591,16 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .brief-share-dialog p { margin: 0; color: var(--muted); }
 .brief-share-dialog select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 6px 10px; background: var(--field); color: var(--ink); }
 .brief-share-dialog .brief-actions { justify-content: flex-end; margin-top: 10px; }
+.brief-email-dialog { width: min(560px, calc(100% - 32px)); }
+.brief-email-dialog textarea, .client-question-shortlist textarea {
+    width: 100%; padding: 9px 10px; resize: vertical; border: 1px solid var(--field-line);
+    border-radius: var(--control-radius); background: var(--field); color: var(--ink);
+}
+.client-question-shortlist { display: grid; gap: 8px; margin-block: 16px; }
+.client-question-shortlist :is(h3, ol, p) { margin: 0; }
+.client-question-shortlist ol { padding-inline-start: 22px; }
+.client-question-shortlist li + li { margin-top: 5px; }
+.client-question-shortlist > button { justify-self: start; }
 
 .brief-share-dialog input {
     width: 100%;

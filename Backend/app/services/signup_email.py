@@ -37,6 +37,13 @@ async def send_signup_code(
         ),
     }
 
+    await deliver_email(message)
+
+
+async def deliver_email(message: dict) -> None:
+    key = settings.BREVO_API_KEY
+    if not key or not email_delivery_configured():
+        raise EmailDeliveryError("Email delivery is not configured.")
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(

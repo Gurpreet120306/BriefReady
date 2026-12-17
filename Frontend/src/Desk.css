@@ -108,6 +108,21 @@
 .desk-invite label, .desk-compose label { font-size: .85rem; font-weight: 700; }
 .desk-invite > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .desk-invite input { flex: 1 1 170px; }
+.desk-collaboration, .desk-collaboration-section, .desk-invitation-details, .desk-proposal-form,
+.desk-invitation-details label, .desk-proposal-form label { display: grid; gap: 10px; min-width: 0; }
+.desk-collaboration :is(h3, h4, p, ul), .desk-invitation-details p { margin: 0; }
+.desk-collaboration-section { margin-top: 12px; }
+.desk-collaboration > .desk-collaboration-section { padding-block: 14px; border-top: 1px solid var(--line); }
+.desk-shared-heading { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.desk-shared-brief, .desk-proposal-list p { white-space: pre-wrap; }
+.desk-proposal-form { max-width: 44rem; }
+.desk-proposal-form > button { justify-self: start; }
+.desk-collaboration :is(select, textarea), .desk-invitation-details input {
+    min-width: 0; max-width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--field-line);
+    border-radius: var(--control-radius); background: var(--field); color: var(--ink);
+}
+.desk-proposal-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.desk-proposal-list > li { display: grid; gap: 6px; padding: 10px; background: var(--paper); border-radius: var(--control-radius); }
 
 .desk-messages { display: grid; }
 .desk-messages header { display: flex; align-items: flex-start; gap: 10px; }
@@ -169,6 +184,7 @@
 .desk-live-notice button { width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: var(--control-radius); color: var(--muted); background: transparent; }
 .desk-live-notice button:hover { color: var(--red); background: var(--rose); }
 #desk-messages { scroll-margin-block: 16px; }
+#desk-invite { scroll-margin-block: 80px; }
 
 .desk-code-form { display: grid; gap: 6px; padding: 8px; margin-top: 5px; border-top: 1px solid var(--line); }
 .desk-code-form p { margin: 0; color: var(--red); }

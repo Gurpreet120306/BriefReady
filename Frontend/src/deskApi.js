@@ -98,6 +98,13 @@ export function readDeskWorkspace(payload) {
 
     return {
         version: data.version ?? payload.version ?? data.brief?.version ?? data.project?.version,
+        owner: payload.owner,
+        brief: data.brief,
+        sharedBrief: data.shared_brief,
+        members,
+        items: asList(data.items),
+        changes: asList(data.changes),
+        answers: asList(data.answers),
         developers: [...developers.values()],
         clients: members.filter(({ role }) => role === "client"),
         messages,

@@ -5,6 +5,7 @@ import { Link, useLocation, useOutletContext, useSearchParams } from "react-rout
 import { useAuth } from "./authContext";
 import { availabilityFor, clientAvailability, deskRequest, presenceHeartbeat, presenceText, setTabPresence, sameAccount } from "./deskApi";
 import ProjectPicker from "./ProjectPicker";
+import SharedProject, { ProjectInvitation, SharedProgress } from "./SharedProject";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
 import { useDeskLive } from "./useDeskLive";
@@ -17,10 +18,12 @@ const views = [
     ["todo", "To do", "list-check"],
     ["history", "History", "clock-history"],
     ["messages", "Messages", "chat-left-text"],
+    ["shared", "Shared project", "people-fill"],
 ];
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const initialBrief = { brief: null, briefError: "" };
+const invitationCode = /^([\da-f]{24})\.([\w-]{20,100})$/i;
 
 function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
@@ -75,14 +78,25 @@ export default function Desk() {
     const [codeError, setCodeError] = useState("");
     const [projects, setProjects] = useState(null);
     const [error, setError] = useState("");
+    const [joining, setJoining] = useState(false);
+    const joinLock = useRef(false);
+    const [projectListRevision, setProjectListRevision] = useState(0);
 
     useEffect(() => {
         const controller = new AbortController();
         async function loadProjects() {
             try {
                 const records = new Map();
+                let endpoint = "workspace";
                 for (let page = 1; ; page++) {
-                    const result = await deskRequest(`briefs?page=${page}`, { signal: controller.signal });
+                    let result;
+                    try {
+                        result = await deskRequest(`${endpoint}?page=${page}`, { signal: controller.signal });
+                    } catch (failure) {
+                        if (page !== 1 || failure.status !== 404) throw failure;
+                        endpoint = "briefs";
+                        result = await deskRequest(`${endpoint}?page=${page}`, { signal: controller.signal });
+                    }
                     const previousSize = records.size;
                     for (const project of result.items ?? []) records.set(String(project.id), project);
                     if (!result.has_more || records.size === previousSize) break;
@@ -94,31 +108,32 @@ export default function Desk() {
         }
         loadProjects();
         return () => controller.abort();
-    }, []);
+    }, [projectListRevision]);
 
     const view = hash === "#desk-invite" ? "developers"
         : views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
     const openMessages = hash === "#desk-messages";
     const requestedProject = params.get("project");
+    const inviteCode = params.get("invite");
     const projectId = requestedProject || (projects?.some(({ id }) => String(id) === lastProjectId) && lastProjectId)
         || (projects?.[0]?.id == null ? "" : String(projects[0].id));
     const project = projects?.find(({ id }) => String(id) === projectId);
 
     useEffect(() => {
-        if (requestedProject || !projectId) return;
+        if (inviteCode || requestedProject || !projectId) return;
         setParams((current) => {
             const next = new URLSearchParams(current);
             next.set("project", projectId);
             return next;
         }, { replace: true });
-    }, [requestedProject, projectId, setParams]);
+    }, [inviteCode, requestedProject, projectId, setParams]);
 
     useEffect(() => {
         if (hash !== "#desk-invite" || !projectId) return;
         const messages = document.getElementById(hash.slice(1));
         messages?.scrollIntoView({ block: "nearest" });
         messages?.focus({ preventScroll: true });
-    }, [hash, projectId]);
+    }, [hash, projectId, liveDesk.workspace?.owner]);
 
     function changeParam(name, value) {
         setParams((current) => {
@@ -126,6 +141,31 @@ export default function Desk() {
             next.set(name, value);
             return next;
         });
+    }
+
+    async function joinProject(value) {
+        if (joinLock.current) return;
+        const match = value.trim().match(invitationCode);
+        if (!match) {
+            setCodeError("Enter a valid invitation code.");
+            return;
+        }
+        joinLock.current = true;
+        setJoining(true);
+        setCodeError("");
+        try {
+            const [, id, token] = match;
+            await deskRequest(`workspace/${id}/join`, { method: "POST", body: { code: token } });
+            setCode("");
+            setError("");
+            setProjectListRevision((current) => current + 1);
+            setParams({ project: id, view: "shared" }, { replace: true });
+        } catch (failure) {
+            setCodeError(failure.message);
+        } finally {
+            joinLock.current = false;
+            setJoining(false);
+        }
     }
 
     return (
@@ -139,24 +179,38 @@ export default function Desk() {
                     footer={(
                         <form className="desk-code-form" onSubmit={(event) => {
                             event.preventDefault();
+                            if (invitationCode.test(code.trim())) {
+                                joinProject(code);
+                                return;
+                            }
                             const id = projectFromCode(code);
                             setCodeError(id ? "" : "Enter a valid project code.");
                             if (!id) return;
                             changeParam("project", id);
                             setCode("");
                         }}>
-                            <label htmlFor="desk-code">Open by project code</label>
+                            <label htmlFor="desk-code">Project code or invitation code</label>
                             <input id="desk-code" value={code} onChange={(event) => {
                                 setCode(event.target.value);
                                 setCodeError("");
                             }} required />
-                            <button className="button button-secondary" type="submit">Open project</button>
+                            <button className="button button-secondary" type="submit" disabled={joining}>{joining ? "Joining…" : "Open project"}</button>
                             {codeError && <p role="alert">{codeError}</p>}
                         </form>
                     )} />
             </header>
             {error && <p className="desk-error" role="alert">{error}</p>}
-            {projectId ? (
+            {inviteCode ? <section className="dash-card desk-panel">
+                <h2>Join the shared project</h2>
+                <p>Accept this invitation to view the brief, track progress, and participate in project decisions.</p>
+                {codeError && <p role="alert">{codeError}</p>}
+                <div className="brief-actions">
+                    <button className="button button-primary" type="button" disabled={joining}
+                        onClick={() => joinProject(inviteCode)}>{joining ? "Joining…" : "Accept invitation"}</button>
+                    <button className="button button-secondary" type="button" disabled={joining}
+                        onClick={() => { setCodeError(""); setParams({}, { replace: true }); }}>Cancel</button>
+                </div>
+            </section> : projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
                     view={view} openMessages={openMessages} locationKey={locationKey} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
             ) : (
@@ -205,11 +259,14 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
     }
     const [profile, setProfile] = useState(null);
     const [conversation, setConversation] = useState(projectId);
-    const [invite, setInvite] = useState("");
     const busy = useRef(false);
     const mounted = useRef(false);
     const projectPath = `workspace/${encodeURIComponent(projectId)}`;
     const briefPath = `briefs/${encodeURIComponent(projectId)}`;
+    const sameProject = liveDesk.projectId === projectId;
+    const workspace = sameProject ? liveDesk.workspace : null;
+    const actor = String(user.id);
+    const ownsProject = workspace?.owner === actor;
 
     useEffect(() => {
         mounted.current = true;
@@ -217,6 +274,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
     }, []);
 
     useEffect(() => {
+        if (!ownsProject) return;
         const controller = new AbortController();
         let timer;
         async function loadBrief() {
@@ -237,10 +295,8 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
             controller.abort();
             window.clearTimeout(timer);
         };
-    }, [briefPath, reloadBrief]);
+    }, [briefPath, reloadBrief, ownsProject]);
 
-    const sameProject = liveDesk.projectId === projectId;
-    const workspace = sameProject ? liveDesk.workspace : null;
     const sharedError = sameProject ? liveDesk.error : "";
     const now = liveDesk.checkedAt;
     const messages = workspace?.messages ?? [];
@@ -252,8 +308,9 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
     const version = Number(workspace?.version ?? brief?.version);
     const canPost = Boolean(workspace && !sharedError && Number.isInteger(version) && version >= 1);
     const deliverables = brief?.deliverables ?? [];
-    const todoCount = deliverables.filter(({ completed }) => !completed).length;
-    const title = brief?.title || projectTitle;
+    const todoCount = ownsProject && brief ? deliverables.filter(({ completed }) => !completed).length
+        : workspace?.items.filter(({ delivery }) => delivery !== "done").length;
+    const title = brief?.title || workspace?.brief?.title || projectTitle;
     const boardState = useDeliverableBoard(projectId, brief);
 
     async function run(kind, operation, onSuccess, message) {
@@ -294,12 +351,6 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
             next === "online" ? "Live notice posted to project messages." : "Offline notice posted to project messages.");
     }
 
-    function inviteDeveloper(event) {
-        event.preventDefault();
-        if (!invite.trim()) return;
-        post("invite", { action: "invite", target: invite.trim(), text: invite.trim() }, () => setInvite(""), "Invitation requested.");
-    }
-
     function persistDeliverables(nextItems, nextRequirements = brief?.confirmed_requirements ?? [], applyBoardChange) {
         if (!brief?.version || briefError) return;
         run("todo", () => deskRequest(briefPath, {
@@ -309,6 +360,14 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
             setData((current) => current.brief?.version > updated.version ? current : { brief: updated, briefError: "" });
             applyBoardChange?.();
         }, "Checklist changes saved.");
+    }
+
+    function persistBoardStage(index, stage) {
+        const target = brief?.delivery_ids?.[index];
+        if (!target || !canPost) return;
+        post("todo", { action: "progress", target, stage }, ({ brief: updated }) => {
+            setData((current) => current.brief?.version > updated.version ? current : { brief: updated, briefError: "" });
+        }, "Progress updated.");
     }
 
     function showChecklistNotice(message, kind) {
@@ -333,7 +392,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                     {views.map(([id, label]) => (
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined}>
-                            {label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}
+                            {label}{id === "todo" && todoCount != null && <span className="desk-count">{todoCount}</span>}
                         </Link>
                     ))}
                 </nav>
@@ -342,7 +401,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined} onClick={returnToViews}>
                             <Icon name={icon} />
-                            <span>{id === "developers" ? "Developers" : label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}</span>
+                            <span>{id === "developers" ? "Developers" : id === "shared" ? "Shared" : label}{id === "todo" && todoCount != null && <span className="desk-count">{todoCount}</span>}</span>
                         </Link>
                     ))}
                 </nav>
@@ -350,7 +409,8 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
             <div className="desk-context">
                 <div className="desk-context-copy">
                     {title && <h2>{title}</h2>}
-                    <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
+                    {ownsProject ? <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>
+                        : <Link to={`?project=${encodeURIComponent(projectId)}&view=shared`}>View shared brief <Icon name="arrow-up-right" /></Link>}
                 </div>
                 <div className="desk-presence">
                     {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
@@ -372,7 +432,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
             {error && <p className="desk-error" role="alert">{error}</p>}
             {notice && <p className="desk-notice" role="status">{notice}</p>}
             {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
-            {!messagesView && view !== "todo" && <div className="desk-layout">
+            {!messagesView && view !== "todo" && view !== "shared" && <div className="desk-layout">
                 <section className="dash-card desk-panel">
                     {view === "developers" && <div className="desk-panel-body">
                         <h2>Active developers</h2>
@@ -390,11 +450,8 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                                 </li>
                             ))}</ul>
                         ) : <p className="desk-empty">No developers are listed for this project yet.</p>)}
-                        {user.role === "client" && <form className="desk-invite" onSubmit={inviteDeveloper}>
-                            <label htmlFor="desk-invite">Invite a developer</label>
-                            <div><input id="desk-invite" type="email" value={invite} onChange={(event) => setInvite(event.target.value)} placeholder="Developer email" required disabled={!canPost || pending === "invite"} />
-                                <button className="button button-secondary" disabled={!canPost || Boolean(pending)} type="submit">Invite</button></div>
-                        </form>}
+                        {ownsProject && <ProjectInvitation projectId={projectId} role={user.role} disabled={!canPost || Boolean(pending)}
+                            invite={(email, onSuccess) => post("invite", { action: "invite", invite_email: email || null }, onSuccess, "Invitation ready to share.")} />}
                     </div>}
                     {view === "history" && <div className="desk-panel-body">
                         <h2>History</h2>
@@ -403,12 +460,20 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                     </div>}
                 </section>
             </div>}
+            {view === "shared" && <div className="desk-layout">
+                <SharedProject projectId={projectId} workspace={workspace} user={user} pending={Boolean(pending)} canPost={canPost} post={post} />
+            </div>}
             <div className={view === "todo" ? "desk-layout" : undefined} hidden={view !== "todo"}>
-                {briefError && <p className="desk-error" role="alert">{briefError}</p>}
-                {!brief && !briefError && <p role="status">Loading deliverables…</p>}
-                {brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState}
+                {ownsProject && briefError && <p className="desk-error" role="alert">{briefError}</p>}
+                {(!workspace || (ownsProject && !brief)) && !briefError && !sharedError && <p role="status">Loading deliverables…</p>}
+                {ownsProject && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState}
                     saving={pending === "todo"} readOnly={!brief.version || Boolean(briefError || (pending && pending !== "todo"))}
+                    onStageChange={canPost && brief.delivery_ids?.length === deliverables.length ? persistBoardStage : undefined}
                     saveInFlight={busy} persistDeliverables={persistDeliverables} showNotice={showChecklistNotice} />}
+                {workspace && !ownsProject && <div className="dash-card desk-panel">
+                    <SharedProgress items={workspace.items} canUpdate={canPost && user.role === "developer"} pending={Boolean(pending)}
+                        onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
+                </div>}
             </div>
             <div className={messagesView ? "desk-layout desk-messages-view" : "desk-message-dock"} onKeyDown={(event) => {
                 if (event.key === "Escape" && messagesOpen && !event.defaultPrevented) {

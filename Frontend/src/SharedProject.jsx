@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import BriefEmail from "./BriefEmail";
+import ClientQuestionShortlist from "./ClientQuestionShortlist";
+import ProjectDocuments from "./ProjectDocuments";
+import { BOARD_STAGES } from "./boardState";
+import { prioritizeClientQuestions } from "./clientQuestions";
+import { splitBriefRequest } from "./briefClarifications";
+import { questionsForIntake } from "./intakePreferences";
+
+const changeCategories = {
+    scope: "Scope",
+    deadline: "Deadline",
+    responsibility: "Responsibility",
+    acceptance: "Acceptance criteria",
+};
+
+export function ProjectInvitation({ projectId, role, invite, disabled }) {
+    const [email, setEmail] = useState("");
+    const [code, setCode] = useState("");
+    const [copyStatus, setCopyStatus] = useState("");
+    const url = code ? new URL(`/dashboard/desk?invite=${encodeURIComponent(code)}`, window.location.origin).href : "";
+
+    async function copy(value, label) {
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopyStatus(`${label} copied.`);
+        } catch {
+            setCopyStatus("Select and copy the text from the field.");
+        }
+    }
+
+    return <section className="desk-collaboration-section" id="desk-invite" tabIndex={-1}>
+        <h3>Invite a {role === "developer" ? "client" : "developer"}</h3>
+        <form className="desk-invite" onSubmit={(event) => {
+            event.preventDefault();
+            setCopyStatus("");
+            invite(email.trim(), ({ code: token }) => setCode(`${projectId}.${token}`));
+        }}>
+            <label htmlFor="desk-invite-email">Restrict to an email address (optional)</label>
+            <div><input id="desk-invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={disabled} />
+                <button className="button button-secondary" type="submit" disabled={disabled}>Create invitation</button></div>
+        </form>
+        {code && <div className="desk-invitation-details">
+            <p>This invitation can be used once within 48 hours.</p>
+            <label>Invitation link<input readOnly value={url} onFocus={(event) => event.target.select()} /></label>
+            <label>Invitation code<input readOnly value={code} onFocus={(event) => event.target.select()} /></label>
+            <div className="brief-actions">
+                <button className="button button-secondary" type="button" onClick={() => copy(url, "Link")}>Copy link</button>
+                <button className="button button-secondary" type="button" onClick={() => copy(code, "Code")}>Copy code</button>
+            </div>
+            {copyStatus && <p role="status">{copyStatus}</p>}
+        </div>}
+    </section>;
+}
+
+export function SharedProgress({ items, canUpdate, pending, onProgress }) {
+    return <section className="desk-collaboration-section">
+        <h3>Deliverable progress</h3>
+        {items.length ? <ul className="desk-rows">
+            {items.map(({ id, title, delivery }) => <li key={id}>
+                <strong>{title}</strong>
+                {canUpdate ? <select aria-label={`Progress for ${title}`} value={delivery}
+                    disabled={pending} onChange={(event) => onProgress(id, event.target.value)}>
+                    {BOARD_STAGES.map(([stage, label]) => <option key={stage} value={stage}>{label}</option>)}
+                </select> : <span>{BOARD_STAGES.find(([stage]) => stage === delivery)?.[1] ?? "To do"}</span>}
+            </li>)}
+        </ul> : <p>No deliverables have been added.</p>}
+    </section>;
+}
+
+export default function SharedProject({ projectId, workspace, user, pending, canPost, post }) {
+    const [category, setCategory] = useState("scope");
+    const [proposal, setProposal] = useState("");
+    const [topic, setTopic] = useState("");
+    if (!workspace) return <section className="dash-card desk-panel"><p role="status">Waiting for the shared project…</p></section>;
+
+    const actor = String(user.id);
+    const owner = workspace.owner;
+    const memberName = (id) => workspace.members.find((member) => member.id === id)?.name || "Project member";
+    const baseline = workspace.sharedBrief ?? workspace.brief;
+    const { originalRequest, priorAnswers, technicalLevel } = splitBriefRequest(baseline?.original_request ?? "");
+    const approved = workspace.changes.filter(({ status }) => status === "approved");
+    const settledTopics = new Set(approved.map((change) => change.topic).filter(Boolean));
+    const openDecisions = (baseline?.missing_decisions ?? []).filter((decision) => !settledTopics.has(decision.topic));
+    const brief = { ...baseline, agreed_changes: approved, missing_decisions: openDecisions };
+    const questions = prioritizeClientQuestions(
+        questionsForIntake(baseline?.client_questions, technicalLevel).filter((question) => !settledTopics.has(question.related_topic)),
+        [...priorAnswers, ...workspace.answers],
+    );
+    const canUpdate = canPost && (owner === actor || user.role === "developer");
+    return <article className="dash-card desk-panel desk-collaboration">
+        <header className="desk-shared-heading">
+            <div><h2>Shared project</h2><p>Review the brief, track progress, and agree on proposed changes.</p></div>
+            <div className="brief-export-dock">
+                <ProjectDocuments brief={brief} originalRequest={originalRequest} answers={priorAnswers} summary={baseline?.professional_draft} shared />
+                {(owner === actor || user.role === "developer") && <BriefEmail projectId={projectId} brief={brief}
+                    originalRequest={originalRequest} answers={priorAnswers} summary={baseline?.professional_draft} />}
+            </div>
+        </header>
+        {owner === actor && <Link to={`?project=${encodeURIComponent(projectId)}#desk-invite`}>
+            Invite a {user.role === "developer" ? "client" : "developer"}
+        </Link>}
+        <section className="desk-collaboration-section">
+            <h3>{baseline?.title || "Project brief"}</h3>
+            <p className="desk-shared-brief">{baseline?.professional_draft || originalRequest || "No brief summary is available."}</p>
+            {baseline?.confirmed_requirements?.length > 0 && <>
+                <h4>Confirmed scope</h4>
+                <ul>{baseline.confirmed_requirements.map(({ requirement }, index) => <li key={index}>{requirement}</li>)}</ul>
+            </>}
+        </section>
+        <SharedProgress items={workspace.items} canUpdate={canUpdate} pending={pending}
+            onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
+        <section className="desk-collaboration-section">
+            <h3>Proposals and decisions</h3>
+            {openDecisions.length > 0 && <ul>
+                {openDecisions.map(({ topic, description }, index) => <li key={index}><strong>{topic}</strong> · {description}</li>)}
+            </ul>}
+            <form className="desk-proposal-form" onSubmit={(event) => {
+                event.preventDefault();
+                if (!proposal.trim()) return;
+                post("propose", { action: "propose", text: proposal.trim(), category, topic }, () => {
+                    setProposal("");
+                    setTopic("");
+                }, "Proposal submitted for review.");
+            }}>
+                <label>Change type<select value={category} onChange={(event) => setCategory(event.target.value)}>
+                    {Object.entries(changeCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select></label>
+                {openDecisions.length > 0 && <label>Open decision (optional)<select value={topic} onChange={(event) => setTopic(event.target.value)}>
+                    <option value="">New change</option>
+                    {openDecisions.map(({ topic }, index) => <option key={index} value={topic}>{topic}</option>)}
+                </select></label>}
+                <label>Proposed change<textarea value={proposal} onChange={(event) => setProposal(event.target.value)} rows={3}
+                    maxLength={10000} required data-enter-newline /></label>
+                <button type="submit" className="button button-primary" disabled={!canPost || pending || !proposal.trim()}>Propose change</button>
+            </form>
+            <ul className="desk-proposal-list">
+                {[...workspace.changes].reverse().map((change) => {
+                    const reviewable = change.status === "pending" && change.proposer !== actor && (owner === actor || owner === change.proposer);
+                    return <li key={change.id}>
+                        <strong>{changeCategories[change.category] || "Scope"} · {change.status === "approved" ? "Agreed" : change.status === "rejected" ? "Declined" : "Pending review"}</strong>
+                        <p>{change.text}</p>
+                        <small>Proposed by {memberName(change.proposer)}{change.reviewer && ` · Reviewed by ${memberName(change.reviewer)}`}</small>
+                        {reviewable && <div className="brief-actions">
+                            <button type="button" className="button button-primary" disabled={!canPost || pending}
+                                onClick={() => post("review", { action: "review", target: change.id, verdict: "approved" }, undefined, "Change added to the shared brief.")}>Approve</button>
+                            <button type="button" className="button button-secondary" disabled={!canPost || pending}
+                                onClick={() => post("review", { action: "review", target: change.id, verdict: "rejected" }, undefined, "Proposal declined.")}>Decline</button>
+                        </div>}
+                    </li>;
+                })}
+            </ul>
+        </section>
+        <section className="desk-collaboration-section">
+            <ClientQuestionShortlist questions={questions} />
+            <Link to={`?project=${encodeURIComponent(projectId)}&view=messages`}>Ask a question in Messages</Link>
+        </section>
+    </article>;
+}

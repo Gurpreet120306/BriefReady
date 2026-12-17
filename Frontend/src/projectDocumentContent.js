@@ -35,6 +35,9 @@ export function generateProjectDocument(type, brief, originalRequest, answers, s
         ["Answered clarifications", clarificationText(answers)],
         ["Open decisions", decisions],
     ];
+    if (brief.agreed_changes?.length) {
+        sections.push(["Agreed changes", brief.agreed_changes.map(({ category, text }) => `${category}: ${text}`)]);
+    }
     const label = type === "srs" ? "Software Requirements Specification" : "Project brief";
     const slug = (brief.title || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
     const title = brief.title || "Project";

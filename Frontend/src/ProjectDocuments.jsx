@@ -6,7 +6,7 @@ import { API_BASE_URL } from "./briefApi";
 
 import { clarificationText, generateProjectDocument } from "./projectDocumentContent";
 
-export default function ProjectDocuments({ brief, originalRequest, answers, summary }) {
+export default function ProjectDocuments({ brief, originalRequest, answers, summary, shared = false }) {
     const dialog = useRef(null);
     const exportButton = useRef(null);
     const exportOptions = useRef(null);
@@ -158,9 +158,9 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
                 onToggle={(event) => {
                     if (event.currentTarget.matches(":popover-open")) expandFrom(event.currentTarget, exportButton.current);
                 }}>
-                <button type="button" onClick={buildBrief}>
+                {!shared && <button type="button" onClick={buildBrief}>
                     <i className="bi bi-file-earmark-pdf" aria-hidden="true" />Client project brief (AI)
-                </button>
+                </button>}
                 <button type="button" onClick={(event) => openDocument(event, "brief")}>
                     <i className="bi bi-file-earmark-text" aria-hidden="true" />Project brief
                 </button>
@@ -181,7 +181,7 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
                             {documentPreview.warning} This basic PDF contains the editable brief only.
                             <button type="button" disabled={exporting} className="button button-secondary" onClick={buildBrief}>Retry AI generation</button>
                         </div>}
-                        {documentPreview.type === "srs" && (
+                        {!shared && documentPreview.type === "srs" && (
                             <section aria-label="Engineering template" style={{padding:16,background:"var(--rose)",borderRadius:10}}>
                                 <button type="button" className="button button-primary" disabled={generating || exporting} onClick={generateSrs}>Generate SRS from this brief (AI)</button>
                                 <p>Uses the saved editable text and clarifications. Review the draft before sharing.</p>

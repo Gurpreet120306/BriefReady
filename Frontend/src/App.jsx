@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AddPassword from "./AddPassword";
 import AuthProvider from "./AuthProvider";
 import Dashboard from "./Dashboard";
@@ -15,6 +15,20 @@ import Profile from "./Profile";
 import MyProjects from "./MyProjects";
 import RequireSession from "./RequireSession";
 import Register from "./Register";
+import { useAuth } from "./authContext";
+import { pendingInvitation } from "./invitationResume";
+
+function ResumeInvitation() {
+    const { user } = useAuth();
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    useEffect(() => {
+        if (pathname !== "/" || !user) return;
+        const destination = pendingInvitation(true);
+        if (destination) navigate(destination, { replace: true });
+    }, [navigate, pathname, user]);
+    return null;
+}
 
 function submitTextareaOnEnter(event) {
     const field = event.target;
@@ -70,6 +84,7 @@ export default function App() {
     return (
         <BrowserRouter>
             <AuthProvider>
+                <ResumeInvitation />
                 <DeskPresence />
                 <GuidedTour />
                 <PageTransition>

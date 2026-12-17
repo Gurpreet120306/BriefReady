@@ -1,7 +1,8 @@
+import json
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from app.workspace import state, snapshot, reconcile, commit
+from app.workspace import state, snapshot, reconcile, commit, agreed_changes
 
 from app.database import briefs_collection
 from app.schemas.brief import BriefContent, BriefResponse, ProjectPage, ProjectSummary
@@ -13,6 +14,13 @@ professional_drafts = briefs_collection.database["brief_professional_drafts"]
 def serialize_brief(document: dict, professional_draft: str = "") -> BriefResponse:
     document = document.copy()
     document["id"] = str(document.pop("_id"))
+    document["agreed_changes"] = agreed_changes(document)
+    cards = json.loads(state(document)["ui"].get("board", "{}")).get("cards", {})
+    document["delivery_stages"] = {
+        key: card["stage"] for key, card in cards.items()
+        if isinstance(card, dict) and card.get("stage") in ("todo", "progress", "review", "done")
+    }
+    document["delivery_ids"] = [item["id"] for item in state(document)["items"]]
     document.pop("owner_id", None)
     document.pop("workspace", None)
     document.setdefault("professional_draft", professional_draft)
@@ -116,7 +124,6 @@ async def update_brief(
     doc.update(status=status, version=expected_version + 1, updated_at=datetime.now(timezone.utc))
     w = state(doc)
     if "revision" in w["ui"]:
-        import json
         revision = json.loads(w["ui"]["revision"])
         if changes.professional_draft != w["history"][-1]["brief"].get("professional_draft"):
             revision.pop("summary", None)

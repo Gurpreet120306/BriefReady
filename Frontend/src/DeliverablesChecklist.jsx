@@ -4,7 +4,7 @@ import { BOARD_STAGES, itemKeys, normalizedTitle, remapCards, stageFor } from ".
 import "./DeliverableBoard.css";
 
 export default function DeliverablesChecklist({
-    data, briefId, boardState, saving, readOnly = false, saveInFlight, persistDeliverables, showNotice,
+    data, briefId, boardState, saving, readOnly = false, saveInFlight, persistDeliverables, onStageChange, showNotice,
 }) {
     const { board, setBoard, recommendations, deliverableTitles } = boardState;
     const deliverables = data.deliverables || [];
@@ -31,6 +31,10 @@ export default function DeliverablesChecklist({
         const key = keys[index];
         if (!item || stageFor(item, board.cards[key]) === stage) return;
         if (!BOARD_STAGES.some(([value]) => value === stage)) return;
+        if (onStageChange) {
+            onStageChange(index, stage);
+            return;
+        }
         const done = stage === "done";
         if (Boolean(item.completed) !== done) {
             const next = deliverables.map((entry, entryIndex) => entryIndex === index ? { ...entry, completed: done } : entry);

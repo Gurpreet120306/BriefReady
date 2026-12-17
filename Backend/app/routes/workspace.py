@@ -1,21 +1,25 @@
 import asyncio
+import base64
+import binascii
 import hashlib
 import json
 import os
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone
 from typing import Annotated, Literal
 from urllib.parse import quote
 
 import httpx
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field, ConfigDict
-from app.routes.auth import require_user, require_trusted_origin
-from app.repositories.brief_repository import initialize
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from app.routes.auth import require_user, require_trusted_origin, users
+from app.config import settings
+from app.repositories.brief_repository import initialize, serialize_brief
 from app.services.analyzer import analyze_request, AnalysisError
-from app.workspace import projects, state, key, now, uid, commit, snapshot, reconcile
+from app.services.signup_email import deliver_email, email_delivery_configured, EmailDeliveryError
+from app.workspace import projects, state, key, now, uid, commit, snapshot, reconcile, shared_baseline
 
 router = APIRouter(prefix="/workspace", tags=["Project workspace"])
 User = Annotated[dict, Depends(require_user)]
@@ -33,7 +37,11 @@ async def load(pid, user, owner=False):
         raise HTTPException(404)
     legacy = "workspace" not in doc
     await initialize(doc)
-    if legacy:
+    w = state(doc)
+    publish = bool(w["members"]) and "shared_brief" not in w
+    if publish:
+        w["shared_brief"] = shared_baseline(doc)
+    if legacy or publish:
         await commit(doc)
     return doc
 
@@ -42,26 +50,48 @@ def fresh(w):
     return [s["text"] for s in w["suggestions"] if s["fresh"]]
 
 
+@router.get("")
+async def project_list(user: User, page: Annotated[int, Query(ge=1)] = 1):
+    cursor = projects.find({"$or": [
+        {"owner_id": user["_id"]}, {"workspace.members": str(user["_id"])},
+    ]}, {"title": 1}).sort([("updated_at", -1), ("_id", -1)]).skip((page - 1) * 25).limit(26)
+    rows = await cursor.to_list(length=26)
+    return {"items": [{"id": str(row["_id"]), "title": row["title"]} for row in rows[:25]], "has_more": len(rows) > 25}
+
+
 @router.get("/{pid}")
 async def view(pid: str, user: User):
     doc = await load(pid, user)
     w = state(doc)
-    return {**{k:v for k,v in w.items() if k not in ("invites","history")},
-            "history": [{k:v for k,v in h.items() if k not in ("brief","revision")} for h in w["history"]],
-            "brief": {k:v for k,v in doc.items() if k not in ("_id","owner_id","workspace")},
-            "owner": str(doc["owner_id"]), "fresh": fresh(w)}
+    ids = [doc["owner_id"], *(ObjectId(member) for member in w["members"] if ObjectId.is_valid(member))]
+    people = await users.find({"_id": {"$in": ids}}, {"first_name": 1, "last_name": 1, "username": 1, "role": 1}).to_list(length=None)
+    members = [{
+        "id": str(person["_id"]), "role": person.get("role") or "client",
+        "name": " ".join(filter(None, [person.get("first_name"), person.get("last_name")])) or person.get("username", ""),
+    } for person in people]
+    owns_project = doc["owner_id"] == user["_id"]
+    baseline = w.get("shared_brief") or shared_baseline(doc)
+    brief = ({k: v for k, v in doc.items() if k not in ("_id", "owner_id", "workspace")}
+             if owns_project else {**baseline, "version": doc["version"]})
+    fields = ("seq", "items", "comments", "changes", "attachments", "resolutions")
+    result = {field: w[field] for field in fields}
+    if owns_project:
+        result.update(ui=w["ui"], answers=w["answers"], suggestions=w["suggestions"], fresh=fresh(w))
+    return {**result, "members": members, "shared_brief": baseline,
+            "history": [{k: h[k] for k in ("version", "edit", "author", "at")} for h in w["history"]],
+            "brief": brief, "owner": str(doc["owner_id"])}
 
 
 @router.get("/{pid}/history/{index}")
 async def history(pid: str, index: int, user: User):
-    rows = state(await load(pid, user))["history"]
+    rows = state(await load(pid, user, True))["history"]
     if not 0 <= index < len(rows):
         raise HTTPException(404)
     return rows[index]
 
 
 class Input(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class Sync(Input):
@@ -164,10 +194,14 @@ async def ideas(pid: str, body: Ideas, user: User):
 
 
 class Action(Input):
-    action: Literal["invite","remove","comment","propose","review","resolve","dismiss"]
+    action: Literal["invite","remove","comment","propose","review","resolve","dismiss","progress"]
     text: str = Field(default="",max_length=10000)
     target: str = Field(default="",max_length=1000)
     verdict: Literal["approved","rejected"] | None = None
+    category: Literal["scope", "deadline", "responsibility", "acceptance"] = "scope"
+    topic: str = Field(default="", max_length=1000)
+    stage: Literal["todo", "progress", "review", "done"] | None = None
+    invite_email: EmailStr | None = None
     version: int = Field(ge=1)
 
 
@@ -175,10 +209,14 @@ def digest(code):
     return hashlib.sha256(code.encode()).hexdigest()
 
 
+def expired(invite):
+    return invite["expires"].replace(tzinfo=timezone.utc) <= now()
+
+
 @router.post("/{pid}/actions",dependencies=trusted)
 async def action(pid: str, body: Action, user: User):
     op = body.action
-    doc = await load(pid,user,op not in ("comment","propose"))
+    doc = await load(pid,user,op not in ("comment","propose","review","progress"))
     w = state(doc)
     if doc["version"] != body.version:
         raise HTTPException(409,"Reload this brief.")
@@ -190,7 +228,12 @@ async def action(pid: str, body: Action, user: User):
     if op == "invite":
         code = secrets.token_urlsafe(32)
         expiry = now()+timedelta(days=2)
-        w["invites"].append(dict(hash=digest(code), expires=expiry, redeemed_by=None))
+        w["invites"] = [invite for invite in w["invites"] if not invite.get("redeemed_by") and not expired(invite)]
+        if len(w["invites"]) >= 20:
+            raise HTTPException(429, "There are too many outstanding invitations. Wait for one to expire.")
+        role = "client" if user.get("role") == "developer" else "developer"
+        w["invites"].append(dict(hash=digest(code), expires=expiry, redeemed_by=None, role=role,
+                                 email=body.invite_email.lower() if body.invite_email else None))
         result = dict(code=code,expires=expiry)
     elif op == "remove":
         if body.target not in w["members"]:
@@ -199,12 +242,41 @@ async def action(pid: str, body: Action, user: User):
     elif op == "comment":
         w["comments"].append(row)
     elif op == "propose":
-        w["changes"].append(dict(**row, proposer=actor, reviewer=None, status="pending"))
+        if body.topic and body.topic not in {decision["topic"] for decision in (w.get("shared_brief") or shared_baseline(doc))["missing_decisions"]}:
+            raise HTTPException(422, "Choose an open decision from the shared brief.")
+        w["changes"].append(dict(**row, proposer=actor, reviewer=None, status="pending", category=body.category, topic=body.topic))
     elif op == "review":
         change = next((c for c in w["changes"] if c["id"]==body.target and c["status"]=="pending"),None)
-        if not change or not body.verdict or change["version"] != body.version:
-            raise HTTPException(409,"Invalid or stale proposal.")
+        if not change or not body.verdict:
+            raise HTTPException(409,"This proposal is no longer pending.")
+        if change["proposer"] == actor:
+            raise HTTPException(403, "Only another project member can review this proposal.")
+        owner = str(doc["owner_id"])
+        if owner not in (actor, change["proposer"]):
+            raise HTTPException(403, "The project owner must be one of the two parties.")
         change.update(reviewer=actor,status=body.verdict,reviewed_at=now())
+        if body.verdict == "approved":
+            doc["version"] += 1
+            doc["updated_at"] = now()
+            snapshot(doc, actor)
+    elif op == "progress":
+        if user.get("role") != "developer" and user["_id"] != doc["owner_id"]:
+            raise HTTPException(403, "Only a project developer can update progress.")
+        index = next((i for i, item in enumerate(w["items"]) if item["id"] == body.target), -1)
+        if index < 0 or not body.stage:
+            raise HTTPException(422, "Choose a deliverable and a progress stage.")
+        item = doc["deliverables"][index]
+        title = item["title"]
+        occurrence = sum(previous["title"] == title for previous in doc["deliverables"][:index])
+        card_key = json.dumps([title, occurrence], ensure_ascii=False, separators=(",", ":"))
+        board = json.loads(w["ui"].get("board", "{}"))
+        board.setdefault("cards", {}).setdefault(card_key, {})["stage"] = body.stage
+        w["ui"]["board"] = json.dumps(board)
+        item["completed"] = body.stage == "done"
+        doc["version"] += 1
+        doc["updated_at"] = now()
+        reconcile(doc)
+        snapshot(doc, actor)
     elif op == "resolve":
         decision = next((d for d in doc["missing_decisions"] if d["topic"]==body.target),None)
         if not decision:
@@ -223,22 +295,111 @@ async def action(pid: str, body: Action, user: User):
         board.setdefault("dismissed",[]).append(key(suggestion["text"]))
         w["ui"]["board"]=json.dumps(board)
     await commit(doc,body.version)
+    if op == "progress":
+        result["brief"] = serialize_brief(doc)
     return dict(**result,seq=w["seq"])
 
 
+class Join(Input):
+    code: str = Field(min_length=20, max_length=100)
+
+
 @router.post("/{pid}/join",dependencies=trusted)
-async def join(pid: str, body: dict[str,str], user: User):
+async def join(pid: str, body: Join, user: User):
     if not ObjectId.is_valid(pid):
         raise HTTPException(404)
-    match = {"hash":digest(body.get("code","")), "expires":{"$gt":now()}, "redeemed_by":None}
     actor = str(user["_id"])
-    result = await projects.update_one({"_id":ObjectId(pid),"owner_id":{"$ne":user["_id"]},
-        "workspace.invites":{"$elemMatch":match}},
-        {"$set":{"workspace.invites.$.redeemed_by":actor,"workspace.invites.$.redeemed_at":now()},
-         "$addToSet":{"workspace.members":actor},"$inc":{"workspace.seq":1}})
-    if not result.modified_count:
+    code_hash = digest(body.code)
+    doc = await projects.find_one({"_id": ObjectId(pid), "workspace.invites.hash": code_hash})
+    if not doc or doc["owner_id"] == user["_id"]:
         raise HTTPException(404,"Invalid or expired invitation.")
+    await initialize(doc)
+    w = state(doc)
+    if actor in w["members"]:
+        return {"joined": True}
+    invite = next((row for row in w["invites"] if row["hash"] == code_hash), None)
+    if not invite or invite["redeemed_by"] or expired(invite):
+        raise HTTPException(404, "Invalid or expired invitation.")
+    if invite.get("role") and invite["role"] != (user.get("role") or "client"):
+        raise HTTPException(403, f"Sign in as a {invite['role']} to accept this invitation.")
+    if invite.get("email") and invite["email"] != user.get("email", "").lower():
+        raise HTTPException(403, "This invitation was created for a different email address.")
+    w.setdefault("shared_brief", shared_baseline(doc))
+    invite.update(redeemed_by=actor, redeemed_at=now())
+    w["members"].append(actor)
+    await commit(doc)
     return {"joined":True}
+
+
+PDF_BYTES = 3 * 1024 * 1024
+
+
+class BriefEmail(Input):
+    to: EmailStr
+    recipient_name: str = Field(default="", max_length=100, pattern=r"^[^\r\n]*$")
+    sender_name: str = Field(default="", max_length=100, pattern=r"^[^\r\n]*$")
+    reply_to: EmailStr | None = None
+    subject: str = Field(min_length=1, max_length=180, pattern=r"^[^\r\n]+$")
+    message: str = Field(default="", max_length=10000)
+    pdf: str = Field(default="", max_length=4 * ((PDF_BYTES + 2) // 3))
+    file_id: str = Field(default="", max_length=100)
+
+    @model_validator(mode="after")
+    def validate_attachment(self):
+        if bool(self.pdf) == bool(self.file_id):
+            raise ValueError("Attach one PDF.")
+        if self.pdf and not (self.sender_name and self.recipient_name and self.reply_to and self.message):
+            raise ValueError("Complete the sender, recipient, and message fields.")
+        return self
+
+
+@router.post("/{pid}/email", dependencies=trusted)
+async def send_brief_email(pid: str, body: BriefEmail, user: User):
+    doc = await load(pid, user)
+    if user.get("is_guest") or (doc["owner_id"] != user["_id"] and user.get("role") != "developer"):
+        raise HTTPException(403, "Sign in with a full project owner or developer account to send email.")
+    if not email_delivery_configured():
+        raise HTTPException(503, "Email delivery is not configured on this server.")
+    if body.pdf:
+        try:
+            pdf = base64.b64decode(body.pdf, validate=True)
+        except (ValueError, binascii.Error):
+            raise HTTPException(422, "The PDF attachment is invalid.") from None
+    else:
+        attachment = next((row for row in state(doc)["attachments"] if row["id"] == body.file_id), None)
+        if not attachment or attachment["type"] != "application/pdf" or attachment["size"] > PDF_BYTES:
+            raise HTTPException(422, "Attach a project PDF of 3 MB or less.")
+        pdf = await storage("get_object", attachment["key"])
+    if not pdf.startswith(b"%PDF-") or len(pdf) > PDF_BYTES:
+        raise HTTPException(422, "Attach a project PDF of 3 MB or less.")
+
+    reserved = await users.update_one(
+        {"_id": user["_id"], "$or": [
+            {"brief_email_next_at": {"$exists": False}}, {"brief_email_next_at": {"$lte": now()}},
+        ]},
+        {"$set": {"brief_email_next_at": now() + timedelta(seconds=30)}},
+    )
+    if not reserved.matched_count:
+        raise HTTPException(429, "Wait 30 seconds between project emails.")
+
+    recipient = {"email": str(body.to)}
+    if body.recipient_name:
+        recipient["name"] = body.recipient_name
+    sender_name = f"{body.sender_name} via {settings.BREVO_SENDER_NAME}" if body.sender_name else settings.BREVO_SENDER_NAME
+    message = {
+        "sender": {"email": settings.BREVO_SENDER_EMAIL.strip(), "name": sender_name},
+        "to": [recipient], "subject": body.subject,
+        "textContent": body.message or "Hello,\n\nPlease find the project PDF attached for your review.\n\nBest regards,\nBriefReady",
+        "attachment": [{"name": "project-brief.pdf", "content": base64.b64encode(pdf).decode("ascii")}],
+    }
+    if body.reply_to:
+        message["replyTo"] = {"name": body.sender_name, "email": str(body.reply_to)}
+    try:
+        await deliver_email(message)
+    except EmailDeliveryError as error:
+        raise HTTPException(502, str(error)) from None
+    return {"accepted": True}
+
 
 async def storage(method, path, **kwargs):
     bucket = os.getenv("BRIEFREADY_PRIVATE_BUCKET")

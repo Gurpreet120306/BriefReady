@@ -15,5 +15,10 @@ export default function useDeliverableBoard(projectKey, data) {
     const recommendations = [...new Map(recommendationsFor(data ?? {}).map((idea) => [normalizedTitle(idea.title), idea]))]
         .filter(([key]) => !deliverableTitles.has(key) && !board.dismissed.includes(key));
 
-    return { board, setBoard, recommendations, deliverableTitles };
+    const sharedStages = data?.delivery_stages;
+    const cards = { ...board.cards };
+    for (const [key, stage] of Object.entries(sharedStages ?? {})) {
+        cards[key] = { ...cards[key], stage };
+    }
+    return { board: { ...board, cards }, setBoard, recommendations, deliverableTitles };
 }
