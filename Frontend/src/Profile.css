@@ -178,6 +178,13 @@
     }
 }
 
+.profile-field-error { display: block; color: var(--red); font-size: .8rem; font-weight: 400; }
+.profile-fields :is(input, textarea)[aria-invalid="true"],
+.profile-name-editor input[aria-invalid="true"],
+.profile-phone-input:has(input[aria-invalid="true"]) { border-color: var(--red); }
+.profile-phone-input input[aria-invalid="true"] { border: 0; }
+.profile-reload { grid-column: 1 / -1; justify-self: start; }
+
 .profile-password-field { display: grid; gap: 5px; min-width: 0; }
 .profile-password-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 

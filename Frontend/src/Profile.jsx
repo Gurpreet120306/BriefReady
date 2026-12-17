@@ -18,7 +18,18 @@ function todayForDateInput() {
     return `${now.getFullYear()}-${month}-${day}`;
 }
 
-function ProfilePhoneField({ id, label, value, onChange, required = false }) {
+function fieldErrorProps(id, message, hintId) {
+    return {
+        "aria-invalid": message ? true : undefined,
+        "aria-describedby": [hintId, message && `${id}-error`].filter(Boolean).join(" ") || undefined,
+    };
+}
+
+function ProfileFieldError({ id, message }) {
+    return message && <small className="profile-field-error" id={`${id}-error`} role="alert">{message}</small>;
+}
+
+function ProfilePhoneField({ id, name, label, value, onChange, error, required = false }) {
     const [preferredCode, setPreferredCode] = useState("+91");
     const parsed = splitCallingCode(value, preferredCode);
     const { code, number } = preferredCode === "" ? { code: "", number: value } : parsed;
@@ -51,12 +62,13 @@ function ProfilePhoneField({ id, label, value, onChange, required = false }) {
             </label>
             <div className="profile-phone-input">
                 <CallingCodeSelect label={`${label} country calling code`} value={code} onChange={changeCode} />
-                <input id={id} type="tel" inputMode="tel" autoComplete={id === "profile-phone" ? "tel-national" : undefined}
+                <input id={id} name={name} type="tel" inputMode="tel" autoComplete={id === "profile-phone" ? "tel-national" : undefined}
                     maxLength={32} placeholder={code ? "Enter phone number" : "e.g. +91 98765 43210"}
-                    value={number} required={required} pattern={pattern} title={formatHint} aria-describedby={`${id}-hint`}
+                    value={number} required={required} pattern={pattern} title={formatHint} {...fieldErrorProps(id, error, error ? undefined : `${id}-hint`)}
                     onChange={(event) => changeNumber(event.target.value)} />
             </div>
-            <small className="profile-phone-hint" id={`${id}-hint`}>{formatHint}</small>
+            {!error && <small className="profile-phone-hint" id={`${id}-hint`}>{formatHint}</small>}
+            <ProfileFieldError id={id} message={error} />
         </div>
     );
 }
@@ -76,6 +88,9 @@ function ProfileDetails({ user, storageKey }) {
     const [differentWhatsApp, setDifferentWhatsApp] = useState(null);
     const [status, setStatus] = useState("");
     const [error, setError] = useState("");
+    const [fieldErrors, setFieldErrors] = useState({});
+    const [saveConflict, setSaveConflict] = useState(false);
+    const [reloadingProfile, setReloadingProfile] = useState(false);
     const [readingPhoto, setReadingPhoto] = useState(false);
     const photoInput = useRef(null);
     const accountDialog = useRef(null);
@@ -137,7 +152,7 @@ function ProfileDetails({ user, storageKey }) {
         && Object.values(localProfile).some(Boolean));
     const hasEdits = draft !== null || birthDateDraft !== null
         || differentWhatsApp !== null || hasBrowserProfile;
-    const details = draft ?? saved;
+    const details = { ...saved, ...draft };
     const [savedYear, savedMonth, savedDay] = (details.dateOfBirth || "").split("-").map(Number);
     const birthDate = birthDateDraft ?? {
         year: savedYear || "",
@@ -147,16 +162,45 @@ function ProfileDetails({ user, storageKey }) {
 
     function editBirthDate(value) {
         setBirthDateDraft(value);
+        clearFieldError("dateOfBirth");
         setStatus("");
-        setError("");
     }
     const showWhatsApp = differentWhatsApp ?? Boolean(details.whatsapp);
     const name = details.displayName || user?.name || "Guest profile";
 
+    function clearFieldError(field) {
+        setFieldErrors((current) => {
+            if (!(field in current)) return current;
+            const next = { ...current };
+            delete next[field];
+            return next;
+        });
+    }
+
     function update(field, value) {
-        setDraft((current) => ({ ...(current ?? saved), [field]: value }));
+        setDraft((current) => ({ ...current, [field]: value }));
+        clearFieldError(field);
         setStatus("");
-        setError("");
+    }
+
+    async function reloadLatestProfile() {
+        setReloadingProfile(true);
+        try {
+            const latest = await accountRequest(accountId, "profile");
+            setServerProfile(latest);
+            try {
+                saveProfileDetails(storageKey, latest.details);
+            } catch {
+                // The form can still use the latest account details.
+            }
+            setSaveConflict(false);
+            setError("");
+            setStatus("Latest profile loaded. Review your edits before saving.");
+        } catch (reloadError) {
+            setError(reloadError.message || "Could not reload your profile.");
+        } finally {
+            setReloadingProfile(false);
+        }
     }
 
     function finishNameEdit(apply) {
@@ -170,13 +214,16 @@ function ProfileDetails({ user, storageKey }) {
         event.target.value = "";
         if (!file) return;
 
-        setError("");
+        clearFieldError("photo");
         setStatus("");
         setReadingPhoto(true);
         try {
             update("photo", await prepareProfilePhoto(file));
         } catch (photoError) {
-            setError(photoError.name === "Error" ? photoError.message : "This image could not be opened. Choose another photo.");
+            setFieldErrors((current) => ({
+                ...current,
+                photo: photoError.name === "Error" ? photoError.message : "This image could not be opened. Choose another photo.",
+            }));
         } finally {
             setReadingPhoto(false);
         }
@@ -184,7 +231,23 @@ function ProfileDetails({ user, storageKey }) {
 
     async function saveProfile(event) {
         event.preventDefault();
-        if (!hasEdits || readingPhoto || saving || (accountId && !serverProfile)) return;
+        if (!hasEdits || readingPhoto || saving || saveConflict || (accountId && !serverProfile)) return;
+        const form = event.currentTarget;
+        const errors = {};
+        const username = details.username.trim();
+        if (username && !/^[a-z0-9_]{3,40}$/i.test(username)) {
+            errors.username = "Use 3 to 40 letters, numbers, or underscores.";
+        }
+        const email = form.elements.namedItem("contactEmail");
+        if (email.validity.typeMismatch) errors.contactEmail = "Enter a valid email address.";
+        for (const field of ["phone", "whatsapp"]) {
+            const input = form.elements.namedItem(field);
+            if (input?.validity.valueMissing) errors[field] = "Enter your WhatsApp number.";
+            else if (input && (input.validity.patternMismatch || (details[field] && !input.value))) {
+                errors[field] = input.title;
+            }
+        }
+
         let dateOfBirth = details.dateOfBirth;
         if (birthDateDraft) {
             const { year, month, day } = birthDateDraft;
@@ -195,17 +258,22 @@ function ProfileDetails({ user, storageKey }) {
                 const iso = [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
                 if (date.getFullYear() !== year || date.getMonth() !== month - 1
                     || date.getDate() !== day || iso > todayForDateInput()) {
-                    setError("Select a valid month, day, and year for your date of birth.");
-                    return;
+                    errors.dateOfBirth = "Select a valid month, day, and year for your date of birth.";
+                } else {
+                    dateOfBirth = iso;
                 }
-                dateOfBirth = iso;
             }
         }
+        setFieldErrors(errors);
+        setError("");
+        setStatus("");
+        if (Object.keys(errors).length) return;
+
         const next = {
             ...details,
             dateOfBirth,
             displayName: details.displayName.trim(),
-            username: details.username.trim(),
+            username,
             organization: details.organization.trim(),
             bio: details.bio.trim(),
             contactEmail: details.contactEmail.trim(),
@@ -214,8 +282,6 @@ function ProfileDetails({ user, storageKey }) {
         };
 
         setSaving(true);
-        setError("");
-        setStatus("");
         try {
             if (accountId) {
                 const nextProfile = await accountRequest(accountId, "profile", {
@@ -237,7 +303,14 @@ function ProfileDetails({ user, storageKey }) {
             setDifferentWhatsApp(null);
             setStatus(accountId ? "Profile saved to your account." : "Profile saved in this browser.");
         } catch (saveError) {
-            setError(saveError.message || "Could not save your profile. Your edits are still in the form.");
+            if (saveError.fields && Object.keys(saveError.fields).length) {
+                setFieldErrors(saveError.fields);
+            } else {
+                setSaveConflict(saveError.status === 409);
+                setError(saveError.status === 409
+                    ? "Your profile changed in another tab. Reload the latest version to keep editing."
+                    : saveError.message || "Could not save your profile. Your edits are still in the form.");
+            }
         } finally {
             setSaving(false);
         }
@@ -260,14 +333,14 @@ function ProfileDetails({ user, storageKey }) {
 
     return (
         <section className="profile-details" aria-labelledby="profile-name">
-            <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details" inert={saving}>
+            <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details" noValidate inert={saving}>
                 <header className="profile-card-header">
                     <div className="profile-identity">
                         <div className="profile-avatar-control">
                             <input ref={photoInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
                             <button className="profile-avatar-button" type="button" disabled={readingPhoto}
                                 aria-label={readingPhoto ? "Preparing photo" : details.photo ? "Change profile picture" : "Add profile picture"}
-                                aria-describedby="profile-photo-limit" title={details.photo ? "Change profile picture" : "Add profile picture"}
+                                {...fieldErrorProps("profile-photo", fieldErrors.photo, "profile-photo-limit")} title={details.photo ? "Change profile picture" : "Add profile picture"}
                                 onClick={() => photoInput.current?.click()}>
                                 <span className="profile-avatar" aria-hidden="true">
                                     {details.photo ? <img src={details.photo} alt="" /> : <i className="bi bi-person" />}
@@ -275,6 +348,7 @@ function ProfileDetails({ user, storageKey }) {
                                 <span className="profile-camera" aria-hidden="true"><i className="bi bi-camera-fill" /></span>
                             </button>
                             <span id="profile-photo-limit" className="visually-hidden">JPG, PNG, or WebP up to 8 MB.</span>
+                            <ProfileFieldError id="profile-photo" message={fieldErrors.photo} />
                             {readingPhoto && <span className="visually-hidden" role="status">Preparing photo…</span>}
                         </div>
                         <div>
@@ -282,12 +356,12 @@ function ProfileDetails({ user, storageKey }) {
                                 <h2 id="profile-name" className={nameEdit === null ? undefined : "visually-hidden"}>{name}</h2>
                                 {nameEdit === null ? (
                                     <button ref={nameEditButton} type="button" className="icon-button profile-name-edit"
-                                        aria-label="Edit display name" onClick={() => setNameEdit(details.displayName || user?.name || "")}>
+                                        aria-label="Edit display name" {...fieldErrorProps("profile-display-name", fieldErrors.displayName)} onClick={() => setNameEdit(details.displayName || user?.name || "")}>
                                         <i className="bi bi-pencil" aria-hidden="true" />
                                     </button>
                                 ) : (
                                     <div className="profile-name-editor">
-                                        <input aria-label="Display name" placeholder="e.g. Maya Singh" autoComplete="nickname" maxLength={80} autoFocus
+                                        <input aria-label="Display name" {...fieldErrorProps("profile-display-name", fieldErrors.displayName)} placeholder="e.g. Maya Singh" autoComplete="nickname" maxLength={80} autoFocus
                                             value={nameEdit} onChange={(event) => setNameEdit(event.target.value)}
                                             onKeyDown={(event) => {
                                                 if (event.nativeEvent.isComposing || !["Enter", "Escape"].includes(event.key)) return;
@@ -301,6 +375,7 @@ function ProfileDetails({ user, storageKey }) {
                                     </div>
                                 )}
                             </div>
+                            <ProfileFieldError id="profile-display-name" message={fieldErrors.displayName} />
                             <p>{user ? user.email : "Guest profile · Saved in this browser"}</p>
                         </div>
                     </div>
@@ -313,11 +388,12 @@ function ProfileDetails({ user, storageKey }) {
                     <div className="profile-fields">
                         <label htmlFor="profile-username">Username
                             <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                                maxLength={40} placeholder="e.g. maya_singh" value={details.username} onChange={(event) => update("username", event.target.value)} />
+                                maxLength={40} placeholder="e.g. maya_singh" {...fieldErrorProps("profile-username", fieldErrors.username)} value={details.username} onChange={(event) => update("username", event.target.value)} />
+                            <ProfileFieldError id="profile-username" message={fieldErrors.username} />
                         </label>
                         <div className="profile-birth-date">
                             <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
-                                hint="Used when resetting your password." />
+                                hint="Used when resetting your password." error={fieldErrors.dateOfBirth} />
                             {(birthDate.year || birthDate.month || birthDate.day) && (
                                 <button type="button" className="text-link"
                                     onClick={() => editBirthDate({ year: "", month: "", day: "" })}>
@@ -327,8 +403,10 @@ function ProfileDetails({ user, storageKey }) {
                         </div>
                         <div className="profile-organization-row">
                             <label htmlFor="profile-organization">Organization
-                                <input id="profile-organization" autoComplete="organization" maxLength={100} placeholder="e.g. Acme Studio" value={details.organization}
+                                <input id="profile-organization" autoComplete="organization" maxLength={100} placeholder="e.g. Acme Studio"
+                                    value={details.organization} {...fieldErrorProps("profile-organization", fieldErrors.organization)}
                                     onChange={(event) => update("organization", event.target.value)} />
+                                <ProfileFieldError id="profile-organization" message={fieldErrors.organization} />
                             </label>
                             {user?.can_add_password && (
                                 <button type="button" className="button button-secondary profile-password-trigger"
@@ -363,7 +441,8 @@ function ProfileDetails({ user, storageKey }) {
                         </div>
                         <label className="profile-bio" htmlFor="profile-bio">Bio
                             <textarea id="profile-bio" rows={3} maxLength={300} placeholder="Tell us a little about yourself" value={details.bio}
-                                onChange={(event) => update("bio", event.target.value)} />
+                                {...fieldErrorProps("profile-bio", fieldErrors.bio)} onChange={(event) => update("bio", event.target.value)} />
+                            <ProfileFieldError id="profile-bio" message={fieldErrors.bio} />
                         </label>
                     </div>
                     </fieldset>
@@ -371,22 +450,24 @@ function ProfileDetails({ user, storageKey }) {
                         <legend>Contact details</legend>
                         <div className="profile-fields">
                             <label htmlFor="profile-contact-email">Contact email
-                                <input id="profile-contact-email" type="email" autoComplete="email" maxLength={254}
+                                <input id="profile-contact-email" name="contactEmail" type="email" autoComplete="email" maxLength={254}
                                     placeholder={user?.email || "name@example.com"} value={details.contactEmail}
+                                    {...fieldErrorProps("profile-contact-email", fieldErrors.contactEmail)}
                                     onChange={(event) => update("contactEmail", event.target.value)} />
+                                <ProfileFieldError id="profile-contact-email" message={fieldErrors.contactEmail} />
                             </label>
-                            <ProfilePhoneField id="profile-phone" label="Phone number" value={details.phone}
+                            <ProfilePhoneField id="profile-phone" name="phone" label="Phone number" value={details.phone} error={fieldErrors.phone}
                                 onChange={(value) => update("phone", value)} />
                             <label className="profile-whatsapp-toggle">
                                 <input type="checkbox" checked={showWhatsApp} onChange={(event) => {
                                     setDifferentWhatsApp(event.target.checked);
+                                    clearFieldError("whatsapp");
                                     setStatus("");
-                                    setError("");
                                 }} />
                                 I use a different WhatsApp number
                             </label>
-                            {showWhatsApp && <ProfilePhoneField id="profile-whatsapp" label="WhatsApp number"
-                                value={details.whatsapp} required onChange={(value) => update("whatsapp", value)} />}
+                            {showWhatsApp && <ProfilePhoneField id="profile-whatsapp" name="whatsapp" label="WhatsApp number"
+                                value={details.whatsapp} error={fieldErrors.whatsapp} required onChange={(value) => update("whatsapp", value)} />}
                         </div>
                     </fieldset>
                     <div className="profile-form-footer">
@@ -396,11 +477,15 @@ function ProfileDetails({ user, storageKey }) {
                             <button type="button" className="button button-primary" aria-haspopup="dialog"
                                 onClick={(event) => openAccountConfirmation(event, "Delete account")}>Delete account</button>
                         </div>}
-                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving}>{saving ? "Saving…" : "Save profile"}</button>
+                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving || saveConflict}>{saving ? "Saving…" : "Save profile"}</button>
                     </div>
                     {hasBrowserProfile && <p className="profile-message">Select Save profile to copy these browser details to your account.</p>}
                     {status && <p className="profile-message" role="status">{status}</p>}
                     {error && <p className="profile-message profile-error" role="alert">{error}</p>}
+                    {saveConflict && <button type="button" className="button button-secondary profile-reload"
+                        disabled={reloadingProfile} onClick={reloadLatestProfile}>
+                        {reloadingProfile ? "Loading…" : "Reload latest profile"}
+                    </button>}
                 </div>
             </form>
             <dialog ref={passwordDialog} id="profile-password-dialog" className="project-document-dialog profile-password-dialog"

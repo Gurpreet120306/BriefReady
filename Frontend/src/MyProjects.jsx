@@ -1,20 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { useAuth } from "./authContext";
+import { makeProjectCode, projectFromLegacyCode } from "./projectCode";
 import { API_BASE_URL } from "./briefApi";
 import "./MyProjects.css";
 
 const updatedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const filters = [["all", "All projects"], ["draft", "Drafts"], ["final", "Final"]];
+const filters = [["all", "All projects"], ["draft", "Drafts"], ["final", "Final"], ["archived", "Archived"]];
 const PAGE_SIZE = 12;
 
-function ProjectLink({ project, grid }) {
+function readProjectIds(key) {
+    if (!key) return [];
+    try {
+        const pins = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(pins) ? pins.filter((id) => typeof id === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function ProjectCard({ project, grid, code, copyCode }) {
     const title = project.title || "Untitled project";
     const final = project.status === "final";
     const date = new Date(project.updated_at);
     const hasDate = Boolean(project.updated_at) && !Number.isNaN(date.getTime());
 
     return (
-        <Link className={`library-project${grid ? "" : " library-project-row"}`} to={`/dashboard?id=${encodeURIComponent(project.id)}`}>
+        <div className={`library-project${grid ? "" : " library-project-row"}`}>
             <div className="library-preview" aria-hidden="true">
                 <div className="library-paper">
                     <span className="library-paper-icon"><i className="bi bi-file-earmark-text" /></span>
@@ -26,18 +38,36 @@ function ProjectLink({ project, grid }) {
             </div>
             <div className="library-project-copy">
                 <div className="library-project-heading">
-                    <h2>{title}</h2>
+                    <h2><Link className="library-project-link" to={`/dashboard?id=${encodeURIComponent(project.id)}`}>{title}</Link></h2>
                     <span className={`library-status${final ? " is-final" : ""}`}>{final ? "Final" : "Draft"}</span>
+                </div>
+                <div className="library-project-code">
+                    <code>{code}</code>
+                    <button type="button" className="library-copy-code" title="Copy code"
+                        aria-label={`Copy project code for ${title}`} onClick={() => copyCode(code)}>
+                        <i className="bi bi-copy" aria-hidden="true" />
+                    </button>
                 </div>
                 {hasDate && <p>Updated <time dateTime={project.updated_at}>{updatedDate.format(date)}</time></p>}
             </div>
             <i className="bi bi-arrow-up-right library-project-arrow" aria-hidden="true" />
-        </Link>
+        </div>
     );
 }
 
 export default function MyProjects() {
+    const { user } = useAuth();
+    const account = user?.id ?? user?.email;
+    return <ProjectLibrary key={account} pinKey={account == null ? "" : `briefready-project-pins:${account}`}
+        archiveKey={account == null ? "" : `briefready-project-archive:${account}`} />;
+}
+
+function ProjectLibrary({ pinKey, archiveKey }) {
     const { removeHistoryEntry } = useOutletContext();
+    const [pinned, setPinned] = useState(() => readProjectIds(pinKey));
+    const [archived, setArchived] = useState(() => readProjectIds(archiveKey));
+    const [pinnedExpanded, setPinnedExpanded] = useState(true);
+    const [animatePinnedSection, setAnimatePinnedSection] = useState(false);
     const [params, setParams] = useSearchParams();
     const requestedPage = Number(params.get("page") || 1);
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -49,10 +79,13 @@ export default function MyProjects() {
     const [view, setView] = useState("grid");
     const [sort, setSort] = useState("updated");
     const [removing, setRemoving] = useState(false);
-    const [removalError, setRemovalError] = useState("");
+    const [actionError, setActionError] = useState("");
     const [notice, setNotice] = useState("");
     const removalInFlight = useRef(false);
     const heading = useRef(null);
+    const projectLists = useRef(null);
+    const pinMotion = useRef(null);
+    const cardAnimations = useRef([]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -86,6 +119,127 @@ export default function MyProjects() {
         return () => controller.abort();
     }, [attempt]);
 
+    useEffect(() => {
+        function updateLists(event) {
+            if (event.key === pinKey || event.key === null) setPinned(readProjectIds(pinKey));
+            if (event.key === archiveKey || event.key === null) setArchived(readProjectIds(archiveKey));
+        }
+        window.addEventListener("storage", updateLists);
+        return () => window.removeEventListener("storage", updateLists);
+    }, [archiveKey, pinKey]);
+
+    useLayoutEffect(() => {
+        const motion = pinMotion.current;
+        pinMotion.current = null;
+        if (!motion || !projectLists.current) return;
+
+        const cards = Array.from(projectLists.current.querySelectorAll("[data-project-id]"));
+        if (motion.restoreFocus) {
+            const selected = cards.find((card) => card.dataset.projectId === motion.id);
+            (selected?.querySelector(".library-project-pin") || heading.current)?.focus({ preventScroll: true });
+        }
+
+        cardAnimations.current.forEach((animation) => animation.cancel());
+        cardAnimations.current = cards.flatMap((card) => {
+            const previous = motion.positions.get(card.dataset.projectId);
+            if (!previous) return [];
+            const bounds = card.getBoundingClientRect();
+            const x = previous.left - bounds.left;
+            const y = previous.top - bounds.top;
+            const selected = card.dataset.projectId === motion.id;
+            const layer = selected ? { zIndex: 1 } : {};
+
+            if (Math.abs(x) < 1 && Math.abs(y) < 1) {
+                return selected ? [card.animate(
+                    [{ translate: "0 0" }, { translate: "0 -4px" }, { translate: "0 0" }],
+                    { duration: 240, easing: "ease-in-out" },
+                )] : [];
+            }
+
+            return [card.animate(
+                [{ translate: `${x}px ${y}px`, ...layer }, { translate: "0 0", ...layer }],
+                { duration: 320, easing: "cubic-bezier(.25, .8, .25, 1)" },
+            )];
+        });
+    }, [pinned]);
+
+    function savePins(next) {
+        setPinned(next);
+        try {
+            if (pinKey) localStorage.setItem(pinKey, JSON.stringify(next));
+        } catch {
+            // Pins are still available while this page is open.
+        }
+    }
+
+    function togglePinnedSection() {
+        cardAnimations.current.forEach((animation) => animation.cancel());
+        setAnimatePinnedSection(window.matchMedia("(prefers-reduced-motion: no-preference)").matches);
+        setPinnedExpanded((expanded) => !expanded);
+    }
+
+    function togglePin(event, project) {
+        const id = String(project.id);
+        const wasPinned = pins.has(id);
+        const positions = new Map();
+        if (projectLists.current && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+            for (const card of projectLists.current.querySelectorAll("[data-project-id]")) {
+                if (!card.closest("[inert]") && card.getClientRects().length) {
+                    positions.set(card.dataset.projectId, card.getBoundingClientRect());
+                }
+            }
+        }
+        pinMotion.current = { id, positions, restoreFocus: event.currentTarget.matches(":focus-visible") };
+        // Card slides use the final section layout, including any automatic expansion.
+        setAnimatePinnedSection(false);
+
+        if (wasPinned) {
+            const destination = filtered.filter((item) => item === project || !pins.has(String(item.id))).indexOf(project);
+            const destinationPage = Math.floor(destination / PAGE_SIZE) + 1;
+            if (destination >= 0 && destinationPage !== currentPage) goToPage(destinationPage);
+        } else {
+            setPinnedExpanded(true);
+        }
+        savePins(wasPinned ? pinned.filter((pin) => pin !== id) : [...pinned, id]);
+        setNotice(`${project.title || "Untitled project"} ${wasPinned ? "unpinned" : "pinned"}.`);
+    }
+
+    async function copyProjectCode(code) {
+        setActionError("");
+        setNotice("");
+        try {
+            await navigator.clipboard.writeText(code);
+            setNotice("Project code copied.");
+        } catch {
+            setActionError("Could not copy the project code.");
+        }
+    }
+
+    function saveArchive(next) {
+        if (!archiveKey) {
+            setActionError("Could not identify your account for the archive.");
+            return false;
+        }
+        try {
+            localStorage.setItem(archiveKey, JSON.stringify(next));
+        } catch {
+            setActionError("Could not update your archive in this browser.");
+            return false;
+        }
+        setArchived(next);
+        return true;
+    }
+
+    function toggleArchive(event, project) {
+        const id = String(project.id);
+        const current = readProjectIds(archiveKey);
+        const restoring = current.includes(id);
+        setActionError("");
+        if (!saveArchive(restoring ? current.filter((item) => item !== id) : [...current, id])) return;
+        setNotice(`${project.title || "Untitled project"} ${restoring ? "restored" : "archived"}.`);
+        if (event.currentTarget.matches(":focus-visible")) heading.current?.focus({ preventScroll: true });
+    }
+
     function goToPage(next) {
         setParams((current) => {
             const updated = new URLSearchParams(current);
@@ -108,7 +262,7 @@ export default function MyProjects() {
         const restoreFocus = event.currentTarget.matches(":focus-visible");
         removalInFlight.current = true;
         setRemoving(true);
-        setRemovalError("");
+        setActionError("");
         setNotice("");
         try {
             const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(project.id)}`, {
@@ -121,10 +275,15 @@ export default function MyProjects() {
             }
             setLibrary((current) => ({ ...current, projects: current.projects.filter(({ id }) => id !== project.id) }));
             removeHistoryEntry(project.id);
+            const remainingPins = readProjectIds(pinKey).filter((id) => id !== String(project.id));
+            savePins(remainingPins);
+            if (archived.includes(String(project.id))) {
+                saveArchive(readProjectIds(archiveKey).filter((id) => id !== String(project.id)));
+            }
             setNotice(response.status === 404 ? `“${title}” is no longer available.` : `“${title}” was deleted.`);
             if (restoreFocus) heading.current?.focus({ preventScroll: true });
         } catch (failure) {
-            setRemovalError(failure instanceof TypeError ? "Could not connect to BriefReady. Try again." : failure.message);
+            setActionError(failure instanceof TypeError ? "Could not connect to BriefReady. Try again." : failure.message);
         } finally {
             removalInFlight.current = false;
             setRemoving(false);
@@ -132,17 +291,62 @@ export default function MyProjects() {
     }
 
     const search = query.trim().toLowerCase();
+    const codeSearch = search.replaceAll("-", "");
+    const legacyId = projectFromLegacyCode(query);
+    const archivedIds = new Set(archived);
+    const archiveView = filter === "archived";
     const filtered = library.projects.filter((project) => {
         const status = project.status === "final" ? "final" : "draft";
-        return (filter === "all" || filter === status) && (project.title || "").toLowerCase().includes(search);
+        const matchesFilter = archivedIds.has(String(project.id)) ? archiveView : filter === "all" || filter === status;
+        const projectId = String(project.id);
+        return matchesFilter && ((project.title || "").toLowerCase().includes(search)
+            || legacyId === projectId || (codeSearch && makeProjectCode(projectId).replaceAll("-", "").includes(codeSearch)));
     });
+    const pins = new Set(pinned);
     filtered.sort((a, b) => sort === "title"
         ? (a.title || "").localeCompare(b.title || "")
         : (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
-    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const pinnedProjects = archiveView ? [] : filtered.filter(({ id }) => pins.has(String(id)));
+    const otherProjects = archiveView ? filtered : filtered.filter(({ id }) => !pins.has(String(id)));
+    const pageCount = Math.max(1, Math.ceil(otherProjects.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount);
-    const projects = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    const projects = otherProjects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
     const grid = view === "grid";
+
+    function renderProjectList(items, label) {
+        return (
+            <ul className={`library-projects${grid ? " library-grid" : " library-list"}`} aria-label={label}>
+                {items.map((project) => (
+                    <li key={project.id} data-project-id={project.id}>
+                        <ProjectCard project={project} grid={grid} code={makeProjectCode(String(project.id))} copyCode={copyProjectCode} />
+                        {!archiveView && <button type="button" className="library-project-pin"
+                            aria-label={`Pin ${project.title || "Untitled project"}`}
+                            aria-pressed={pins.has(String(project.id))}
+                            title={pins.has(String(project.id)) ? "Unpin project" : "Pin project"}
+                            onClick={(event) => togglePin(event, project)}>
+                            <i className={`bi bi-pin-angle${pins.has(String(project.id)) ? "-fill" : ""}`} aria-hidden="true" />
+                        </button>}
+                        <button type="button" className="library-project-archive"
+                            aria-label={`${archiveView ? "Restore" : "Archive"} ${project.title || "Untitled project"}`}
+                            title={archiveView ? "Restore project" : "Archive project"}
+                            onClick={(event) => toggleArchive(event, project)}>
+                            <i className={`bi bi-${archiveView ? "arrow-counterclockwise" : "archive"}`} aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            className="library-project-remove"
+                            aria-label={`Delete ${project.title || "Untitled project"}`}
+                            title="Delete project"
+                            disabled={removing || !library.complete}
+                            onClick={(event) => removeProject(event, project)}
+                        >
+                            <i className="bi bi-x-lg" aria-hidden="true" />
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        );
+    }
 
     return (
         <main className="workspace-page projects-library">
@@ -151,7 +355,7 @@ export default function MyProjects() {
                 <div className="library-header-actions">
                     <label className="library-search">
                         <i className="bi bi-search" aria-hidden="true" />
-                        <input aria-label="Search projects" type="search" placeholder="Search projects" value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} />
+                        <input aria-label="Search projects by title or code" type="search" placeholder="Search by title or code" value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} />
                     </label>
                     <Link className="library-new" to="/dashboard?new=brief"><i className="bi bi-plus-lg" aria-hidden="true" />New brief</Link>
                 </div>
@@ -183,34 +387,40 @@ export default function MyProjects() {
                     ? <Link to="/login" state={{ returnTo: "/projects" }}>Sign in</Link>
                     : <button type="button" onClick={() => { setError(null); setAttempt((value) => value + 1); }}>Try again</button>}
             </div>}
-            {removalError && <p className="library-message" role="alert">{removalError}</p>}
+            {actionError && <p className="library-message" role="alert">{actionError}</p>}
             {notice && <p className="library-notice" role="status">{notice}</p>}
-            {projects.length > 0 && (
-                <ul className={`library-projects${grid ? " library-grid" : " library-list"}`} aria-label="Your projects">
-                    {projects.map((project) => (
-                        <li key={project.id}>
-                            <ProjectLink project={project} grid={grid} />
-                            <button
-                                type="button"
-                                className="library-project-remove"
-                                aria-label={`Delete ${project.title || "Untitled project"}`}
-                                title="Delete project"
-                                disabled={removing || !library.complete}
-                                onClick={(event) => removeProject(event, project)}
-                            >
-                                <i className="bi bi-x-lg" aria-hidden="true" />
+            <div ref={projectLists} className={`library-project-sections${archiveView ? " library-archive-view" : ""}`}>
+                {pinnedProjects.length > 0 && (
+                    <section className="library-pinned-section" aria-labelledby="library-pinned-title">
+                        <h2 id="library-pinned-title">
+                            <button type="button" className="library-pinned-toggle" aria-expanded={pinnedExpanded}
+                                aria-controls="library-pinned-content" onClick={togglePinnedSection}>
+                                Pinned projects
+                                <i className="bi bi-chevron-down" aria-hidden="true" />
                             </button>
-                        </li>
-                    ))}
-                </ul>
-            )}
+                        </h2>
+                        <div id="library-pinned-content" className="library-pinned-content"
+                            data-expanded={pinnedExpanded} data-animate={animatePinnedSection} inert={!pinnedExpanded}
+                            onTransitionEnd={(event) => {
+                                if (event.target === event.currentTarget && event.propertyName === "grid-template-rows") {
+                                    setAnimatePinnedSection(false);
+                                }
+                            }}>
+                            <div className="library-pinned-viewport">
+                                {renderProjectList(pinnedProjects, "Pinned projects")}
+                            </div>
+                        </div>
+                    </section>
+                )}
+                {projects.length > 0 && renderProjectList(projects, archiveView ? "Archived projects" : pinnedProjects.length ? "Other projects" : "Your projects")}
+            </div>
             {!library.complete && !error && <p className="library-loading" role="status">{library.projects.length ? "Loading more projects…" : "Loading projects…"}</p>}
-            {library.complete && !projects.length && (
+            {library.complete && !filtered.length && (
                 <div className="library-empty">
                     <i className="bi bi-folder2-open" aria-hidden="true" />
-                    <h2>{library.projects.length ? "No matching projects" : "No projects yet"}</h2>
-                    <p>{library.projects.length ? "Try another search or status filter." : "Create a brief to start your first project."}</p>
-                    {!library.projects.length && <Link className="library-new" to="/dashboard?new=brief">Create a brief</Link>}
+                    <h2>{archiveView && !search ? "No archived projects" : library.projects.length ? "No matching projects" : "No projects yet"}</h2>
+                    <p>{archiveView && !search ? "Archived projects can be restored here." : library.projects.length ? "Try another search or status filter." : "Create a brief to start your first project."}</p>
+                    {!archiveView && !library.projects.length && <Link className="library-new" to="/dashboard?new=brief">Create a brief</Link>}
                 </div>
             )}
             {pageCount > 1 && (

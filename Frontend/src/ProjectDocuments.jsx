@@ -3,19 +3,24 @@ import { srsPreview, srsPdf } from "./srsExport";
 import { useEffect, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
 import { API_BASE_URL } from "./briefApi";
-
 import { clarificationText, generateProjectDocument } from "./projectDocumentContent";
+
+const exports = {
+    brief: { action: "Export Brief", title: "AI project brief", icon: "file-earmark-text", endpoint: "build-document" },
+    srs: { action: "Export SRS", title: "AI Software Requirements Specification", icon: "file-earmark-code", endpoint: "srs" },
+};
 
 export default function ProjectDocuments({ brief, originalRequest, answers, summary, shared = false }) {
     const dialog = useRef(null);
     const exportButton = useRef(null);
     const exportOptions = useRef(null);
-    const [documentPreview, setDocumentPreview] = useState(null);
-    const [exporting, setExporting] = useState(false);
-    const [exportError, setExportError] = useState("");
-    const [generating, setGenerating] = useState(false);
     const running = useRef(null);
-    const cached = useRef(null);
+    const [type, setType] = useState("brief");
+    const [preview, setPreview] = useState(null);
+    const [generating, setGenerating] = useState(false);
+    const [exporting, setExporting] = useState(false);
+    const [error, setError] = useState("");
+    const option = exports[type];
 
     useEffect(() => {
         function dismissOutside(event) {
@@ -33,111 +38,80 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
         document.addEventListener("click", dismissOutside);
         document.addEventListener("keydown", dismissOnEscape);
         return () => {
+            running.current?.abort();
             document.removeEventListener("click", dismissOutside);
             document.removeEventListener("keydown", dismissOnEscape);
         };
     }, []);
 
-    async function generateSrs() {
-        if (generating || exporting) return;
-        const controller = new AbortController();
-        running.current = controller;
-        setGenerating(true);
-        setExportError("");
-        try {
-            if (!brief.id) throw new Error("Save the project first.");
-            const response = await fetch(API_BASE_URL + "/api/v1/briefs/" + encodeURIComponent(brief.id) + "/srs", {
-                method:"POST", credentials:"include", signal:controller.signal,
-                headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({summary,version:brief.version,original:originalRequest || "",
-                    clarifications:clarificationText(answers.filter(a=>!["Requested brief changes","Current project brief"].includes(a.question))).join("\n")}),
-            });
-            const data = await response.json().catch(()=>null);
-            if (!response.ok || !data?.functions?.length) throw new Error(typeof data?.detail==="string" ? data.detail : "Check the SRS service and project length.");
-            if (!controller.signal.aborted) setDocumentPreview(srsPreview(data,brief));
-        } catch(error) {
-            if (!controller.signal.aborted) setExportError(error.message);
-        } finally {
-            if (running.current === controller) setGenerating(false);
-        }
-    }
-
-    async function buildBrief(event) {
-        const origin = event.currentTarget.getBoundingClientRect();
-        exportOptions.current?.hidePopover();
+    async function generate(nextType) {
         running.current?.abort();
         const controller = new AbortController();
         running.current = controller;
-        setDocumentPreview(null);
-        setExportError("");
+        setType(nextType);
+        setPreview(null);
+        setError("");
         setGenerating(true);
-        showDialogFrom(dialog.current, event.currentTarget, origin);
         try {
-            if (!brief.id) throw new Error("Save a project before creating a client project brief.");
-            const body = JSON.stringify({
-                summary, version: brief.version, original: originalRequest || "",
-                clarifications: clarificationText(answers.filter(a => !["Requested brief changes", "Current project brief"].includes(a.question))).join("\n"),
+            if (!brief.id) throw new Error("Save the project before exporting a document.");
+            const endpoint = exports[nextType].endpoint;
+            const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(brief.id)}/${endpoint}`, {
+                method: "POST", credentials: "include", signal: controller.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    summary, version: brief.version, original: originalRequest || "",
+                    clarifications: clarificationText(answers.filter(({ question }) =>
+                        !["Requested brief changes", "Current project brief"].includes(question))).join("\n"),
+                }),
             });
-            const key = "briefready-client:" + brief.id;
-            if (cached.current?.source === key + body) {
-                setDocumentPreview(cached.current.preview);
-                return;
-            }
-            const response = await fetch(API_BASE_URL + "/api/v1/briefs/" + encodeURIComponent(brief.id) + "/build-document", {
-                method: "POST", credentials: "include", headers: {"Content-Type":"application/json"},
-                body, signal: controller.signal,
-            });
-            const doc = await response.json().catch(() => null);
+            const data = await response.json().catch(() => null);
             if (controller.signal.aborted) return;
-            if ([429,502,503,504].includes(response.status) && summary?.trim()) {
-                const basic = basicPreview(brief, summary);
-                basic.warning = typeof doc?.detail === "string" ? doc.detail : "Build service unavailable (HTTP " + response.status + ").";
-                setDocumentPreview(basic);
-                return;
+            if (!response.ok || !(nextType === "srs" ? data?.functions?.length : data?.overview?.length)) {
+                throw new Error(typeof data?.detail === "string" ? data.detail : "The AI document could not be generated. Try again.");
             }
-            if (!response.ok || !doc?.overview) throw new Error(typeof doc?.detail === "string" ? doc.detail : "Check your sign-in, brief length and build export API.");
-            const preview = clientPreview(doc, brief.title);
-            cached.current = {source:key + body, preview};
-            setDocumentPreview(preview);
-        } catch (error) {
-            if (controller.signal.aborted) return;
-            if (error instanceof TypeError && summary?.trim()) {
-                const basic = basicPreview(brief, summary);
-                basic.warning = "Could not complete the build export. Check the backend connection.";
-                setDocumentPreview(basic);
-            } else setExportError(error.message || "Unable to generate the client brief.");
+            setPreview(nextType === "srs" ? srsPreview(data, brief) : clientPreview(data, brief.title));
+        } catch (failure) {
+            if (!controller.signal.aborted) setError(failure instanceof TypeError
+                ? "Could not generate the AI document. Check the connection and try again."
+                : failure.message);
         } finally {
-            if (running.current === controller) setGenerating(false);
+            if (running.current === controller) {
+                running.current = null;
+                setGenerating(false);
+            }
         }
     }
 
-    function openDocument(event, type) {
+    function openExport(event, nextType) {
         const origin = event.currentTarget.getBoundingClientRect();
         exportOptions.current?.hidePopover();
-        setExportError("");
-        setDocumentPreview(generateProjectDocument(type, brief, originalRequest, answers, summary));
-        showDialogFrom(dialog.current, event.currentTarget, origin);
+        showDialogFrom(dialog.current, exportButton.current, origin);
+        if (shared) {
+            setType(nextType);
+            setError("");
+            setPreview(generateProjectDocument(nextType, brief, originalRequest, answers, summary));
+            return;
+        }
+        void generate(nextType);
     }
 
-    async function downloadDocument(format) {
+    async function download(format) {
         setExporting(true);
-        setExportError("");
+        setError("");
         try {
-            const file = documentPreview.type === "ai-srs" && format === "pdf" ? await srsPdf(documentPreview)
-                : documentPreview.type === "build" ? await buildPdf(documentPreview)
-                : format === "pdf" ? await createPdf(documentPreview)
-                : format === "docx" ? await createDocx(documentPreview)
-                : new Blob([documentPreview.content], { type: "text/markdown;charset=utf-8" });
+            const file = format === "pdf" ? await (shared ? createPdf(preview) : type === "srs" ? srsPdf(preview) : buildPdf(preview))
+                : format === "docx" ? await createDocx(preview)
+                : new Blob([preview.content], { type: "text/markdown;charset=utf-8" });
             const url = URL.createObjectURL(file);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `${documentPreview.filename}.${format}`;
+            link.download = `${preview.filename}.${format}`;
             document.body.append(link);
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
         } catch {
-            setExportError("The file could not be created. Try downloading it again.");
+            setError("The file could not be created. Try downloading it again.");
         } finally {
             setExporting(false);
         }
@@ -145,7 +119,8 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
 
     return (
         <>
-            <button ref={exportButton} type="button" className="button button-primary project-export-button" popoverTarget="project-export-options" aria-label="Export" title="Export"
+            <button ref={exportButton} type="button" className="button button-primary project-export-button"
+                popoverTarget="project-export-options" aria-label="Export" title="Export" disabled={exporting}
                 onClick={(event) => {
                     if (!exportOptions.current?.matches(":popover-open")) return;
                     event.preventDefault();
@@ -154,53 +129,42 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
                 <i className="bi bi-box-arrow-up" aria-hidden="true" />
                 <span className="expand-button-label" aria-hidden="true">Export</span>
             </button>
-            <div ref={exportOptions} id="project-export-options" className="project-export-options" popover="manual" role="group" aria-label="Export a document"
+            <div ref={exportOptions} id="project-export-options" className="project-export-options" popover="manual"
+                role="group" aria-label="Export a document"
                 onToggle={(event) => {
                     if (event.currentTarget.matches(":popover-open")) expandFrom(event.currentTarget, exportButton.current);
                 }}>
-                {!shared && <button type="button" onClick={buildBrief}>
-                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />Client project brief (AI)
-                </button>}
-                <button type="button" onClick={(event) => openDocument(event, "brief")}>
-                    <i className="bi bi-file-earmark-text" aria-hidden="true" />Project brief
-                </button>
-                <button type="button" onClick={(event) => openDocument(event, "srs")}>
-                    <i className="bi bi-file-earmark-code" aria-hidden="true" />SRS document
-                </button>
+                {Object.entries(exports).map(([key, { action, icon }]) => (
+                    <button key={key} type="button" onClick={(event) => openExport(event, key)}>
+                        <i className={`bi bi-${icon}`} aria-hidden="true" />{action}
+                    </button>
+                ))}
             </div>
-            <dialog ref={dialog} className="project-document-dialog" aria-labelledby="project-document-title" onClose={() => running.current?.abort()} {...dialogDismissal()}>
+            <dialog ref={dialog} className="project-document-dialog" aria-labelledby="project-document-title"
+                onClose={() => running.current?.abort()} {...dialogDismissal()}>
                 <header className="card-heading">
-                    <h2 id="project-document-title">{documentPreview?.label || "Client project brief"}</h2>
-                    <button type="button" className="icon-button" onClick={() => closePopup(dialog.current)} aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
+                    <h2 id="project-document-title">{shared ? preview?.label || "Shared project brief" : option.title}</h2>
+                    <button type="button" className="icon-button" onClick={() => closePopup(dialog.current)}
+                        aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
                 </header>
-                {generating && <p role="status">{documentPreview ? "Generating requirements and acceptance tests…" : "Preparing your client project brief…"}</p>}
-                {!documentPreview && exportError && <p role="alert">{exportError} <button type="button" onClick={buildBrief}>Retry</button></p>}
-                {documentPreview && (
+                {generating && <p role="status">Generating your {option.title}…</p>}
+                {error && <p className="project-download-status" role="alert">{error}</p>}
+                {!preview && error && <button type="button" className="button button-secondary"
+                    onClick={() => generate(type)}>Retry</button>}
+                {preview && (
                     <>
-                        {documentPreview.warning && <div role="alert" style={{padding:12, background:"var(--rose)",borderRadius:8}}>
-                            {documentPreview.warning} This basic PDF contains the editable brief only.
-                            <button type="button" disabled={exporting} className="button button-secondary" onClick={buildBrief}>Retry AI generation</button>
-                        </div>}
-                        {!shared && documentPreview.type === "srs" && (
-                            <section aria-label="Engineering template" style={{padding:16,background:"var(--rose)",borderRadius:10}}>
-                                <button type="button" className="button button-primary" disabled={generating || exporting} onClick={generateSrs}>Generate SRS from this brief (AI)</button>
-                                <p>Uses the saved editable text and clarifications. Review the draft before sharing.</p>
-                                <h3 style={{margin:0}}>Reusable SRS template</h3>
-                                <p style={{margin:"8px 0 12px"}}>15 fillable pages with example requirements, test cases and approval records. Download a copy for your team.</p>
-                                <a className="button button-primary" href={import.meta.env.BASE_URL + "SRS-Template.pdf"} download="SRS-Template.pdf">
-                                    <i className="bi bi-file-earmark-pdf" aria-hidden="true" />Download SRS template
-                                </a>
-                            </section>
-                        )}
-                        {documentPreview.type === "srs" && <h3 style={{margin:"12px 0 0"}}>Current project specification</h3>}
-                        <pre>{documentPreview.content}</pre>
+                        <pre>{preview.content}</pre>
                         <div className="brief-actions">
-                            <button type="button" className="button button-primary" disabled={exporting || generating} onClick={() => downloadDocument("pdf")}>Download PDF</button>
-                            {documentPreview.type !== "build" && <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("docx")}>Download Word (.docx)</button>}
-                            {["srs","ai-srs"].includes(documentPreview.type) && <button type="button" className="button button-secondary" disabled={exporting || generating} onClick={() => downloadDocument("md")}>Download Markdown</button>}
+                            <button type="button" className="button button-primary" disabled={exporting}
+                                onClick={() => download("pdf")}>Download PDF</button>
+                            {type === "srs" && <>
+                                <button type="button" className="button button-secondary" disabled={exporting}
+                                    onClick={() => download("docx")}>Download Word (.docx)</button>
+                                <button type="button" className="button button-secondary" disabled={exporting}
+                                    onClick={() => download("md")}>Download Markdown</button>
+                            </>}
                         </div>
                         {exporting && <p className="project-download-status" role="status">Creating file…</p>}
-                        {exportError && <p className="project-download-status" role="alert">{exportError}</p>}
                     </>
                 )}
             </dialog>
@@ -208,27 +172,12 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
     );
 }
 
-function basicPreview(brief, summary) {
-    return { type:"basic", title:brief.title || "Project brief", label:"Basic project brief", sections:[["Summary",summary]], content:summary, filename:"basic-project-brief" };
-}
-
 async function buildPdf(preview) {
-    const [{default:pdfMake},{default:fonts}] = await Promise.all([
+    const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
         import("pdfmake/build/pdfmake.js"), import("pdfmake/build/vfs_fonts.js"),
     ]);
     pdfMake.addVirtualFileSystem(fonts);
-    for (const compact of [false, true]) {
-        const definition = pdfDefinition(preview, compact);
-        const footer = definition.footer;
-        let pages = 0;
-        definition.footer = (page,total) => {
-            pages = total;
-            return footer(page,total);
-        };
-        const file = await pdfMake.createPdf(definition).getBlob();
-        if (pages === 3) return file;
-    }
-    throw new Error("The brief is too long. Shorten the project summary and try again.");
+    return pdfMake.createPdf(pdfDefinition(preview, true)).getBlob();
 }
 
 function clientPreview(doc, project) {
@@ -242,7 +191,7 @@ function clientPreview(doc, project) {
         "Risks and assumptions", ...doc.risks.map(row=>row.join(" · ")), "Keeping in touch", ...doc.contact,
         "Next steps and sign-off", ...doc.actions
     ].join("\n\n");
-    return {type:"build",label:"Client project brief",doc,name,content,
+    return {type:"build",label:"AI project brief",doc,name,content,
         filename:(name || "Project").replace(/[^\p{L}\p{N}]+/gu,"-").slice(0,64)+"-client-brief"};
 }
 
@@ -296,6 +245,6 @@ function pdfDefinition({doc:d,name},compact=false) {
     return {info:{title:"Project Brief",subject:d.subtitle},pageSize:"A4",pageMargins:[m,70,m,70],
         defaultStyle:{font:"Roboto",fontSize:10.5,color:ink,lineHeight:1.11,fontFeatures:["-liga"]},
         header:n=>n===1?null:{margin:[m,m,m,0],stack:[{text:"Project Brief",bold:true,color:navy,margin:[0,0,0,5]},line]},
-        footer:n=>({margin:[m,4,m,0],stack:[line,{columns:[{text:"Confidential"},{text:"Page "+n+" of 3",alignment:"right"}],color:navy,margin:[0,5,0,0]}]}),
+        footer:(n,total)=>({margin:[m,4,m,0],stack:[line,{columns:[{text:"Confidential"},{text:"Page "+n+" of "+total,alignment:"right"}],color:navy,margin:[0,5,0,0]}]}),
         content};
 }

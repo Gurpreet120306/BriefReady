@@ -581,10 +581,11 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .dashboard-suggestion-options p { margin: 0; }
 
 .dashboard-project-code { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 11px; margin-block: 8px; }
+.dashboard-project-code-actions { display: inline-flex; align-items: center; gap: 7px; }
 .dashboard-project-code code { color: var(--red); background: var(--rose); padding: 4px 8px; border-radius: var(--control-radius); }
 .dashboard-project-code a { color: var(--red); font-weight: 650; }
 
-.brief-export-dock { gap: 8px; }
+.brief-export-dock { flex-wrap: wrap; gap: 8px; }
 .brief-share-dialog { width: min(440px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); color: var(--ink); box-shadow: var(--paper-shadow); }
 .brief-share-dialog::backdrop { background: #30201865; }
 .brief-share-dialog form, .brief-share-dialog label { display: grid; gap: 8px; }
@@ -592,17 +593,18 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .brief-share-dialog select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 6px 10px; background: var(--field); color: var(--ink); }
 .brief-share-dialog .brief-actions { justify-content: flex-end; margin-top: 10px; }
 .brief-email-dialog { width: min(560px, calc(100% - 32px)); }
-.brief-email-dialog textarea, .client-question-shortlist textarea {
-    width: 100%; padding: 9px 10px; resize: vertical; border: 1px solid var(--field-line);
-    border-radius: var(--control-radius); background: var(--field); color: var(--ink);
-}
+.brief-email-dialog textarea { resize: vertical; }
 .client-question-shortlist { display: grid; gap: 8px; margin-block: 16px; }
 .client-question-shortlist :is(h3, ol, p) { margin: 0; }
 .client-question-shortlist ol { padding-inline-start: 22px; }
 .client-question-shortlist li + li { margin-top: 5px; }
 .client-question-shortlist > button { justify-self: start; }
+.client-question-shortlist textarea {
+    width: 100%; padding: 9px 10px; resize: vertical; border: 1px solid var(--field-line);
+    border-radius: var(--control-radius); background: var(--field); color: var(--ink);
+}
 
-.brief-share-dialog input {
+.brief-share-dialog :is(input, textarea) {
     width: 100%;
     min-width: 0;
     min-height: 44px;

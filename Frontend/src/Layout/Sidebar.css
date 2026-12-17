@@ -31,6 +31,8 @@
 .sidebar-primary { display: grid; gap: 5px; }
 .sidebar-primary .sidebar-new-brief { justify-content: flex-start; }
 .sidebar-account { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.sidebar-account-controls { display: flex; align-items: center; gap: 5px; }
+.sidebar-account-controls > .account-profile { flex: 1; }
 .sidebar-link { display: flex; gap: 9px; align-items: center; min-height: 44px; padding: 0 10px; border: 1px solid transparent; color: inherit; font-size: .875rem; font-weight: 650; transition: background-color var(--ease); }
 .sidebar-link:hover { color: var(--ink); background: var(--rose); }
 .sidebar-account-link {
@@ -56,6 +58,7 @@
         block-size: var(--sidebar-control-size);
     }
     .left-sidebar-collapsed .sidebar-account > .sidebar-link { margin-inline: auto; }
+    .left-sidebar-collapsed .sidebar-account-controls { flex-direction: column; }
     .left-sidebar-collapsed .sidebar-primary .sidebar-new-brief { justify-content: center; padding: 0; }
     .left-sidebar-collapsed .sidebar-new-brief span { display: none; }
 }

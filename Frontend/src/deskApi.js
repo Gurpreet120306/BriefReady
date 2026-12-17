@@ -9,6 +9,10 @@ export const presenceText = {
     offline: "[Desk availability] Offline.",
 };
 
+export function isPresenceMessage(text) {
+    return [presenceText.online, presenceText.offline, legacyOnline, presenceHeartbeat].includes(text);
+}
+
 export async function deskRequest(path, { signal, body, method = "GET" } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/v1/${path}`, {
         signal, method, credentials: "include",
@@ -29,6 +33,26 @@ export async function deskRequest(path, { signal, body, method = "GET" } = {}) {
     return result;
 }
 
+export async function listDeskProjects(signal) {
+    const projects = new Map();
+    let endpoint = "workspace";
+    for (let page = 1; ; page++) {
+        let result;
+        try {
+            result = await deskRequest(`${endpoint}?page=${page}`, { signal });
+        } catch (failure) {
+            if (page !== 1 || failure.status !== 404) throw failure;
+            endpoint = "briefs";
+            result = await deskRequest(`${endpoint}?page=${page}`, { signal });
+        }
+        const previousCount = projects.size;
+        for (const project of result.items ?? []) {
+            if (project.id != null) projects.set(String(project.id), project);
+        }
+        if (!result.has_more || projects.size === previousCount) return [...projects.values()];
+    }
+}
+
 const asList = (value) => Array.isArray(value) ? value : [];
 
 function person(value = {}) {
@@ -40,6 +64,7 @@ function person(value = {}) {
         id: String(value?.id ?? value?.user_id ?? value?.account_id ?? ""),
         name: value?.name || value?.display_name || value?.email || "",
         email: value?.email || "",
+        username: value?.username || "",
         role: value?.role || "",
         phone: value?.phone || value?.phone_number || value?.mobile || "",
         photo: value?.avatar_url || value?.photo_url || value?.picture || value?.photo || "",
@@ -47,7 +72,8 @@ function person(value = {}) {
 }
 
 function eventRecord(item, index) {
-    const actor = person(item.author ?? item.actor ?? item.user ?? item.created_by ?? item.by);
+    const source = item.author ?? item.actor ?? item.user ?? item.created_by ?? item.by;
+    const actor = typeof source === "string" && /^[\da-f]{24}$/i.test(source) ? { id: source } : person(source);
     const text = item.text ?? item.message ?? item.comment ?? item.content ?? "";
     return {
         id: String(item.id ?? `event-${index}`),
@@ -96,17 +122,23 @@ export function readDeskWorkspace(payload) {
         .filter(({ id, email, name }) => id || email || name)
         .forEach((member) => developers.set(member.id || member.email || member.name, member));
 
+    const clients = new Map();
+    const listedClients = asList(collaboration.clients ?? data.clients);
+    [...members.filter(({ role }) => role === "client"), ...listedClients.map(person), person(data.client)]
+        .filter(({ id, email, name }) => id || email || name)
+        .forEach((member) => clients.set(member.id || member.email || member.name, { ...member, role: "client" }));
+
     return {
         version: data.version ?? payload.version ?? data.brief?.version ?? data.project?.version,
-        owner: payload.owner,
-        brief: data.brief,
-        sharedBrief: data.shared_brief,
+        owner: payload.owner ?? data.owner,
+        brief: data.brief ?? payload.brief,
+        sharedBrief: data.shared_brief ?? payload.shared_brief,
         members,
-        items: asList(data.items),
-        changes: asList(data.changes),
-        answers: asList(data.answers),
+        items: asList(data.items ?? payload.items),
+        changes: asList(data.changes ?? payload.changes),
+        answers: asList(data.answers ?? payload.answers),
         developers: [...developers.values()],
-        clients: members.filter(({ role }) => role === "client"),
+        clients: [...clients.values()],
         messages,
         events,
     };
@@ -121,7 +153,7 @@ export function sameAccount(first, second) {
 
 export function availabilityFor(messages, account, now) {
     const update = messages.findLast(({ author, text }) =>
-        sameAccount(author, account) && [presenceText.online, presenceText.offline, legacyOnline, presenceHeartbeat].includes(text)
+        sameAccount(author, account) && isPresenceMessage(text)
     );
     if (!update) return "unknown";
     const age = now - Date.parse(update.time);

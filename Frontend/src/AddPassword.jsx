@@ -20,19 +20,24 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
     const challenge = otp.challenge;
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
+    const [codeError, setCodeError] = useState("");
+    const [confirmationError, setConfirmationError] = useState("");
     const [complete, setComplete] = useState(false);
 
     async function submit(event) {
         event.preventDefault();
         if (pending) return;
 
-        const fields = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        setError("");
+        setCodeError("");
+        setConfirmationError("");
         if (challenge && fields.get("password") !== fields.get("confirmation")) {
-            setError("Enter the same password in both fields.");
+            setConfirmationError("Enter the same password in both fields.");
+            form.elements.namedItem("confirmation")?.focus();
             return;
         }
-
-        setError("");
         setPending(true);
         try {
             if (!challenge) {
@@ -52,7 +57,11 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                 }
             }
         } catch (requestError) {
-            setError(requestError.message || "Please try again.");
+            if (challenge && /code.*(?:invalid|expired|incorrect)|(?:invalid|expired|incorrect).*code/i.test(requestError.message)) {
+                setCodeError(requestError.message);
+            } else {
+                setError(requestError.message || "Please try again.");
+            }
         } finally {
             setPending(false);
         }
@@ -78,15 +87,19 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                                 <span>Email verification code<RequiredMark /></span>
                                 <span className="input-wrap">
                                     <input name="code" autoComplete="one-time-code" inputMode="numeric"
-                                        pattern="[0-9]{6}" maxLength={6} placeholder="Enter the 6-digit code" required />
+                                        pattern="[0-9]{6}" maxLength={6} placeholder="Enter the 6-digit code" required
+                                        aria-invalid={codeError ? true : undefined} aria-describedby={codeError ? "password-code-error" : undefined}
+                                        onChange={() => setCodeError("")} />
                                 </span>
+                                {codeError && <small id="password-code-error" className="field-error" role="alert">{codeError}</small>}
                             </label>
                             {!revealing && <>
                             <div className="auth-field">
                                 <label htmlFor="setup-new-password">New BriefReady password<RequiredMark /></label>
                                 <span className="input-wrap">
                                     <input id="setup-new-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password"
-                                        placeholder="At least 8 characters" minLength={8} maxLength={128} required />
+                                        placeholder="At least 8 characters" minLength={8} maxLength={128} required
+                                        onChange={() => setConfirmationError("")} />
                                     <button type="button" className="password-toggle"
                                         aria-label={showPassword ? "Hide new password" : "Show new password"}
                                         onClick={() => setShowPassword((visible) => !visible)}>
@@ -98,8 +111,12 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                                 <span>Confirm password<RequiredMark /></span>
                                 <span className="input-wrap">
                                     <input name="confirmation" type="password" autoComplete="new-password"
-                                        placeholder="Re-enter your password" minLength={8} maxLength={128} required />
+                                        placeholder="Re-enter your password" minLength={8} maxLength={128} required
+                                        aria-invalid={confirmationError ? true : undefined}
+                                        aria-describedby={confirmationError ? "password-confirmation-error" : undefined}
+                                        onChange={() => setConfirmationError("")} />
                                 </span>
+                                {confirmationError && <small id="password-confirmation-error" className="field-error" role="alert">{confirmationError}</small>}
                             </label>
                             </>}
                         </>

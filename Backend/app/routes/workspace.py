@@ -4,6 +4,7 @@ import binascii
 import hashlib
 import json
 import os
+import re
 import secrets
 from datetime import timedelta, timezone
 from typing import Annotated, Literal
@@ -13,7 +14,7 @@ import httpx
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, TypeAdapter, ValidationError, model_validator
 from app.routes.auth import require_user, require_trusted_origin, users
 from app.config import settings
 from app.repositories.brief_repository import initialize, serialize_brief
@@ -64,10 +65,11 @@ async def view(pid: str, user: User):
     doc = await load(pid, user)
     w = state(doc)
     ids = [doc["owner_id"], *(ObjectId(member) for member in w["members"] if ObjectId.is_valid(member))]
-    people = await users.find({"_id": {"$in": ids}}, {"first_name": 1, "last_name": 1, "username": 1, "role": 1}).to_list(length=None)
+    people = await users.find({"_id": {"$in": ids}}, {"first_name": 1, "last_name": 1, "username": 1, "name": 1, "role": 1}).to_list(length=None)
     members = [{
         "id": str(person["_id"]), "role": person.get("role") or "client",
-        "name": " ".join(filter(None, [person.get("first_name"), person.get("last_name")])) or person.get("username", ""),
+        "name": person.get("name") or " ".join(filter(None, [person.get("first_name"), person.get("last_name")])) or person.get("username", ""),
+        "username": person.get("username", ""),
     } for person in people]
     owns_project = doc["owner_id"] == user["_id"]
     baseline = w.get("shared_brief") or shared_baseline(doc)
@@ -226,6 +228,19 @@ async def action(pid: str, body: Action, user: User):
         raise HTTPException(422,"Text required.")
     result = {}
     if op == "invite":
+        email = body.invite_email
+        username = None
+        target = body.target.removeprefix("@")
+        if target and not email:
+            if "@" in target:
+                try:
+                    email = TypeAdapter(EmailStr).validate_python(target)
+                except ValidationError:
+                    raise HTTPException(422, "Enter a valid email address.") from None
+            elif re.fullmatch(r"[A-Za-z0-9_]{3,40}", target):
+                username = target.casefold()
+            else:
+                raise HTTPException(422, "Enter a valid email address or username.")
         code = secrets.token_urlsafe(32)
         expiry = now()+timedelta(days=2)
         w["invites"] = [invite for invite in w["invites"] if not invite.get("redeemed_by") and not expired(invite)]
@@ -233,7 +248,7 @@ async def action(pid: str, body: Action, user: User):
             raise HTTPException(429, "There are too many outstanding invitations. Wait for one to expire.")
         role = "client" if user.get("role") == "developer" else "developer"
         w["invites"].append(dict(hash=digest(code), expires=expiry, redeemed_by=None, role=role,
-                                 email=body.invite_email.lower() if body.invite_email else None))
+                                 email=email.lower() if email else None, username=username))
         result = dict(code=code,expires=expiry)
     elif op == "remove":
         if body.target not in w["members"]:
@@ -324,6 +339,8 @@ async def join(pid: str, body: Join, user: User):
         raise HTTPException(403, f"Sign in as a {invite['role']} to accept this invitation.")
     if invite.get("email") and invite["email"] != user.get("email", "").lower():
         raise HTTPException(403, "This invitation was created for a different email address.")
+    if invite.get("username") and invite["username"] != (user.get("username") or "").casefold():
+        raise HTTPException(403, "This invitation was created for a different username.")
     w.setdefault("shared_brief", shared_baseline(doc))
     invite.update(redeemed_by=actor, redeemed_at=now())
     w["members"].append(actor)

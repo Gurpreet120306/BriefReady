@@ -15,11 +15,9 @@ const changeCategories = {
     acceptance: "Acceptance criteria",
 };
 
-export function ProjectInvitation({ projectId, role, invite, disabled }) {
-    const [email, setEmail] = useState("");
-    const [code, setCode] = useState("");
+export function InvitationDetails({ code }) {
     const [copyStatus, setCopyStatus] = useState("");
-    const url = code ? new URL(`/dashboard/desk?invite=${encodeURIComponent(code)}`, window.location.origin).href : "";
+    const url = new URL(`/dashboard/desk?invite=${encodeURIComponent(code)}`, window.location.origin).href;
 
     async function copy(value, label) {
         try {
@@ -30,18 +28,7 @@ export function ProjectInvitation({ projectId, role, invite, disabled }) {
         }
     }
 
-    return <section className="desk-collaboration-section" id="desk-invite" tabIndex={-1}>
-        <h3>Invite a {role === "developer" ? "client" : "developer"}</h3>
-        <form className="desk-invite" onSubmit={(event) => {
-            event.preventDefault();
-            setCopyStatus("");
-            invite(email.trim(), ({ code: token }) => setCode(`${projectId}.${token}`));
-        }}>
-            <label htmlFor="desk-invite-email">Restrict to an email address (optional)</label>
-            <div><input id="desk-invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={disabled} />
-                <button className="button button-secondary" type="submit" disabled={disabled}>Create invitation</button></div>
-        </form>
-        {code && <div className="desk-invitation-details">
+    return <div className="desk-invitation-details">
             <p>This invitation can be used once within 48 hours.</p>
             <label>Invitation link<input readOnly value={url} onFocus={(event) => event.target.select()} /></label>
             <label>Invitation code<input readOnly value={code} onFocus={(event) => event.target.select()} /></label>
@@ -50,7 +37,23 @@ export function ProjectInvitation({ projectId, role, invite, disabled }) {
                 <button className="button button-secondary" type="button" onClick={() => copy(code, "Code")}>Copy code</button>
             </div>
             {copyStatus && <p role="status">{copyStatus}</p>}
-        </div>}
+    </div>;
+}
+
+export function ProjectInvitation({ projectId, role, invite, disabled }) {
+    const [email, setEmail] = useState("");
+    const [code, setCode] = useState("");
+    return <section className="desk-collaboration-section" id="desk-invite" tabIndex={-1}>
+        <h3>Invite a {role === "developer" ? "client" : "developer"}</h3>
+        <form className="desk-invite" onSubmit={(event) => {
+            event.preventDefault();
+            invite(email.trim(), ({ code: token }) => setCode(token ? `${projectId}.${token}` : ""));
+        }}>
+            <label htmlFor="desk-invite-email">Restrict to an email address (optional)</label>
+            <div><input id="desk-invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={disabled} />
+                <button className="button button-secondary" type="submit" disabled={disabled}>Create invitation</button></div>
+        </form>
+        {code && <InvitationDetails key={code} code={code} />}
     </section>;
 }
 
