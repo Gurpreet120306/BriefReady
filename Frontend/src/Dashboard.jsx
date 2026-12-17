@@ -7,11 +7,14 @@ import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom"
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
 import RequestPreview from "./RequestPreview";
+import BriefApproval from "./BriefApproval";
+import BriefEmail from "./BriefEmail";
 import ShareProjectBrief from "./ShareProjectBrief";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
 import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
 import { API_BASE_URL } from "./briefApi";
+import { deskRequest } from "./deskApi";
 import RequireSession from "./RequireSession";
 import { splitBriefRequest } from "./briefClarifications";
 import { useBriefId } from "./briefHistory";
@@ -428,6 +431,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const deliverables = data.deliverables || [];
     const areaReadiness = readinessByArea(deliverables);
     const keys = useMemo(() => itemKeys(data.deliverables || []), [data.deliverables]);
+    const boardCards = { ...board.cards };
+    for (const [key, stage] of Object.entries(data.delivery_stages ?? {})) {
+        boardCards[key] = { ...boardCards[key], stage };
+    }
     const deliverableTitles = new Set(deliverables.map(({ title }) => normalizedTitle(title)));
     const recommendations = [...new Map(recommendationsFor(data).map((idea) => [normalizedTitle(idea.title), idea]))]
         .filter(([key]) => !deliverableTitles.has(key) && !board.dismissed.includes(key));
@@ -521,8 +528,12 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         if (saveInFlight.current) return;
         const item = deliverables[index];
         const key = keys[index];
-        if (!item || stageFor(item, board.cards[key]) === stage) return;
+        if (!item || stageFor(item, boardCards[key]) === stage) return;
         if (!BOARD_STAGES.some(([value]) => value === stage)) return;
+        if (briefId && data.delivery_ids?.length === deliverables.length) {
+            void persistBoardStage(index, stage);
+            return;
+        }
         const done = stage === "done";
         if (!done) updateBoardCard(key, { stage });
         if (Boolean(item.completed) !== done) {
@@ -605,6 +616,28 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         setBoard((current) => ({ ...current, cards: remapCards(current.cards, deliverables, next, index) }));
         persistDeliverables(next, nextRequirements);
         setEditingIndex(-1);
+    }
+
+    async function persistBoardStage(index, stage) {
+        if (saveInFlight.current || !data.delivery_ids?.[index]) return;
+        saveInFlight.current = true;
+        setSaving(true);
+        try {
+            const result = await deskRequest(`workspace/${encodeURIComponent(briefId)}/actions`, {
+                method: "POST", body: { action: "progress", target: data.delivery_ids[index], stage, version: data.version },
+            });
+            setBrief(result.brief);
+            showNotice("Progress updated.");
+        } catch (failure) {
+            showNotice(failure.message, "error");
+            if (failure.status === 409) {
+                try { setBrief(await deskRequest(`briefs/${encodeURIComponent(briefId)}`)); }
+                catch { /* Keep the current brief if refreshing also fails. */ }
+            }
+        } finally {
+            saveInFlight.current = false;
+            setSaving(false);
+        }
     }
 
     function toggleSuggestion(action, title) {
@@ -711,6 +744,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
             <DecisionGroup kind="unclear" title="Unclear wording" decisions={data.unclear_wording} titleField="quote" detailField="reason" />
             <DecisionGroup kind="missing" title="Missing details" decisions={data.missing_decisions} titleField="topic" detailField="description" />
             {!openCount && <p className="empty-state">No open decisions.</p>}
+            {data.agreed_changes?.length > 0 && <section className="dash-card decision-card">
+                <h2>Agreed changes</h2>
+                <ul>{data.agreed_changes.map(({ category, text }, index) => <li key={index}><strong>{category}</strong> · {text}</li>)}</ul>
+            </section>}
         </>
     );
 
@@ -749,7 +786,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     <DeliverableBoard
                         items={deliverables}
                         keys={keys}
-                        cards={board.cards}
+                        cards={boardCards}
                         optimized={board.optimized}
                         onToggleCard={(key, collapsed) => updateBoardCard(key, { collapsed })}
                         saving={saving}
@@ -900,8 +937,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 <h1>{data.title || "Project brief"}</h1>
                 {briefId && <div className="dashboard-project-code">
                     <span className="field-label">Project code</span>
-                    <code>{makeProjectCode(briefId)}</code>
-                    <button type="button" className="button button-secondary" onClick={() => copyText(makeProjectCode(briefId), "Project code copied.")}>Copy code</button>
+                    <span className="dashboard-project-code-actions">
+                        <code>{makeProjectCode(briefId)}</code>
+                        <button type="button" className="button button-secondary" onClick={() => copyText(makeProjectCode(briefId), "Project code copied.")}>Copy code</button>
+                    </span>
                     <Link to={`/dashboard/desk?project=${encodeURIComponent(briefId)}#desk-invite`}>Invite developer</Link>
                 </div>}
             </header>
@@ -1076,7 +1115,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         </div>}
                     </div>
                     <div className="brief-export-dock">
+                    {briefId && <BriefApproval projectId={briefId} brief={data} summary={briefBody} notify={showNotice} />}
                     <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
+                    {briefId && <BriefEmail projectId={briefId} brief={data} originalRequest={originalRequest}
+                        answers={priorAnswers} summary={briefBody} />}
                     {briefId && <ShareProjectBrief projectId={briefId} brief={data} originalRequest={originalRequest}
                         answers={priorAnswers} summary={briefBody} notify={showNotice} />}
                     </div>

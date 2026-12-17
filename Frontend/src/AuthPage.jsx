@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
 import ResendCodeButton from "./ResendCodeButton";
 import useOtpChallenge from "./useOtpChallenge";
 import BirthDatePicker from "./BirthDatePicker";
 import { authRequest, facebookAuthUrl, githubAuthUrl, googleAuthUrl, xAuthUrl } from "./authApi";
 import { useAuth } from "./authContext";
+import { pendingInvitation, rememberInvitation } from "./invitationResume";
 
 const roles = [
     { value: "client", label: "Client", description: "Post projects and hire developers" },
@@ -61,6 +62,7 @@ function readBirthDate(fields) {
 export default function AuthPage({ mode }) {
     const signup = mode === "register";
     const navigate = useNavigate();
+    const { state } = useLocation();
     const { setUser } = useAuth();
 
     const [role, setRole] = useState("");
@@ -73,6 +75,13 @@ export default function AuthPage({ mode }) {
     const [error, setError] = useState("");
 
     const verifying = Boolean(challengeId);
+    const returnTo = state?.returnTo || pendingInvitation();
+
+    function finishSignIn(startTour = false) {
+        const target = typeof returnTo === "string" && /^\/(?!\/)[^\\]*$/.test(returnTo) ? returnTo : "/";
+        pendingInvitation(true);
+        navigate(target, { replace: true, state: startTour && target === "/" ? { startNewAccountTour: true } : null });
+    }
 
     function renderProvider({ id, icon, label }) {
         const buildLink = providerLinks[id];
@@ -88,7 +97,7 @@ export default function AuthPage({ mode }) {
         );
 
         return buildLink && (!signup || role) ? (
-            <a key={id} className={className} href={buildLink(mode, role)}
+            <a key={id} className={className} href={buildLink(mode, role)} onClick={() => rememberInvitation(returnTo)}
                 aria-label={accessibleName} title={accessibleName}>
                 {content}
             </a>
@@ -108,7 +117,7 @@ export default function AuthPage({ mode }) {
         try {
             const profile = await authRequest("/guest", {});
             setUser(profile);
-            navigate("/", { replace: true });
+            finishSignIn();
         } catch (requestError) {
             setError(requestError.message || "Unable to start a guest session.");
         } finally {
@@ -133,7 +142,7 @@ export default function AuthPage({ mode }) {
 
                 setUser(user);
                 otp.clear();
-                navigate("/", { replace: true, state: { startNewAccountTour: true } });
+                finishSignIn(true);
                 return;
             }
 
@@ -170,7 +179,7 @@ export default function AuthPage({ mode }) {
             });
 
             setUser(user);
-            navigate("/", { replace: true });
+            finishSignIn();
         } catch (requestError) {
             setError(requestError.message || "Please try again.");
         } finally {
@@ -320,7 +329,7 @@ export default function AuthPage({ mode }) {
 
                     <p className="signup-prompt">
                         {signup ? "Already have an account? " : "New to BriefReady? "}
-                        <Link className="text-link" to={signup ? "/login" : "/register"}>
+                        <Link className="text-link" to={signup ? "/login" : "/register"} state={{ returnTo }}>
                             {signup ? "Sign in" : "Sign up"}
                         </Link>
                     </p>

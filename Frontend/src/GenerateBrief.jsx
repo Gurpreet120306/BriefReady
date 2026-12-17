@@ -224,11 +224,15 @@ export default function GenerateBrief() {
                                     {exampleIndex < 0 ? "Use an example" : "Another example"}
                                 </button>
                             </div>
-                            {pending ? <button type="button" className="new-brief-tool" onClick={cancelGeneration}>Cancel generation</button>
-                                : <button type="submit" value="guided" className="button button-primary new-brief-icon-action new-brief-send" aria-label="Send project request to start a guided brief">
-                                    <i className="bi bi-send" aria-hidden="true" />
-                                    <span className="expand-button-label" aria-hidden="true">Send</span>
-                                </button>}
+                            <div className="new-brief-paths">
+                                {pending ? <button type="button" className="button button-secondary" onClick={cancelGeneration}>Cancel generation</button>
+                                    : <>
+                                        <button type="submit" value="guided" className="button button-primary" aria-describedby="guided-path-help">Start guided brief</button>
+                                        <span id="guided-path-help" className="visually-hidden">Answer follow-up questions before reviewing the brief.</span>
+                                        <button type="submit" value="direct" className="button button-secondary" aria-describedby="direct-path-help">Generate now</button>
+                                        <span id="direct-path-help" className="visually-hidden">Create a brief from your request as written.</span>
+                                    </>}
+                            </div>
                         </div>
                         {attachments.length > 0 && (
                             <ul className="brief-attachments" aria-label="Attached files">
@@ -257,10 +261,7 @@ export default function GenerateBrief() {
                     {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
                     {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
                     {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
-                    <div className="new-brief-footnote">
-                        <span>Remove sensitive details before submitting.</span>
-                        <button type="submit" value="direct" className="new-brief-tool" disabled={pending}>Generate directly</button>
-                    </div>
+                    <p className="new-brief-footnote">Remove sensitive details before submitting.</p>
                 </form>
             </div>}
         </div>

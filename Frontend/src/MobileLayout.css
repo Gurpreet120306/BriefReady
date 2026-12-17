@@ -168,7 +168,7 @@
     .library-sort { min-height: 44px; }
     .library-view-picker button { width: 42px; height: 42px; }
     .library-grid .library-preview { aspect-ratio: 2.2; }
-    .library-project-remove { width: 44px; height: 44px; }
+    .projects-library :is(.library-project-pin, .library-project-archive, .library-project-remove) { width: 44px; height: 44px; }
     .library-project-arrow { inset-inline-end: 60px; }
     .library-project-row { padding-inline-end: 62px; }
 
@@ -408,7 +408,7 @@
     .desk-page .desk-view-toolbar > nav:not(.desk-mobile-views) { display: none; }
     .desk-page .desk-view-toolbar .desk-mobile-views {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         grid-auto-flow: row;
     }
     .desk-page .desk-mobile-views > a {
@@ -420,9 +420,8 @@
     }
 
     .desk-page .desk-layout { margin-top: 8px; }
-    .desk-message-dock .desk-messages header { align-items: center; flex-wrap: wrap; }
-    .desk-message-dock .desk-messages header p { display: none; }
-    .desk-message-dock .desk-mobile-conversation-link {
+    .desk-messages header { align-items: center; flex-wrap: wrap; }
+    .desk-messages .desk-mobile-conversation-link {
         display: inline-flex;
         align-items: center;
         min-height: 44px;
@@ -433,6 +432,10 @@
     }
     .desk-page .desk-conversations { scroll-margin-top: 78px; }
     .desk-page .desk-compose > button[type="submit"] { width: 100%; min-height: 44px; }
+}
+
+@media (max-width: 390px) {
+    .desk-page .desk-view-toolbar .desk-mobile-views { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (500px <= width <= 700px) and (orientation: landscape) {

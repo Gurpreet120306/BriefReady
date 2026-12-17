@@ -98,6 +98,9 @@ class BriefResponse(BriefContent):
     version: int = 1
     created_at: datetime
     updated_at: datetime
+    agreed_changes: list[dict[str, str]] = Field(default_factory=list)
+    delivery_stages: dict[str, str] = Field(default_factory=dict)
+    delivery_ids: list[str] = Field(default_factory=list)
 
 
 class ProjectSummary(BaseSchema):

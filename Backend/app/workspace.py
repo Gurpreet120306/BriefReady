@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from datetime import datetime, timezone
 from bson import BSON, ObjectId
 from fastapi import HTTPException
@@ -23,6 +24,23 @@ def state(doc):
         "suggestions": [], "members": [], "invites": [], "comments": [],
         "changes": [], "attachments": [], "resolutions": [],
     })
+
+
+def agreed_changes(doc):
+    return [
+        {"category": row.get("category", "scope"), "text": row["text"]}
+        for row in state(doc)["changes"] if row.get("status") == "approved"
+    ]
+
+
+def shared_baseline(doc):
+    return {
+        field: deepcopy(doc.get(field, default))
+        for field, default in (
+            ("title", ""), ("professional_draft", ""), ("confirmed_requirements", []),
+            ("client_questions", []), ("missing_decisions", []), ("original_request", ""),
+        )
+    }
 
 
 def snapshot(doc, author):

@@ -2,8 +2,6 @@
     --composer-fill: var(--field);
     --composer-edge: var(--field-line);
     --composer-shadow: 0 10px 28px #492b1a12;
-    --send-fill: #a93629;
-    --send-hover: #882c21;
     background: var(--paper);
     color: var(--ink);
 }
@@ -19,7 +17,6 @@
     --composer-fill: #2c211b;
     --composer-edge: #765240;
     --composer-shadow: 0 10px 28px #110c0940;
-    --send-hover: #bf4937;
 }
 
 .workspace-new-brief {
@@ -100,12 +97,6 @@
 
 .new-brief-toolbar .new-brief-icon-action { flex: none; border-color: transparent; }
 
-.new-brief-toolbar .new-brief-send {
-    background: var(--send-fill);
-    color: #fff7ef;
-}
-
-.new-brief-toolbar .new-brief-send:hover { background: var(--send-hover); }
 .new-brief-toolbar .new-brief-attach { background: transparent; color: var(--red); }
 .new-brief-toolbar .new-brief-attach:hover { background: transparent; color: var(--ink); }
 .new-brief-attach > i { font-size: 1.1rem; }
@@ -213,8 +204,16 @@
 .new-brief-helper p { min-width: 0; margin: 0; }
 .new-brief-helper span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .new-brief-form .create-error { margin-block: 10px 0; border-radius: var(--control-radius); }
-.new-brief-footnote { justify-content: center; flex-wrap: wrap; gap: 0 8px; margin-top: 12px; text-align: center; }
-.new-brief-footnote button { font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.new-brief-footnote { justify-content: center; margin: 12px 0 0; text-align: center; }
+.new-brief-toolbar { flex-wrap: wrap; }
+.new-brief-paths {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-inline-start: auto;
+}
+.new-brief-paths .button { padding-inline: 10px; white-space: nowrap; }
 
 @media (prefers-reduced-motion: no-preference) {
     .new-brief-composer { transition: border-color .2s, box-shadow .2s; }
