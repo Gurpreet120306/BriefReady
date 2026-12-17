@@ -9,6 +9,14 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: {
       proxy: {
+        ...(env.BRIEFREADY_API_PROXY_TARGET && env.BRIEFREADY_PROJECTS_PROXY_TARGET
+          ? {
+            "^/api/v1/(briefs|workspace)(?:[/?]|$)": {
+              target: env.BRIEFREADY_PROJECTS_PROXY_TARGET,
+              changeOrigin: true,
+            },
+          }
+          : {}),
         "/api": {
           target: env.BRIEFREADY_API_PROXY_TARGET || "https://briefready-f0nw.onrender.com",
           changeOrigin: true,

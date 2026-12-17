@@ -78,17 +78,21 @@
 .site-nav-with-theme > .nav-theme-toggle {
     grid-column: 4;
     grid-row: 1;
+}
+
+.nav-theme-toggle {
     display: grid;
     place-items: center;
     width: 44px;
     height: 44px;
+    flex: none;
     padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--control-radius);
     background: var(--sheet);
     color: var(--red);
 }
-.site-nav-with-theme > .nav-theme-toggle:hover { background: var(--rose); }
+.nav-theme-toggle:hover { background: var(--rose); }
 
 @media (max-width: 580px) {
     .site-nav.site-nav-with-theme { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; }

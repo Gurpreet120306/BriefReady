@@ -45,7 +45,7 @@ function BirthDateOption({ label, name, options, value, onChange, groupName }) {
     );
 }
 
-export default function BirthDatePicker({ value, onChange, required = false, id, hint }) {
+export default function BirthDatePicker({ value, onChange, required = false, id, hint, error }) {
     const latestYear = new Date().getFullYear();
     const months = calendarMonths.map((label, index) => ({ label, value: index + 1 }));
     const days = Array.from({ length: 31 }, (_, index) => ({ label: index + 1, value: index + 1 }));
@@ -54,7 +54,8 @@ export default function BirthDatePicker({ value, onChange, required = false, id,
     }));
 
     return (
-        <fieldset className="reset-birth-date" aria-describedby={`${id}-hint`}>
+        <fieldset className="reset-birth-date" aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-hint ${id}-error` : `${id}-hint`}>
             <legend>Date of birth{required && <span className="text-link" aria-hidden="true"> *</span>}</legend>
             <div className="reset-birth-date-columns">
                 <BirthDateOption label="Month" name="birth_month" options={months} groupName={id} value={value.month} onChange={(next) => onChange({ ...value, month: next })} />
@@ -62,6 +63,7 @@ export default function BirthDatePicker({ value, onChange, required = false, id,
                 <BirthDateOption label="Year" name="birth_year" options={years} groupName={id} value={value.year} onChange={(next) => onChange({ ...value, year: next })} />
             </div>
             <small id={`${id}-hint`} className="field-hint">{hint}</small>
+            {error && <small id={`${id}-error`} className="field-hint profile-field-error" role="alert">{error}</small>}
         </fieldset>
     );
 }

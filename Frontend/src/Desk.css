@@ -108,6 +108,9 @@
 .desk-invite label, .desk-compose label { font-size: .85rem; font-weight: 700; }
 .desk-invite > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .desk-invite input { flex: 1 1 170px; }
+.desk-invite input[aria-invalid="true"] { border-color: var(--red); }
+.desk-invite-error { margin: 0; color: var(--red); font-size: .85rem; }
+
 
 .desk-messages { display: grid; }
 .desk-messages header { display: flex; align-items: flex-start; gap: 10px; }
@@ -175,8 +178,8 @@
 .desk-code-form label, .desk-conversations small, .desk-compose small { color: var(--muted); font-size: .85rem; }
 .desk-code-form input { min-width: 0; min-height: 42px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--field); }
 .desk-conversations { display: grid; gap: 5px; margin-top: 14px; padding: 10px; background: var(--paper); border-radius: var(--control-radius); }
-.desk-conversations button { text-align: left; min-height: 42px; padding: 5px 8px; background: var(--sheet); color: var(--red); border: 1px solid var(--line); border-radius: var(--control-radius); }
-.desk-conversations button:hover { background: var(--rose); }
+.desk-conversation-choice { text-align: left; min-height: 42px; padding: 5px 8px; background: var(--sheet); color: var(--red); border: 1px solid var(--line); border-radius: var(--control-radius); }
+.desk-conversation-choice:hover { background: var(--rose); }
 .desk-conversation-heading { margin-top: 12px; }
 .desk-conversation-heading small { display: block; color: var(--muted); }
 .desk-header:has(.home-example-picker[data-open="true"]) { position: relative; z-index: 9; }
@@ -186,7 +189,7 @@
 .desk-client-identity { display: flex; align-items: center; gap: 9px; padding-block: 6px; }
 .desk-client-identity > span:last-child { display: grid; gap: 3px; }
 .desk-status-online > span { background: #328147; }
-.desk-conversations button small { display: block; margin-left: 46px; }
+.desk-conversation-choice small { display: block; margin-left: 46px; }
 .desk-profile-link { border: 0; padding: 0; background: none; color: var(--red); font-weight: 700; text-align: left; }
 .desk-profile-link:hover { text-decoration: underline; }
 .desk-profile-dialog { width: min(420px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); color: var(--ink); padding: 20px; }
@@ -206,67 +209,37 @@
 
 .desk-page .desk-mobile-views, .desk-view-start, .desk-mobile-conversation-link { display: none; }
 
-.desk-message-dock {
-    position: fixed;
-    z-index: 12;
-    inset-inline-end: max(16px, env(safe-area-inset-right));
-    inset-block-end: max(16px, env(safe-area-inset-bottom));
+.desk-conversation-choice { position: relative; display: block; padding-inline-end: 48px; }
+.desk-unread-count { color: var(--red); background: var(--rose); white-space: nowrap; }
+.desk-conversation-choice .desk-unread-count { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }
+
+.desk-mention { padding-inline: .2em; border-radius: 4px; color: var(--red); background: var(--rose); }
+.desk-mention-options { display: grid; gap: 3px; padding: 6px; border-top: 1px solid var(--line); }
+.desk-mention-options button {
+    justify-self: stretch;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    min-height: 36px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: var(--sheet);
+    color: var(--ink);
+    text-align: start;
 }
-.desk-message-dock .desk-message-trigger,
-.desk-message-dock .desk-message-close {
-    display: grid;
-    place-items: center;
-    padding: 0;
-}
-.desk-message-dock .desk-message-trigger {
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    box-shadow: var(--paper-shadow);
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .desk-message-dock .desk-message-trigger {
-        transition: translate 200ms ease, box-shadow 200ms ease, transform 160ms ease;
-    }
-    .desk-message-trigger > i {
-        transition: transform 260ms cubic-bezier(.2, .8, .3, 1.3);
-    }
-    .desk-message-dock .desk-message-trigger:hover {
-        translate: 0 -3px;
-        box-shadow: 0 8px 18px color-mix(in srgb, var(--red) 30%, transparent);
-    }
-    .desk-message-trigger:hover > i { transform: scale(1.12) rotate(-7deg); }
-}
-.desk-message-dock .desk-message-close {
-    width: 44px;
-    min-height: 44px;
-    margin-inline-start: auto;
-    flex: none;
-}
-.desk-message-dock .desk-messages {
-    position: absolute;
-    inset-inline-end: 0;
-    inset-block-end: 62px;
-    width: min(400px, calc(100vw - 32px));
-    max-height: min(680px, calc(100dvh - 96px - env(safe-area-inset-bottom)));
-    padding: 16px;
-    overflow: auto;
-    overscroll-behavior: contain;
-    overflow-wrap: anywhere;
-    transform-origin: calc(100% - 26px) calc(100% + 36px);
-    transform: scale(.12);
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: transform 240ms ease-in, opacity 200ms ease, visibility 0s linear 240ms;
-}
-.desk-message-dock .desk-messages[data-open="true"] {
-    transform: scale(1);
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transition: transform 320ms cubic-bezier(.2, .8, .25, 1.08), opacity 180ms ease, visibility 0s;
-}
-@media (prefers-reduced-motion: reduce) {
-    .desk-message-dock .desk-messages[data-open] { transition: none; }
+.desk-mention-options button:is(:hover, :focus-visible) { background: var(--rose); color: var(--red); }
+.desk-message > .desk-approval { display: grid; gap: 7px; min-width: 0; }
+.desk-approval p { overflow-wrap: anywhere; }
+.desk-approval summary { color: var(--red); cursor: pointer; }
+.desk-approval label { display: grid; gap: 4px; font-size: .85rem; }
+.desk-approval textarea {
+    min-width: 0;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--field);
+    color: var(--ink);
 }

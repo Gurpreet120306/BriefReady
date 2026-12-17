@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Outlet, useLocation, useMatch } from "react-router-dom";
 import { useAuth } from "../authContext";
 import { getBriefHistoryKey, readBriefHistory, useBriefId } from "../briefHistory";
+import DeskMessaging from "../DeskMessaging";
 import DeskOnlineNotice from "../DeskOnlineNotice";
 import { useDeskLive } from "../useDeskLive";
 import Sidebar from "./Sidebar";
@@ -10,7 +11,7 @@ import RequireSession from "../RequireSession";
 import "./Layout.css";
 
 export default function Layout() {
-    const { pathname, search } = useLocation();
+    const { pathname, search, hash } = useLocation();
     const newBriefMain = useRef(null);
     const newBriefOpen = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
 
@@ -63,7 +64,9 @@ export default function Layout() {
 
     const lastProjectId = history?.[0]?.id;
     const accountId = String(user?.id ?? user?.email ?? "");
-    const liveProjectId = inDesk ? new URLSearchParams(search).get("project") : activeBriefId || lastProjectId;
+    const params = new URLSearchParams(search);
+    const liveProjectId = inDesk ? params.get("project") : activeBriefId || lastProjectId;
+    const fullMessages = inDesk && hash !== "#desk-invite" && (params.get("view") === "messages" || hash === "#desk-messages");
     const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
     const outletContext = useMemo(() => ({
         recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
@@ -88,6 +91,7 @@ export default function Layout() {
                     </main>
                 ) : <Outlet context={outletContext} />}
             </div>
+            {user && !fullMessages && <DeskMessaging key={accountId} user={user} liveDesk={liveDesk} />}
         </div>
     );
 }

@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useMatch } from "react-router-dom";
 import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
+import ThemeToggle from "../ThemeToggle";
 import "./Sidebar.css";
 
 export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOpen }) {
@@ -80,7 +81,12 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
                     )}
                 </div>
                 <div className="sidebar-account">
-                    {user ? <AccountProfile linkToProfile /> : (
+                    {user ? (
+                        <div className="sidebar-account-controls">
+                            <AccountProfile linkToProfile showThemeToggle={false} />
+                            <ThemeToggle compact />
+                        </div>
+                    ) : (
                         <>
                             <NavLink to="/profile" className="sidebar-link sidebar-account-link" aria-label="Profile">
                                 <i className="bi bi-person" aria-hidden="true" /><span>Profile</span>

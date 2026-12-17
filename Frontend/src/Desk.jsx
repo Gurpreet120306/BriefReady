@@ -1,14 +1,18 @@
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
-import { uploadDeskFile, readDeskAttachment, downloadDeskFile, MAX_DESK_FILE } from "./deskAttachments";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
-import { availabilityFor, clientAvailability, deskRequest, presenceHeartbeat, presenceText, setTabPresence, sameAccount } from "./deskApi";
+import { availabilityFor, clientAvailability, deskRequest, listDeskProjects, presenceHeartbeat, presenceText, setTabPresence } from "./deskApi";
+import { approvalStatus, readApprovalMessage } from "./deskApproval";
+import DeskConversation from "./DeskConversation";
+import DeskUnreadCount from "./DeskUnreadCount";
+import { ClientIdentity, MemberAvatar, MessageTime, Status } from "./DeskPeople";
+import { useConversationUnread } from "./deskUnread";
 import ProjectPicker from "./ProjectPicker";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
 import { useDeskLive } from "./useDeskLive";
-import { projectFromCode } from "./projectCode";
+import { resolveProjectCode } from "./projectCode";
 import "./Dashboard.css";
 import "./Desk.css";
 
@@ -19,57 +23,27 @@ const views = [
     ["messages", "Messages", "chat-left-text"],
 ];
 
-const dateLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const initialBrief = { brief: null, briefError: "" };
 
 function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
 }
 
-function Status({ status }) {
-    const label = { online: "Online", offline: "Offline", unknown: "Status unknown" }[status];
-    return <span className={`desk-status desk-status-${status}`}><span aria-hidden="true" />{label}</span>;
-}
-
-function MemberAvatar({ member }) {
-    const name = member?.name || member?.email || "";
-    const [failedPhoto, setFailedPhoto] = useState("");
-    const photo = typeof member?.photo === "string" && /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(member.photo) ? member.photo : "";
-    return <span className="desk-avatar desk-member-avatar" aria-hidden="true">
-        {photo && photo !== failedPhoto ? <img src={photo} alt="" referrerPolicy="no-referrer"
-            onError={() => setFailedPhoto(photo)} /> : name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || <Icon name="person" />}
-    </span>;
-}
-
-function ClientIdentity({ workspace, checkedAt }) {
-    const messages = workspace?.messages ?? [];
-    const client = workspace?.clients.find((member) => availabilityFor(messages, member, checkedAt) === "online") ?? workspace?.clients[0];
-    return <span className="desk-client-identity">
-        <MemberAvatar member={client} />
-        <span><strong>{client?.name || client?.email || "Project client"}</strong>
-            <Status status={client ? availabilityFor(messages, client, checkedAt) : "unknown"} />
-        </span>
-    </span>;
-}
-
-function ConversationChoice({ id, title, user, liveDesk, onClick }) {
+function ConversationChoice({ id, title, user, liveDesk }) {
     const other = useDeskLive(id === liveDesk.projectId ? null : id, String(user.id ?? user.email ?? ""), 12000);
     const source = id === liveDesk.projectId ? liveDesk : other;
-    return <button type="button" onClick={onClick}>
+    const unread = useConversationUnread(id, user, source.workspace?.messages);
+    return <Link className="desk-conversation-choice" to={`?project=${encodeURIComponent(id)}&view=messages`}>
         <ClientIdentity workspace={source.workspace} checkedAt={source.checkedAt} />
         <small>{title || "Untitled project"}</small>
-    </button>;
-}
-
-function MessageTime({ value }) {
-    if (!value || !Number.isFinite(Date.parse(value))) return null;
-    return <time dateTime={value}>{dateLabel.format(new Date(value))}</time>;
+        <DeskUnreadCount {...unread} />
+    </Link>;
 }
 
 export default function Desk() {
     const { user } = useAuth();
     const { lastProjectId, recentProjects, liveDesk } = useOutletContext();
-    const { hash, key: locationKey } = useLocation();
+    const { hash } = useLocation();
     const [params, setParams] = useSearchParams();
     const [code, setCode] = useState("");
     const [codeError, setCodeError] = useState("");
@@ -80,14 +54,8 @@ export default function Desk() {
         const controller = new AbortController();
         async function loadProjects() {
             try {
-                const records = new Map();
-                for (let page = 1; ; page++) {
-                    const result = await deskRequest(`briefs?page=${page}`, { signal: controller.signal });
-                    const previousSize = records.size;
-                    for (const project of result.items ?? []) records.set(String(project.id), project);
-                    if (!result.has_more || records.size === previousSize) break;
-                }
-                if (!controller.signal.aborted) setProjects([...records.values()]);
+                const records = await listDeskProjects(controller.signal);
+                if (!controller.signal.aborted) setProjects(records);
             } catch {
                 if (!controller.signal.aborted) setError("Could not load your project list.");
             }
@@ -97,8 +65,8 @@ export default function Desk() {
     }, []);
 
     const view = hash === "#desk-invite" ? "developers"
+        : hash === "#desk-messages" ? "messages"
         : views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
-    const openMessages = hash === "#desk-messages";
     const requestedProject = params.get("project");
     const projectId = requestedProject || (projects?.some(({ id }) => String(id) === lastProjectId) && lastProjectId)
         || (projects?.[0]?.id == null ? "" : String(projects[0].id));
@@ -139,26 +107,36 @@ export default function Desk() {
                     footer={(
                         <form className="desk-code-form" onSubmit={(event) => {
                             event.preventDefault();
-                            const id = projectFromCode(code);
-                            setCodeError(id ? "" : "Enter a valid project code.");
-                            if (!id) return;
-                            changeParam("project", id);
+                            if (projects === null && !error) {
+                                setCodeError("Wait for the project list to load, then try again.");
+                                return;
+                            }
+                            const result = resolveProjectCode(code, projects ?? []);
+                            if (!result.id) {
+                                setCodeError(projects === null ? error : result.error);
+                                return;
+                            }
+                            setCodeError("");
+                            changeParam("project", result.id);
                             setCode("");
                         }}>
                             <label htmlFor="desk-code">Open by project code</label>
-                            <input id="desk-code" value={code} onChange={(event) => {
-                                setCode(event.target.value);
-                                setCodeError("");
-                            }} required />
+                            <input id="desk-code" value={code} placeholder="ah4-39i-wud"
+                                autoCapitalize="none" autoComplete="off" spellCheck={false}
+                                aria-invalid={codeError ? true : undefined} aria-describedby={codeError ? "desk-code-error" : undefined}
+                                onChange={(event) => {
+                                    setCode(event.target.value);
+                                    setCodeError("");
+                                }} required />
                             <button className="button button-secondary" type="submit">Open project</button>
-                            {codeError && <p role="alert">{codeError}</p>}
+                            {codeError && <p id="desk-code-error" role="alert">{codeError}</p>}
                         </form>
                     )} />
             </header>
             {error && <p className="desk-error" role="alert">{error}</p>}
             {projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
-                    view={view} openMessages={openMessages} locationKey={locationKey} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
+                    view={view} recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <p role="status">Loading projects…</p> : <>
@@ -172,7 +150,7 @@ export default function Desk() {
     );
 }
 
-function DeskProject({ projectId, projectTitle, user, view, openMessages, locationKey, recentProjects, liveDesk, projects }) {
+function DeskProject({ projectId, projectTitle, user, view, recentProjects, liveDesk, projects }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
@@ -180,21 +158,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
     const [error, setError] = useState("");
     const developerDialog = useRef(null);
     const viewStart = useRef(null);
-    const messagesTrigger = useRef(null);
-    const messagesPanel = useRef(null);
-    const [messagesOverride, setMessagesOverride] = useState(null);
     const messagesView = view === "messages";
-    const messagesOpen = !messagesView && (messagesOverride?.locationKey === locationKey ? messagesOverride.open : openMessages);
-    const showConversation = messagesView || messagesOpen;
-
-    function toggleMessages() {
-        if (messagesOpen) messagesTrigger.current?.focus();
-        setMessagesOverride({ locationKey, open: !messagesOpen });
-    }
-
-    useEffect(() => {
-        if (messagesOpen) messagesPanel.current?.focus({ preventScroll: true });
-    }, [messagesOpen]);
 
     function returnToViews() {
         if (!window.matchMedia("(max-width: 700px)").matches) return;
@@ -204,8 +168,8 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
         }
     }
     const [profile, setProfile] = useState(null);
-    const [conversation, setConversation] = useState(projectId);
     const [invite, setInvite] = useState("");
+    const [inviteError, setInviteError] = useState("");
     const busy = useRef(false);
     const mounted = useRef(false);
     const projectPath = `workspace/${encodeURIComponent(projectId)}`;
@@ -244,6 +208,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
     const sharedError = sameProject ? liveDesk.error : "";
     const now = liveDesk.checkedAt;
     const messages = workspace?.messages ?? [];
+    const unread = useConversationUnread(projectId, user, messages);
     const ownPresence = availabilityFor(messages, user, now);
     const isOnline = ownPresence === "online";
     const presencePending = pending === "presence";
@@ -296,8 +261,15 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
 
     function inviteDeveloper(event) {
         event.preventDefault();
-        if (!invite.trim()) return;
-        post("invite", { action: "invite", target: invite.trim(), text: invite.trim() }, () => setInvite(""), "Invitation requested.");
+        const target = invite.trim().replace(/^@/, "");
+        const valid = target.includes("@") ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)
+            : /^[a-z0-9_]{3,40}$/i.test(target);
+        if (!valid) {
+            setInviteError("Enter a valid email address or a username with 3 to 40 letters, numbers, or underscores.");
+            return;
+        }
+        setInviteError("");
+        post("invite", { action: "invite", target, text: target }, () => setInvite(""), "Invitation requested.");
     }
 
     function persistDeliverables(nextItems, nextRequirements = brief?.confirmed_requirements ?? [], applyBoardChange) {
@@ -333,7 +305,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                     {views.map(([id, label]) => (
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined}>
-                            {label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}
+                            {label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}{id === "messages" && <DeskUnreadCount {...unread} />}
                         </Link>
                     ))}
                 </nav>
@@ -342,7 +314,7 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined} onClick={returnToViews}>
                             <Icon name={icon} />
-                            <span>{id === "developers" ? "Developers" : label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}</span>
+                            <span>{id === "developers" ? "Developers" : label}{id === "todo" && brief && <span className="desk-count">{todoCount}</span>}{id === "messages" && <DeskUnreadCount {...unread} />}</span>
                         </Link>
                     ))}
                 </nav>
@@ -391,9 +363,20 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                             ))}</ul>
                         ) : <p className="desk-empty">No developers are listed for this project yet.</p>)}
                         {user.role === "client" && <form className="desk-invite" onSubmit={inviteDeveloper}>
-                            <label htmlFor="desk-invite">Invite a developer</label>
-                            <div><input id="desk-invite" type="email" value={invite} onChange={(event) => setInvite(event.target.value)} placeholder="Developer email" required disabled={!canPost || pending === "invite"} />
-                                <button className="button button-secondary" disabled={!canPost || Boolean(pending)} type="submit">Invite</button></div>
+                            <label htmlFor="desk-invite">Invite a developer by email or username</label>
+                            <div>
+                                <input id="desk-invite" type="text" value={invite}
+                                    autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={254}
+                                    placeholder="Email address or username" required disabled={!canPost || pending === "invite"}
+                                    aria-invalid={inviteError ? true : undefined}
+                                    aria-describedby={inviteError ? "desk-invite-error" : undefined}
+                                    onChange={(event) => {
+                                        setInvite(event.target.value);
+                                        setInviteError("");
+                                    }} />
+                                <button className="button button-secondary" disabled={!canPost || Boolean(pending)} type="submit">Invite</button>
+                            </div>
+                            {inviteError && <p id="desk-invite-error" className="desk-invite-error" role="alert">{inviteError}</p>}
                         </form>}
                     </div>}
                     {view === "history" && <div className="desk-panel-body">
@@ -410,14 +393,8 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                     saving={pending === "todo"} readOnly={!brief.version || Boolean(briefError || (pending && pending !== "todo"))}
                     saveInFlight={busy} persistDeliverables={persistDeliverables} showNotice={showChecklistNotice} />}
             </div>
-            <div className={messagesView ? "desk-layout desk-messages-view" : "desk-message-dock"} onKeyDown={(event) => {
-                if (event.key === "Escape" && messagesOpen && !event.defaultPrevented) {
-                    event.preventDefault();
-                    toggleMessages();
-                }
-            }}>
-                <section className="dash-card desk-messages" id="desk-messages" ref={messagesPanel}
-                    data-open={showConversation} inert={!showConversation} tabIndex={-1} aria-labelledby="desk-messages-title">
+            {messagesView && <div className="desk-layout desk-messages-view">
+                <section className="dash-card desk-messages" id="desk-messages" aria-labelledby="desk-messages-title">
                     <header><span className="desk-avatar"><Icon name="chat-left-text" /></span>
                         <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div>
                         <a className="desk-mobile-conversation-link" href="#desk-conversation-list"
@@ -427,164 +404,27 @@ function DeskProject({ projectId, projectTitle, user, view, openMessages, locati
                                 list?.focus({ preventScroll: true });
                                 list?.scrollIntoView({ block: "start" });
                             }}>Conversations</a>
-                        {!messagesView && <button type="button" className="button button-secondary desk-message-close"
-                            aria-label="Close messages" onClick={toggleMessages}><Icon name="x-lg" /></button>}
                     </header>
-                    <DeskConversation key={conversation} projectId={conversation} user={user} liveDesk={liveDesk}
-                        title={conversation === projectId ? title : projects.find(({ id }) => String(id) === conversation)?.title} />
+                    <DeskConversation projectId={projectId} user={user} liveDesk={liveDesk} title={title} />
                     <section id="desk-conversation-list" tabIndex={-1} className="desk-conversations" aria-label="Project conversations">
                         <span className="field-label">Active conversation</span>
-                        <strong>{conversation === projectId ? title || "Current project" : projects.find(({ id }) => String(id) === conversation)?.title || "Untitled project"}</strong>
+                        <strong>{title || "Current project"}</strong>
                         <span className="field-label">Other conversations</span>
-                        {conversation !== projectId && <ConversationChoice id={projectId} title={title || "Current project"} user={user} liveDesk={liveDesk} onClick={() => setConversation(projectId)} />}
-                        {projects.filter(({ id }) => ![projectId, conversation].includes(String(id))).map(({ id, title }) => (
-                            <ConversationChoice key={id} id={String(id)} title={title} user={user} liveDesk={liveDesk} onClick={() => setConversation(String(id))} />
+                        {projects.filter(({ id }) => String(id) !== projectId).map(({ id, title }) => (
+                            <ConversationChoice key={id} id={String(id)} title={title} user={user} liveDesk={liveDesk} />
                         ))}
                     </section>
                 </section>
-                {!messagesView && <button ref={messagesTrigger} type="button" className="button button-primary desk-message-trigger"
-                    aria-label={messagesOpen ? "Close messages" : "Open messages"} aria-expanded={messagesOpen}
-                    aria-controls="desk-messages" onClick={toggleMessages}>
-                    <Icon name={messagesOpen ? "x-lg" : "chat-left-text"} />
-                </button>}
-            </div>
+            </div>}
         </>
     );
 }
 
-function DeskConversation({ projectId, user, liveDesk, title }) {
-    const other = useDeskLive(projectId === liveDesk.projectId ? null : projectId, String(user.id ?? user.email ?? ""));
-    const { workspace, error, refresh, checkedAt } = projectId === liveDesk.projectId ? liveDesk : other;
-    const [draft, setDraft] = useState("");
-    const [attachment, setAttachment] = useState(null);
-    const [uploaded, setUploaded] = useState(null);
-    const [pending, setPending] = useState(false);
-    const [failure, setFailure] = useState("");
-    const busy = useRef(false);
-    const version = Number(workspace?.version);
-    const canSend = !error && Number.isInteger(version) && version >= 1;
-    const messages = workspace?.messages ?? [];
-    async function send(event) {
-        event.preventDefault();
-        if (busy.current || !canSend || (!draft.trim() && !attachment)) return;
-        busy.current = true;
-        setPending(true);
-        setFailure("");
-        try {
-            let file = uploaded;
-            if (attachment && !file) {
-                file = await uploadDeskFile(projectId, attachment);
-                setUploaded(file);
-            }
-            const text = file ? `[Desk attachment] ${JSON.stringify({ ...file, caption: draft.trim() })}` : draft.trim();
-            const latest = file ? await refresh() : null;
-            await deskRequest(`workspace/${encodeURIComponent(projectId)}/actions`, {
-                method: "POST", body: { action: "comment", text, version: latest?.version ?? version },
-            });
-            setDraft("");
-            setAttachment(null);
-            setUploaded(null);
-        } catch (error) {
-            setFailure(error.message);
-        } finally {
-            await refresh();
-            busy.current = false;
-            setPending(false);
-        }
-    }
-
-    return <>
-        <div className="desk-conversation-heading"><strong>{title || "Project conversation"}</strong>
-            <ClientIdentity workspace={workspace} checkedAt={checkedAt} />
-            <small>Shared with this project’s members.</small>
-        </div>
-        {(error || failure) && <p className="desk-error" role="alert">{failure || error}</p>}
-        <DeskMessages projectId={projectId} messages={messages.filter(({ text }) => text !== presenceHeartbeat)} user={user} ready={Boolean(workspace)} />
-        <form className="desk-compose" onSubmit={send}>
-            <label htmlFor="desk-message">Message</label>
-            <div className="desk-composer-field">
-            <textarea id="desk-message" value={draft} onChange={(event) => setDraft(event.target.value)}
-                placeholder="Write an update…" rows={3} maxLength={attachment ? 9000 : 10000} disabled={!canSend || pending} data-enter-newline />
-            <div className="desk-attachment-controls">
-                <label className="desk-file-trigger button button-secondary" htmlFor="desk-file" title="Attach a picture or file up to 10 MB">
-                    <Icon name="paperclip" /> Attach file
-                </label>
-                <input id="desk-file" type="file" className="visually-hidden" disabled={pending} onChange={(event) => {
-                    const file = event.target.files[0];
-                    event.target.value = "";
-                    if (!file) return;
-                    if (file.size > MAX_DESK_FILE) {
-                        setFailure("Choose a file of 10 MB or less.");
-                        return;
-                    }
-                    setFailure("");
-                    setUploaded(null);
-                    setAttachment(file);
-                }} />
-                <label className="visually-hidden" htmlFor="desk-brief-attachment">Attach a project document</label>
-                <select id="desk-brief-attachment" disabled={pending} value={typeof attachment === "string" ? attachment : ""}
-                    onChange={(event) => {
-                        setUploaded(null);
-                        setAttachment(event.target.value || null);
-                    }}>
-                    <option value="">Attach brief or SRS</option>
-                    <option value="brief">Project brief</option>
-                    <option value="srs">SRS</option>
-                </select>
-                {attachment && <div className="desk-attachment-chip">{typeof attachment === "string" ? attachment === "brief" ? "Project brief PDF" : "SRS PDF" : attachment.name}
-                    {" "}<button type="button" disabled={pending} onClick={() => { setAttachment(null); setUploaded(null); }}>Remove</button>
-                </div>}
-            </div>
-            </div>
-            <button type="submit" className="button button-primary" disabled={!canSend || pending || (!draft.trim() && !attachment)}>
-                <Icon name="send" /> {pending ? "Sending…" : "Send message"}
-            </button>
-        </form>
-    </>;
-}
-
-function DeskMessages({ projectId, messages, user, ready }) {
-    const log = useRef(null);
-    const nearBottom = useRef(true);
-    const latest = messages.at(-1);
-    const latestId = latest?.id;
-    const latestIsOwn = Boolean(latest && sameAccount(latest.author, user));
-
-    useEffect(() => {
-        if (log.current && (nearBottom.current || latestIsOwn)) log.current.scrollTop = log.current.scrollHeight;
-    }, [latestId, latestIsOwn]);
-
-    return (
-        <div className="desk-message-log" role="log" aria-label="Project conversation" tabIndex={0} ref={log}
-            onScroll={(event) => {
-                const panel = event.currentTarget;
-                nearBottom.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 60;
-            }}>
-            {messages.length ? messages.map(({ id, author, text, time }) => (
-                <div className={`desk-message${sameAccount(author, user) ? " desk-message-own" : ""}`} key={id}>
-                    <div><strong>{sameAccount(author, user) ? "You" : author.name || author.email || "Project member"}</strong><MessageTime value={time} /></div>
-                    <DeskMessageContent projectId={projectId} text={text} />
-                </div>
-            )) : <p className="desk-empty">{ready ? "No messages yet. Start the conversation below." : "Project messages will appear here when the workspace loads."}</p>}
-        </div>
-    );
-}
-
-function DeskMessageContent({ projectId, text }) {
-    const attachment = readDeskAttachment(text);
-    const [error, setError] = useState("");
-    if (!attachment) return <p>{text.replace(/^\[Desk availability\] /, "")}</p>;
-    return <>
-        {attachment.caption && <p>{attachment.caption}</p>}
-        <button type="button" className="desk-profile-link" onClick={async () => {
-            try {
-                await downloadDeskFile(projectId, attachment);
-            } catch {
-                setError("Could not download the attachment.");
-            }
-        }}><Icon name="paperclip" /> {attachment.name}</button>
-        {error && <p role="alert">{error}</p>}
-    </>;
+function historyMessage(text) {
+    const approval = readApprovalMessage(text);
+    if (approval?.kind === "request") return `Approval requested · ${approval.title} · Version ${approval.version}`;
+    if (approval?.kind === "decision") return approvalStatus(approval.status);
+    return text.replace(/^\[Desk availability\] /, "");
 }
 
 function DeskHistory({ events, recentProjects, loaded }) {
@@ -594,7 +434,7 @@ function DeskHistory({ events, recentProjects, loaded }) {
             <h3>Project activity</h3>
             {latest.length ? <ul className="desk-rows">{latest.map(({ id, author, text, type, time }) => (
                 <li key={id}><span className="desk-avatar"><Icon name="clock-history" /></span>
-                    <div><strong>{author.name || author.email || "Project activity"}</strong><small>{text.replace(/^\[Desk availability\] /, "") || type || "Workspace updated"}</small></div>
+                    <div><strong>{author.name || author.email || "Project activity"}</strong><small>{historyMessage(text) || type || "Workspace updated"}</small></div>
                     <MessageTime value={time} /></li>
             ))}</ul> : <p className="desk-empty">{loaded ? "No project activity yet." : "Project activity is unavailable."}</p>}
             <h3>Recent projects</h3>

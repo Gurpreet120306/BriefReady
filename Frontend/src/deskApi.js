@@ -9,6 +9,10 @@ export const presenceText = {
     offline: "[Desk availability] Offline.",
 };
 
+export function isPresenceMessage(text) {
+    return [presenceText.online, presenceText.offline, legacyOnline, presenceHeartbeat].includes(text);
+}
+
 export async function deskRequest(path, { signal, body, method = "GET" } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/v1/${path}`, {
         signal, method, credentials: "include",
@@ -29,6 +33,18 @@ export async function deskRequest(path, { signal, body, method = "GET" } = {}) {
     return result;
 }
 
+export async function listDeskProjects(signal) {
+    const projects = new Map();
+    for (let page = 1; ; page++) {
+        const result = await deskRequest(`briefs?page=${page}`, { signal });
+        const previousCount = projects.size;
+        for (const project of result.items ?? []) {
+            if (project.id != null) projects.set(String(project.id), project);
+        }
+        if (!result.has_more || projects.size === previousCount) return [...projects.values()];
+    }
+}
+
 const asList = (value) => Array.isArray(value) ? value : [];
 
 function person(value = {}) {
@@ -40,6 +56,7 @@ function person(value = {}) {
         id: String(value?.id ?? value?.user_id ?? value?.account_id ?? ""),
         name: value?.name || value?.display_name || value?.email || "",
         email: value?.email || "",
+        username: value?.username || "",
         role: value?.role || "",
         phone: value?.phone || value?.phone_number || value?.mobile || "",
         photo: value?.avatar_url || value?.photo_url || value?.picture || value?.photo || "",
@@ -96,10 +113,16 @@ export function readDeskWorkspace(payload) {
         .filter(({ id, email, name }) => id || email || name)
         .forEach((member) => developers.set(member.id || member.email || member.name, member));
 
+    const clients = new Map();
+    const listedClients = asList(collaboration.clients ?? data.clients);
+    [...members.filter(({ role }) => role === "client"), ...listedClients.map(person), person(data.client)]
+        .filter(({ id, email, name }) => id || email || name)
+        .forEach((member) => clients.set(member.id || member.email || member.name, { ...member, role: "client" }));
+
     return {
         version: data.version ?? payload.version ?? data.brief?.version ?? data.project?.version,
         developers: [...developers.values()],
-        clients: members.filter(({ role }) => role === "client"),
+        clients: [...clients.values()],
         messages,
         events,
     };
@@ -114,7 +137,7 @@ export function sameAccount(first, second) {
 
 export function availabilityFor(messages, account, now) {
     const update = messages.findLast(({ author, text }) =>
-        sameAccount(author, account) && [presenceText.online, presenceText.offline, legacyOnline, presenceHeartbeat].includes(text)
+        sameAccount(author, account) && isPresenceMessage(text)
     );
     if (!update) return "unknown";
     const age = now - Date.parse(update.time);

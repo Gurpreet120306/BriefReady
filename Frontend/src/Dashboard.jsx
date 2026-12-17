@@ -8,6 +8,7 @@ import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
 import RequestPreview from "./RequestPreview";
+import BriefApproval from "./BriefApproval";
 import ShareProjectBrief from "./ShareProjectBrief";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
@@ -678,8 +679,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 <h1>{data.title || "Project brief"}</h1>
                 {briefId && <div className="dashboard-project-code">
                     <span className="field-label">Project code</span>
-                    <code>{makeProjectCode(briefId)}</code>
-                    <button type="button" className="button button-secondary" onClick={() => copyText(makeProjectCode(briefId), "Project code copied.")}>Copy code</button>
+                    <span className="dashboard-project-code-actions">
+                        <code>{makeProjectCode(briefId)}</code>
+                        <button type="button" className="button button-secondary" onClick={() => copyText(makeProjectCode(briefId), "Project code copied.")}>Copy code</button>
+                    </span>
                     <Link to={`/dashboard/desk?project=${encodeURIComponent(briefId)}#desk-invite`}>Invite developer</Link>
                 </div>}
             </header>
@@ -854,6 +857,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         </div>}
                     </div>
                     <div className="brief-export-dock">
+                    {briefId && <BriefApproval projectId={briefId} brief={data} summary={briefBody} notify={showNotice} />}
                     <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
                     {briefId && <ShareProjectBrief projectId={briefId} brief={data} originalRequest={originalRequest}
                         answers={priorAnswers} summary={briefBody} notify={showNotice} />}
