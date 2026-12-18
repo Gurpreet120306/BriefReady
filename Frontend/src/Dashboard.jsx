@@ -6,13 +6,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
+import { DeliverableActions, PriorityBadge, ScopeBadge, WorkflowStatusMenu } from "./DeliverableMenus";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import RequestPreview from "./RequestPreview";
 import BriefApproval from "./BriefApproval";
 import ShareProjectBrief from "./ShareProjectBrief";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
-import { BOARD_STAGES, itemKeys, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
+import { BOARD_STAGES, itemKeys, nextDeveloperStage, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
 import { API_BASE_URL } from "./briefApi";
 import { deskRequest } from "./deskApi";
 import RequireSession from "./RequireSession";
@@ -297,6 +298,7 @@ export default function Dashboard() {
 function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const { user } = useAuth();
     const clientChecklist = Boolean(briefId && user?.role === "client");
+    const managedChecklist = Boolean(briefId);
     const { recordBrief } = useOutletContext();
     const { pathname, search, hash } = useLocation();
     const viewParam = new URLSearchParams(search).get("view");
@@ -534,10 +536,12 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         if (saveInFlight.current) return;
         const item = deliverables[index];
         const key = keys[index];
-        if (!item || stageFor(item, boardCards[key]) === stage) return;
+        if (!item) return;
+        const currentStage = stageFor(item, boardCards[key]);
+        if (currentStage === stage || (managedChecklist && nextDeveloperStage(currentStage) !== stage)) return;
         if (!BOARD_STAGES.some(([value]) => value === stage)) return;
-        if (briefId && data.delivery_ids?.length === deliverables.length) {
-            void persistBoardStage(index, stage);
+        if (managedChecklist) {
+            if (data.delivery_ids?.[index]) void persistBoardStage(index, stage);
             return;
         }
         const done = stage === "done";
@@ -558,6 +562,12 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     function toggleComplete(index) {
         const next = deliverables.map((item, itemIndex) => itemIndex === index ? { ...item, completed: !item.completed } : item);
         persistDeliverables(next);
+    }
+
+    function changePriority(index, priority) {
+        if (saving || saveInFlight.current) return;
+        persistDeliverables(deliverables.map((item, itemIndex) => itemIndex === index
+            ? { ...item, priority: priority || undefined } : item));
     }
 
     function changeScope(index, status) {
@@ -760,7 +770,8 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const checklist = clientChecklist ? (
         <DeliverablesChecklist data={data} briefId={briefId}
             boardState={{ board, setBoard, recommendations, deliverableTitles }}
-            saving={saving} readOnly={!data.version} canChangeProgress={false} saveInFlight={saveInFlight}
+            saving={saving} readOnly={!data.version} canChangeProgress={false} canManageItems={!user.is_guest}
+            waitsForClientReview saveInFlight={saveInFlight}
             persistDeliverables={persistDeliverables} showNotice={showNotice} />
     ) : (
         <article className={`dash-card checklist-card${checklistView === "board" ? " checklist-board-card" : ""}`}>
@@ -780,7 +791,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 <>
                     {adding && addForm}
                     <div className="board-top-controls">
-                        {!adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={saving}>
+                        {!managedChecklist && !adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={saving}>
                             <i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable
                         </button>}
                         <button
@@ -795,15 +806,17 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         {board.optimized && <span className="board-order-note" role="status">Confirmed work first, then closest to completion.</span>}
                     </div>
                     <DeliverableBoard
+                        onPriorityChange={changePriority}
                         items={deliverables}
                         keys={keys}
                         cards={boardCards}
                         optimized={board.optimized}
                         onToggleCard={(key, collapsed) => updateBoardCard(key, { collapsed })}
                         saving={saving}
-                        onRemove={removeDeliverable}
+                        onRemove={managedChecklist ? undefined : removeDeliverable}
+                        waitsForClientReview={managedChecklist}
+                        canChangeProgress={!managedChecklist || data.delivery_ids?.length === deliverables.length}
                         onMove={moveDeliverable}
-                        onToggleComplete={toggleComplete}
                         onSubtasks={(key, subtasks) => updateBoardCard(key, { subtasks })}
                     />
                     <section className="board-recommendations" aria-labelledby="board-recommendations-title">
@@ -815,7 +828,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                     {idea.reason && <p>{idea.reason}</p>}
                                 </div>
                                 <div className="board-recommendation-actions">
-                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={saving} aria-label={`Add ${idea.title} to board`}>Add</button>
+                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={saving || managedChecklist} aria-label={`Add ${idea.title} to board`}>Add</button>
                                     <button type="button" className="icon-button" onClick={() => setBoard((current) => ({ ...current, dismissed: [...current.dismissed, key] }))} aria-label={`Dismiss recommendation: ${idea.title}`}><i className="bi bi-x-lg" aria-hidden="true" /></button>
                                 </div>
                             </li>
@@ -823,11 +836,11 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     </section>
                 </>
             )}
-            {checklistView === "list" && <>
-                <div className="deliverables-table-head"><span>Deliverable</span><span>Scope status</span><span>Actions</span></div>
+            {checklistView === "list" && <div className="deliverable-checklist-list">
+                <div className="deliverables-table-head"><span>Deliverable</span><span>Scope status</span><span>Priority</span><span>Actions</span></div>
                 <ul className="deliverables-list">
                     {deliverables.map((item, index) => <li key={`${item.title}-${index}`} className={item.completed ? "is-complete" : ""}>
-                        <div className="deliverable-main"><label className="check-control"><input type="checkbox" checked={Boolean(item.completed)} disabled={saving} onChange={() => toggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} /></label>
+                        <div className="deliverable-main">{!managedChecklist && <label className="check-control"><input type="checkbox" checked={Boolean(item.completed)} disabled={saving} onChange={() => toggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} /></label>}
                             {editingIndex === index ? (
                                 <form id="deliverable-edit-form" className="deliverable-edit-fields" onSubmit={(event) => {
                                     event.preventDefault();
@@ -843,15 +856,34 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 </form>
                             ) : <div className="deliverable-copy"><span className="deliverable-title">{item.title}</span>{item.source_quote && <small>Source: “{item.source_quote}”</small>}</div>}
                         </div>
-                        <select className={`scope-select ${item.status === "confirmed" ? "is-confirmed" : "is-proposed"}`} value={item.status === "confirmed" ? "confirmed" : "needs_clarification"} disabled={saving} onChange={(event) => changeScope(index, event.target.value)} aria-label={`Scope status for ${item.title}`}><option value="needs_clarification">Suggested</option><option value="confirmed">Confirmed</option></select>
-                        <div className="deliverable-actions">{editingIndex === index ? <><button key="save" type="submit" form="deliverable-edit-form" className="row-action save-row" disabled={!editValue.trim() || saving} aria-label="Save deliverable"><i className="bi bi-check2" aria-hidden="true" /></button><button type="button" className="row-action" onClick={() => { setEditingIndex(-1); setEditValue(""); setEditEvidence(""); }} aria-label="Cancel edit"><i className="bi bi-x-lg" aria-hidden="true" /></button></> : <><button key="edit" type="button" className="row-action" onClick={() => { setEditingIndex(index); setEditValue(item.title); setEditEvidence(item.source_quote || ""); }} aria-label={`Edit ${item.title}`}><i className="bi bi-pencil" aria-hidden="true" /></button><button type="button" className="row-action delete-row" onClick={() => removeDeliverable(index)} disabled={saving} aria-label={`Remove ${item.title}`}><i className="bi bi-trash3" aria-hidden="true" /></button></>}</div>
+                        <div className="deliverable-row-status"><ScopeBadge status={item.status} />
+                            {managedChecklist && <WorkflowStatusMenu item={item} stage={stageFor(item, boardCards[keys[index]])}
+                                saving={saving || !data.delivery_ids?.[index]} waitsForClientReview onSelect={(stage) => moveDeliverable(index, stage)} />}
+                        </div>
+                        <PriorityBadge priority={item.priority} showUnset />
+                        <div className="deliverable-actions">
+                            {editingIndex === index ? <>
+                                <button type="submit" form="deliverable-edit-form" className="row-action save-row"
+                                    disabled={!editValue.trim() || saving} aria-label="Save deliverable">
+                                    <i className="bi bi-check2" aria-hidden="true" />
+                                </button>
+                                <button type="button" className="row-action"
+                                    onClick={() => { setEditingIndex(-1); setEditValue(""); setEditEvidence(""); }} aria-label="Cancel edit">
+                                    <i className="bi bi-x-lg" aria-hidden="true" />
+                                </button>
+                            </> : <DeliverableActions item={item} disabled={saving}
+                                onScope={(status) => changeScope(index, status)}
+                                onPriority={(priority) => changePriority(index, priority)}
+                                onEdit={() => { setEditingIndex(index); setEditValue(item.title); setEditEvidence(item.source_quote || ""); }}
+                                onRemove={managedChecklist ? undefined : () => removeDeliverable(index)} />}
+                        </div>
                     </li>)}
                     {!deliverables.length && <li className="checklist-empty">No deliverables yet. Add the first item below.</li>}
                 </ul>
-                {adding ? addForm : (
+                {!managedChecklist && (adding ? addForm : (
                     <button className="add-deliverable-button" type="button" onClick={() => setAdding(true)} disabled={saving}><i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable</button>
-                )}
-            </>}
+                ))}
+            </div>}
             <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label">Saving…</span>}</div>
         </article>
     );

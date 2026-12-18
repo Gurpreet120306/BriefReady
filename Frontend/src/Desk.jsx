@@ -15,6 +15,7 @@ import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
 import { useDeskLive } from "./useDeskLive";
 import { resolveProjectCode } from "./projectCode";
+import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import "./Dashboard.css";
 import "./Desk.css";
 
@@ -55,6 +56,7 @@ export default function Desk() {
     const [error, setError] = useState("");
     const [joining, setJoining] = useState(false);
     const joinLock = useRef(false);
+    const seenInvitations = useRef(new Map());
     const [projectListRevision, setProjectListRevision] = useState(0);
 
     useEffect(() => {
@@ -131,6 +133,15 @@ export default function Desk() {
         }
     }
 
+    const invitations = user.role === "developer" && !user.is_guest && !inviteCode && (
+        <ReceivedInvitations key={user.id} accountId={user.id} seenByAccount={seenInvitations}
+            onAccept={(id) => {
+                setError("");
+                setProjectListRevision((current) => current + 1);
+                setParams({ project: id, view: "shared" }, { replace: true });
+            }} />
+    );
+
     return (
         <main className="workspace-page desk-page dashboard-page">
             <header className="workspace-page-heading desk-header">
@@ -172,12 +183,7 @@ export default function Desk() {
                         </form>
                     )} />
             </header>
-            {user.role === "developer" && !user.is_guest && <ReceivedInvitations key={user.id}
-                onAccept={(id) => {
-                    setError("");
-                    setProjectListRevision((current) => current + 1);
-                    setParams({ project: id, view: "shared" }, { replace: true });
-                }} />}
+            {(!projectId || view === "direct") && invitations}
             {error && <p className="desk-error" role="alert">{error}</p>}
             {inviteCode ? <section className="dash-card desk-panel">
                 <h2>Join the shared project</h2>
@@ -209,7 +215,7 @@ export default function Desk() {
             ) : projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
                     view={view} reviewId={params.get("review")} deliverableId={params.get("deliverable")}
-                    recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} />
+                    recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} invitations={invitations} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <p role="status">Loading projects…</p> : <>
@@ -224,13 +230,22 @@ export default function Desk() {
     );
 }
 
-function ReceivedInvitations({ onAccept }) {
-    const [invitations, setInvitations] = useState(null);
-    const [loadError, setLoadError] = useState("");
+function ReceivedInvitations({ accountId, seenByAccount, onAccept }) {
+    const [invitations, setInvitations] = useState([]);
     const [acceptError, setAcceptError] = useState("");
     const [pending, setPending] = useState("");
     const [revision, setRevision] = useState(0);
     const accepting = useRef(false);
+    const dialog = useRef(null);
+    const trigger = useRef(null);
+    useEffect(() => {
+        if (!invitations.length) return;
+        const seen = seenByAccount.current.get(accountId) ?? new Set();
+        const hasNewInvitation = invitations.some(({ id }) => !seen.has(id));
+        invitations.forEach(({ id }) => seen.add(id));
+        seenByAccount.current.set(accountId, seen);
+        if (hasNewInvitation) showDialogFrom(dialog.current, trigger.current);
+    }, [accountId, invitations, seenByAccount]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -240,12 +255,11 @@ function ReceivedInvitations({ onAccept }) {
         async function load() {
             try {
                 const result = await deskRequest("workspace/invitations/received", { signal });
-                if (!signal.aborted) {
+                if (!signal.aborted && !accepting.current && Array.isArray(result.items)) {
                     setInvitations(result.items);
-                    setLoadError("");
                 }
-            } catch (error) {
-                if (!signal.aborted) setLoadError(error.message);
+            } catch {
+                // Keep the last confirmed invitations visible while polling retries.
             } finally {
                 if (!signal.aborted) timer = window.setTimeout(load, 20000);
             }
@@ -267,7 +281,7 @@ function ReceivedInvitations({ onAccept }) {
             await deskRequest(`workspace/${encodeURIComponent(invitation.project_id)}/invitations/accept`, {
                 method: "POST", body: { invitation_id: invitation.id },
             });
-            setInvitations((current) => current?.filter(({ project_id }) => project_id !== invitation.project_id));
+            setInvitations((current) => current.filter(({ project_id }) => project_id !== invitation.project_id));
             onAccept(invitation.project_id);
         } catch (error) {
             setAcceptError(error.message);
@@ -278,32 +292,40 @@ function ReceivedInvitations({ onAccept }) {
         }
     }
 
-    return <div className="desk-layout">
-        <section className="dash-card desk-panel" aria-labelledby="desk-invitations-received">
-            <div className="desk-panel-body">
-                <h2 id="desk-invitations-received">Invitations received</h2>
-                {loadError && <p className="desk-error" role="alert">{loadError}</p>}
-                {acceptError && <p className="desk-error" role="alert">{acceptError}</p>}
-                {!invitations && !loadError && <p role="status">Loading invitations…</p>}
-                {invitations?.length === 0 && !loadError && <p className="desk-empty">No pending invitations.</p>}
-                {invitations?.length > 0 && <ul className="desk-rows">
-                    {invitations.map((invitation) => <li key={invitation.id}>
-                        <div>
-                            <strong>{invitation.title}</strong>
-                            <small>From {invitation.client_name}</small>
-                        </div>
-                        <button type="button" className="button button-primary" disabled={Boolean(pending)}
-                            aria-label={`Accept invitation to ${invitation.title}`} onClick={() => accept(invitation)}>
-                            {pending === invitation.id ? "Accepting…" : "Accept"}
-                        </button>
-                    </li>)}
-                </ul>}
+    if (!invitations.length) return null;
+
+    return <div className="desk-invitations">
+        <button ref={trigger} type="button" className="button button-secondary" aria-haspopup="dialog"
+            onClick={() => showDialogFrom(dialog.current, trigger.current)}>
+            <Icon name="envelope" />
+            Pending invitations <span className="desk-count">{invitations.length}</span>
+        </button>
+        <dialog ref={dialog} className="brief-share-dialog desk-invitation-dialog"
+            aria-labelledby="desk-invitations-received" {...dialogDismissal(Boolean(pending))}>
+            <h2 id="desk-invitations-received">Invitations received</h2>
+            {acceptError && <p className="desk-error" role="alert">{acceptError}</p>}
+            <ul className="desk-rows">
+                {invitations.map((invitation) => <li key={invitation.id}>
+                    <div>
+                        <strong>{invitation.title}</strong>
+                        <small>From {invitation.client_name}</small>
+                    </div>
+                    <button type="button" className="button button-primary" disabled={Boolean(pending)}
+                        aria-label={pending === invitation.id ? "Accepting invitation…" : `Accept invitation to ${invitation.title}`}
+                        onClick={() => accept(invitation)}>
+                        {pending === invitation.id ? "Accepting…" : "Accept"}
+                    </button>
+                </li>)}
+            </ul>
+            <div className="brief-actions">
+                <button type="button" className="button button-secondary" disabled={Boolean(pending)}
+                    onClick={() => closePopup(dialog.current)}>Close</button>
             </div>
-        </section>
+        </dialog>
     </div>;
 }
 
-function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverableId, recentProjects, liveDesk, projects }) {
+function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverableId, recentProjects, liveDesk, projects, invitations }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
@@ -486,29 +508,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                     ))}
                 </nav>
             </div>
-            <div className="desk-context">
-                <div className="desk-context-copy">
-                    {title && <h2>{title}</h2>}
-                    {isCollaborator ? <Link to={`?project=${encodeURIComponent(projectId)}&view=shared`}>View shared brief <Icon name="arrow-up-right" /></Link>
-                        : <Link to={`/dashboard/${encodeURIComponent(projectId)}`}>Open project brief <Icon name="arrow-up-right" /></Link>}
-                </div>
-                {!user.is_guest && <div className="desk-presence">
-                    {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
-                    <div><span className="field-label">Your availability</span>
-                        <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
-                    <button type="button" className="button button-primary desk-presence-action"
-                        aria-label={presencePending ? "Updating availability" : presenceAction}
-                        title={presencePending ? undefined : presenceAction}
-                        aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
-                        <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
-                        <span className="expand-button-label" aria-hidden="true">
-                            {presencePending ? "Updating availability…" : presenceAction}
-                        </span>
-                    </button>
-                    <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>
-                </div>}
-            </div>
-            {!user.is_guest && <p className="desk-hint">Stay online while this tab is open, or choose Go offline. Your online notice is posted to project messages.</p>}
+            {invitations}
             {error && <p className="desk-error" role="alert">{error}</p>}
             {notice && <p className="desk-notice" role="status">{notice}</p>}
             {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
@@ -607,15 +607,17 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                     )}
                 {!isCollaborator && briefError && <p className="desk-error" role="alert">{briefError}</p>}
                 {!isCollaborator && !brief && !briefError && <p role="status">Loading deliverables…</p>}
-                {!isCollaborator && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState}
+                {!isCollaborator && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState} workflow
                     saving={pending === "todo"} readOnly={!brief.version || Boolean(briefError || (pending && pending !== "todo"))}
                     canChangeProgress={user.role === "developer"}
+                    canManageItems={user.role === "client" && !user.is_guest}
+                    waitsForClientReview focusedItemId={view === "todo" && user.role === "developer" ? deliverableId : null}
                     onStageChange={canPost && brief.delivery_ids?.length === deliverables.length ? persistBoardStage : undefined}
                     saveInFlight={busy} persistDeliverables={persistDeliverables} showNotice={showChecklistNotice} />}
                 {isCollaborator && <div className="dash-card desk-panel">
                     <SharedProgress key={deliverableId ?? "progress"} items={workspace.items}
                         focusedItemId={view === "todo" && user.role === "developer" ? deliverableId : null}
-                        showBoard={user.role === "developer"} waitsForClientReview
+                        showBoard workflow waitsForClientReview
                         canUpdate={canPost && user.role === "developer"} pending={Boolean(pending)}
                         onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
                 </div>}
@@ -633,6 +635,17 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                                 list?.scrollIntoView({ block: "start" });
                             }}>Conversations</a>
                     </header>
+                    {!user.is_guest && <div className="desk-presence" role="group" aria-label="Project availability">
+                        {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
+                        <div><span className="field-label">Your availability</span>
+                            <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
+                        <button type="button" className="button button-secondary desk-presence-action"
+                            aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
+                            <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
+                            {presencePending ? "Updating availability…" : presenceAction}
+                        </button>
+                        <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>
+                    </div>}
                     {user.is_guest ? <GuestSignupPrompt title="Sign in to use project messages">
                         Sign in to message developers about this project.
                     </GuestSignupPrompt> : <DeskConversation projectId={projectId} user={user} liveDesk={liveDesk} title={title} />}
@@ -659,7 +672,7 @@ function DeliverableReview({ item, disabled, onReview }) {
     }}>
         <h3>{item.title}</h3>
         <label>Feedback for the developer
-            <textarea rows={2} maxLength={10000} value={feedback} disabled={disabled}
+            <textarea rows={2} required maxLength={10000} value={feedback} disabled={disabled}
                 onChange={(event) => setFeedback(event.target.value)} />
         </label>
         <div className="brief-actions">

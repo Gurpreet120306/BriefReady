@@ -174,21 +174,9 @@
 
     .desk-page .desk-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .desk-header .home-example-picker { width: 100%; max-width: none; }
-    .desk-page .desk-context { gap: 8px; padding: 14px; }
     .desk-page .desk-layout { gap: 14px; margin-top: 14px; }
     .desk-page .desk-message-log { min-height: 150px; }
     .desk-page .desk-message { max-width: 88%; overflow-wrap: anywhere; }
-    .desk-page .desk-context { display: grid; grid-template-columns: minmax(0, 1fr); }
-    .desk-page .desk-presence {
-        display: flex;
-        justify-content: space-between;
-        padding-top: 10px;
-        border-top: 1px solid var(--line);
-        gap: 8px;
-    }
-    .desk-page .desk-presence .button { min-height: 44px; }
-    .desk-page .desk-presence-action { min-width: 44px; }
-    .desk-page .desk-hint { font-size: .82rem; line-height: 1.4; }
     .desk-page .desk-panel-body { padding-top: 0; }
     .desk-page .desk-rows li:has(> .desk-member-avatar) {
         display: grid;
@@ -387,16 +375,6 @@
 @media (max-width: 700px) {
     .desk-page .desk-header h1 { margin-bottom: 0; }
     .desk-page .desk-header > div:first-child p { display: none; }
-    .desk-page .desk-context {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0;
-        padding: 8px 12px;
-    }
-    .desk-page .desk-context-copy h2 { display: none; }
-    .desk-page .desk-context-copy a { min-height: 38px; }
-    .desk-page .desk-presence { padding-block: 7px 1px; }
-    .desk-page .desk-presence .button { font-size: .85rem; }
-    .desk-page .desk-hint { margin-top: 6px; }
 
     .desk-view-start { display: block; }
     .desk-page .desk-view-toolbar {

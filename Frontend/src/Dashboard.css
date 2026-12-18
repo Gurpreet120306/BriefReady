@@ -286,9 +286,6 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .deliverable-title { font-weight: 550; }
 .deliverable-edit-fields { flex: 1; }
 .deliverable-edit-input, .add-deliverable-form input, .brief-editor-input, .brief-editor, .clarification-field textarea { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--field-line); background: var(--paper); color: var(--ink); font-size: .875rem; }
-.scope-select { width: 100%; min-height: 40px; padding: 3px 6px; border: 1px solid var(--field-line); font-size: .875rem; font-weight: 650; }
-.scope-select.is-confirmed { color: var(--olive); background: var(--olive-paper); }
-.scope-select.is-proposed { color: var(--ochre); background: var(--ochre-paper); }
 .deliverable-actions { display: flex; justify-content: flex-end; gap: 3px; }
 .row-action, .icon-button { display: grid; place-items: center; min-width: 37px; min-height: 42px; border: 0; color: var(--muted); background: transparent; }
 .row-action:hover, .icon-button:hover { color: var(--red); background: var(--rose); }
@@ -427,7 +424,6 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     .deliverables-table-head { display: none; }
     .deliverables-list li { gap: 4px; padding-block: 8px; }
     .deliverable-main { grid-column: 1 / -1; }
-    .scope-select { width: auto; min-width: 0; max-width: calc(100% - 30px); margin-left: 30px; }
     .add-fields { grid-template-columns: 1fr; }
 }
 
@@ -545,7 +541,6 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     text-underline-offset: 4px;
 }
 .request-composer-actions .request-composer-submit,
-.desk-presence .desk-presence-action,
 .new-brief-toolbar .new-brief-icon-action {
     min-width: 36px;
     min-height: 36px;
@@ -562,7 +557,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     font-size: .875rem;
     white-space: nowrap;
 }
-:is(.project-export-button, .request-composer-submit, .desk-presence-action, .new-brief-icon-action):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
+:is(.project-export-button, .request-composer-submit, .new-brief-icon-action):is(:hover, :focus-visible, [aria-busy="true"]) .expand-button-label {
     max-inline-size: 10rem;
     margin-inline-start: 6px;
     visibility: visible;

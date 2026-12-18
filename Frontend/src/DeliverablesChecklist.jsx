@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DeliverableBoard from "./DeliverableBoard";
-import { BOARD_STAGES, itemKeys, normalizedTitle, remapCards, stageFor } from "./boardState";
+import { DeliverableActions, PriorityBadge, ScopeBadge, WorkflowStatusMenu } from "./DeliverableMenus";
+import { BOARD_STAGES, itemKeys, nextDeveloperStage, normalizedTitle, remapCards, stageFor } from "./boardState";
 import "./DeliverableBoard.css";
 
 export default function DeliverablesChecklist({
-    data, briefId, boardState, saving, readOnly = false, canChangeProgress = true,
-    saveInFlight, persistDeliverables, onStageChange, showNotice,
+    data, briefId, boardState, saving, readOnly = false, canChangeProgress = true, canManageItems = true,
+    saveInFlight, persistDeliverables, onStageChange, showNotice, workflow = false, waitsForClientReview = false, focusedItemId,
 }) {
     const { board, setBoard, recommendations, deliverableTitles } = boardState;
     const deliverables = data.deliverables || [];
@@ -14,13 +15,21 @@ export default function DeliverablesChecklist({
         key, { ...board.cards[key], stage: data.delivery_stages?.[key] },
     ]));
     const disabled = saving || readOnly;
-    const [checklistView, setChecklistView] = useState("list");
+    const [checklistView, setChecklistView] = useState(workflow && !focusedItemId ? "board" : "list");
     const [adding, setAdding] = useState(false);
     const [newDeliverable, setNewDeliverable] = useState("");
     const [newEvidence, setNewEvidence] = useState("");
     const [editingIndex, setEditingIndex] = useState(-1);
     const [editValue, setEditValue] = useState("");
     const [editEvidence, setEditEvidence] = useState("");
+
+    const hasFocusedItem = Boolean(focusedItemId && data.delivery_ids?.includes(focusedItemId));
+    useEffect(() => {
+        if (!hasFocusedItem || checklistView !== "list") return;
+        const row = document.getElementById(`deliverable-${focusedItemId}`);
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: "center" });
+    }, [checklistView, focusedItemId, hasFocusedItem]);
 
     function updateBoardCard(key, updates) {
         setBoard((current) => ({
@@ -33,10 +42,12 @@ export default function DeliverablesChecklist({
         if (!canChangeProgress || disabled || saveInFlight.current) return;
         const item = deliverables[index];
         const key = keys[index];
-        if (!item || stageFor(item, board.cards[key]) === stage) return;
+        if (!item) return;
+        const currentStage = stageFor(item, board.cards[key]);
+        if (currentStage === stage || (waitsForClientReview && nextDeveloperStage(currentStage) !== stage)) return;
         if (!BOARD_STAGES.some(([value]) => value === stage)) return;
-        if (onStageChange) {
-            onStageChange(index, stage);
+        if (waitsForClientReview || onStageChange) {
+            onStageChange?.(index, stage);
             return;
         }
         const done = stage === "done";
@@ -47,7 +58,7 @@ export default function DeliverablesChecklist({
     }
 
     function acceptRecommendation(title) {
-        if (disabled || saveInFlight.current || deliverableTitles.has(normalizedTitle(title))) return;
+        if (!canManageItems || disabled || saveInFlight.current || deliverableTitles.has(normalizedTitle(title))) return;
         persistDeliverables(
             [...deliverables, { title, status: "needs_clarification", completed: false }],
         );
@@ -57,6 +68,12 @@ export default function DeliverablesChecklist({
         if (!canChangeProgress || disabled || saveInFlight.current) return;
         const next = deliverables.map((item, itemIndex) => itemIndex === index ? { ...item, completed: !item.completed } : item);
         persistDeliverables(next);
+    }
+
+    function changePriority(index, priority) {
+        if (disabled || saveInFlight.current) return;
+        persistDeliverables(deliverables.map((item, itemIndex) => itemIndex === index
+            ? { ...item, priority: priority || undefined } : item));
     }
 
     function changeScope(index, status) {
@@ -79,7 +96,7 @@ export default function DeliverablesChecklist({
     function addDeliverable(event) {
         event.preventDefault();
         const title = newDeliverable.trim();
-        if (!title || disabled || saveInFlight.current) return;
+        if (!canManageItems || !title || disabled || saveInFlight.current) return;
         const quote = newEvidence.trim();
         if (quote && !data.original_request?.includes(quote)) {
             showNotice("Source evidence must be an exact phrase from the original request.", "error");
@@ -115,7 +132,7 @@ export default function DeliverablesChecklist({
     }
 
     function removeDeliverable(index) {
-        if (disabled || saveInFlight.current) return;
+        if (!canManageItems || disabled || saveInFlight.current) return;
         const item = deliverables[index];
         const removedId = data.delivery_ids?.[index];
         if (!canChangeProgress && (!removedId || stageFor(item, cards[keys[index]]) !== "todo")) return;
@@ -147,49 +164,73 @@ export default function DeliverablesChecklist({
             </div>
         </form>
     );
-    return (
-        <article className={`dash-card checklist-card${checklistView === "board" ? " checklist-board-card" : ""}`}>
-            <header className="card-heading">
-                <span className="card-icon"><i className="bi bi-list-check" aria-hidden="true" /></span>
-                <h2 id="deliverables-checklist">Deliverables checklist</h2>
-            </header>
-            <div className="checklist-tabs" role="group" aria-label="Checklist views">
-                <button type="button" aria-pressed={checklistView === "list"} onClick={() => setChecklistView("list")}>
-                    <i className="bi bi-list-check" aria-hidden="true" />List
-                </button>
-                <button type="button" aria-pressed={checklistView === "board"} onClick={() => setChecklistView("board")}>
-                    <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
-                </button>
+    const viewTabs = (
+        <div className="checklist-tabs" role="group" aria-label="Checklist views">
+            <button type="button" aria-pressed={checklistView === "list"} onClick={() => setChecklistView("list")}>
+                <i className="bi bi-list-check" aria-hidden="true" />List
+            </button>
+            <button type="button" aria-pressed={checklistView === "board"} onClick={() => setChecklistView("board")}>
+                <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
+            </button>
+        </div>
+    );
+    const optimizeBoard = (
+        <button
+            type="button"
+            className={`button board-optimize${board.optimized ? " is-active" : ""}`}
+            aria-pressed={board.optimized}
+            title="Prioritize confirmed work, then cards closest to completion."
+            onClick={() => setBoard((current) => ({ ...current, optimized: !current.optimized }))}
+        >
+            <i className="bi bi-sort-down" aria-hidden="true" />Optimize board
+        </button>
+    );
+    const orderNote = board.optimized && <span className="board-order-note" role="status">Confirmed work first, then closest to completion.</span>;
+
+    const workflowControls = workflow && (
+        <div className="checklist-workflow-tools">
+            <div className="checklist-workflow-controls">
+                {viewTabs}
+                {checklistView === "board" && optimizeBoard}
             </div>
+            {checklistView === "board" && orderNote}
+        </div>
+    );
+
+    return (
+        <article className={`dash-card checklist-card${workflow ? " checklist-workflow" : ""}${checklistView === "board" ? " checklist-board-card" : ""}`}>
+            <header className={workflow ? "checklist-workflow-header" : undefined}>
+                <div className="card-heading">
+                    <span className="card-icon"><i className="bi bi-list-check" aria-hidden="true" /></span>
+                    <h2 id="deliverables-checklist">Deliverables checklist</h2>
+                </div>
+                {workflowControls}
+            </header>
+            {!workflow && viewTabs}
             {checklistView === "board" && (
                 <>
                     {adding && addForm}
-                    <div className="board-top-controls">
-                        {!adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={disabled}>
+                    {!workflow && <div className="board-top-controls">
+                        {canManageItems && !adding && <button className="button button-secondary" type="button" onClick={() => setAdding(true)} disabled={disabled}>
                             <i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable
                         </button>}
-                        <button
-                            type="button"
-                            className={`button board-optimize${board.optimized ? " is-active" : ""}`}
-                            aria-pressed={board.optimized}
-                            title="Prioritize confirmed work, then cards closest to completion."
-                            onClick={() => setBoard((current) => ({ ...current, optimized: !current.optimized }))}
-                        >
-                            <i className="bi bi-sort-down" aria-hidden="true" />Optimize board
-                        </button>
-                        {board.optimized && <span className="board-order-note" role="status">Confirmed work first, then closest to completion.</span>}
-                    </div>
+                        {optimizeBoard}
+                        {orderNote}
+                    </div>}
                     <DeliverableBoard
+                        onPriorityChange={changePriority}
+                        workflow={workflow}
+                        onAdd={workflow && canManageItems && !adding ? () => setAdding(true) : undefined}
                         items={deliverables}
                         keys={keys}
                         cards={cards}
                         optimized={board.optimized}
                         onToggleCard={(key, collapsed) => updateBoardCard(key, { collapsed })}
                         saving={disabled}
-                        canChangeProgress={canChangeProgress}
-                        onRemove={removeDeliverable}
+                        canChangeProgress={canChangeProgress && (!waitsForClientReview || Boolean(onStageChange))}
+                        onRemove={canManageItems ? removeDeliverable : undefined}
+                        waitsForClientReview={waitsForClientReview}
                         onMove={moveDeliverable}
-                        onToggleComplete={toggleComplete}
                         onSubtasks={(key, subtasks) => updateBoardCard(key, { subtasks })}
                     />
                     <section className="board-recommendations" aria-labelledby="board-recommendations-title">
@@ -201,7 +242,7 @@ export default function DeliverablesChecklist({
                                     {idea.reason && <p>{idea.reason}</p>}
                                 </div>
                                 <div className="board-recommendation-actions">
-                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={disabled} aria-label={`Add ${idea.title} to board`}>Add</button>
+                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={disabled || !canManageItems} aria-label={`Add ${idea.title} to board`}>Add</button>
                                     <button type="button" className="icon-button" onClick={() => setBoard((current) => ({ ...current, dismissed: [...current.dismissed, key] }))} aria-label={`Dismiss recommendation: ${idea.title}`}><i className="bi bi-x-lg" aria-hidden="true" /></button>
                                 </div>
                             </li>
@@ -209,8 +250,8 @@ export default function DeliverablesChecklist({
                     </section>
                 </>
             )}
-            {checklistView === "list" && <>
-                <div className="deliverables-table-head"><span>Deliverable</span><span>{canChangeProgress ? "Scope status" : "Status"}</span><span>Actions</span></div>
+            {checklistView === "list" && <div className="deliverable-checklist-list">
+                <div className="deliverables-table-head"><span>Deliverable</span><span>{canChangeProgress ? "Scope status" : "Status"}</span><span>Priority</span><span>Actions</span></div>
                 <ul className="deliverables-list">
                     {!canChangeProgress && deliverables.map((item, index) => {
                         const stage = stageFor(item, cards[keys[index]]);
@@ -220,17 +261,20 @@ export default function DeliverablesChecklist({
                                 <span className="deliverable-title">{item.title}</span>
                                 {item.source_quote && <small>Source: “{item.source_quote}”</small>}
                             </div></div>
-                            <span>{BOARD_STAGES.find(([value]) => value === stage)?.[1]}</span>
-                            <div className="deliverable-actions">{stage === "todo" && id && (
-                                <button type="button" className="row-action delete-row" onClick={() => removeDeliverable(index)}
-                                    disabled={disabled} aria-label={`Remove ${item.title}`}>
-                                    <i className="bi bi-trash3" aria-hidden="true" />
-                                </button>
-                            )}</div>
+                            <span className="deliverable-workflow-status">{BOARD_STAGES.find(([value]) => value === stage)?.[1]}</span>
+                            <PriorityBadge priority={item.priority} showUnset />
+                            <div className="deliverable-actions">
+                                <DeliverableActions item={item} disabled={disabled}
+                                    onPriority={(priority) => changePriority(index, priority)}
+                                    onRemove={canManageItems && stage === "todo" && id ? () => removeDeliverable(index) : undefined} />
+                            </div>
                         </li>;
                     })}
-                    {canChangeProgress && deliverables.map((item, index) => <li key={`${item.title}-${index}`} className={item.completed ? "is-complete" : ""}>
-                        <div className="deliverable-main"><label className="check-control"><input type="checkbox" checked={Boolean(item.completed)} disabled={disabled} onChange={() => toggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} /></label>
+                    {canChangeProgress && deliverables.map((item, index) => <li key={`${item.title}-${index}`}
+                        id={data.delivery_ids?.[index] ? `deliverable-${data.delivery_ids[index]}` : undefined}
+                        tabIndex={focusedItemId && data.delivery_ids?.[index] === focusedItemId ? -1 : undefined}
+                        className={item.completed ? "is-complete" : ""}>
+                        <div className="deliverable-main">{!waitsForClientReview && <label className="check-control"><input type="checkbox" checked={Boolean(item.completed)} disabled={disabled} onChange={() => toggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} /></label>}
                             {editingIndex === index ? (
                                 <form id="deliverable-edit-form" className="deliverable-edit-fields" onSubmit={(event) => {
                                     event.preventDefault();
@@ -246,15 +290,34 @@ export default function DeliverablesChecklist({
                                 </form>
                             ) : <div className="deliverable-copy"><span className="deliverable-title">{item.title}</span>{item.source_quote && <small>Source: “{item.source_quote}”</small>}</div>}
                         </div>
-                        <select className={`scope-select ${item.status === "confirmed" ? "is-confirmed" : "is-proposed"}`} value={item.status === "confirmed" ? "confirmed" : "needs_clarification"} disabled={disabled} onChange={(event) => changeScope(index, event.target.value)} aria-label={`Scope status for ${item.title}`}><option value="needs_clarification">Suggested</option><option value="confirmed">Confirmed</option></select>
-                        <div className="deliverable-actions">{editingIndex === index ? <><button key="save" type="submit" form="deliverable-edit-form" className="row-action save-row" disabled={!editValue.trim() || disabled} aria-label="Save deliverable"><i className="bi bi-check2" aria-hidden="true" /></button><button type="button" className="row-action" onClick={() => { setEditingIndex(-1); setEditValue(""); setEditEvidence(""); }} aria-label="Cancel edit"><i className="bi bi-x-lg" aria-hidden="true" /></button></> : <><button key="edit" type="button" className="row-action" onClick={() => { setEditingIndex(index); setEditValue(item.title); setEditEvidence(item.source_quote || ""); }} aria-label={`Edit ${item.title}`}><i className="bi bi-pencil" aria-hidden="true" /></button><button type="button" className="row-action delete-row" onClick={() => removeDeliverable(index)} disabled={disabled} aria-label={`Remove ${item.title}`}><i className="bi bi-trash3" aria-hidden="true" /></button></>}</div>
+                        <div className="deliverable-row-status"><ScopeBadge status={item.status} />
+                            {waitsForClientReview && <WorkflowStatusMenu item={item} stage={stageFor(item, cards[keys[index]])}
+                                saving={disabled || !onStageChange} waitsForClientReview onSelect={(stage) => moveDeliverable(index, stage)} />}
+                        </div>
+                        <PriorityBadge priority={item.priority} showUnset />
+                        <div className="deliverable-actions">
+                            {editingIndex === index ? <>
+                                <button type="submit" form="deliverable-edit-form" className="row-action save-row"
+                                    disabled={!editValue.trim() || disabled} aria-label="Save deliverable">
+                                    <i className="bi bi-check2" aria-hidden="true" />
+                                </button>
+                                <button type="button" className="row-action"
+                                    onClick={() => { setEditingIndex(-1); setEditValue(""); setEditEvidence(""); }} aria-label="Cancel edit">
+                                    <i className="bi bi-x-lg" aria-hidden="true" />
+                                </button>
+                            </> : <DeliverableActions item={item} disabled={disabled}
+                                onScope={(status) => changeScope(index, status)}
+                                onPriority={(priority) => changePriority(index, priority)}
+                                onEdit={() => { setEditingIndex(index); setEditValue(item.title); setEditEvidence(item.source_quote || ""); }}
+                                onRemove={canManageItems ? () => removeDeliverable(index) : undefined} />}
+                        </div>
                     </li>)}
                     {!deliverables.length && <li className="checklist-empty">No deliverables yet. Add the first item below.</li>}
                 </ul>
-                {adding ? addForm : (
+                {canManageItems && (adding ? addForm : (
                     <button className="add-deliverable-button" type="button" onClick={() => setAdding(true)} disabled={disabled}><i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable</button>
-                )}
-            </>}
+                ))}
+            </div>}
             <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />
                 {canChangeProgress ? "Suggested items are editable. Confirm scope before sharing with the client."
                     : "You can add or remove items in To do. Developers update progress."}

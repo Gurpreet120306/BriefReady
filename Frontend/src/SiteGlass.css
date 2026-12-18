@@ -29,7 +29,7 @@ body {
 
 :is(.site-page, .briefready-home) .site-nav-wrap,
 #root :is(.brief-preview, .request-form-card, .profile-details, .library-project,
-    .library-empty, .library-message, .desk-context, .desk-panel, .desk-messages,
+    .library-empty, .library-message, .desk-panel, .desk-messages,
     .workspace-message, .dashboard-detail > .dash-card,
     .dashboard-tile-shell, .board-card),
 dialog:is(.project-document-dialog, .brief-share-dialog, .desk-profile-dialog):not(.profile-password-dialog) {

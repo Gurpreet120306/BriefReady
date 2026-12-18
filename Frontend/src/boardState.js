@@ -5,6 +5,14 @@ export const BOARD_STAGES = [
     ["done", "Done"],
 ];
 
+export const workflowStageIcons = {
+    todo: "circle", progress: "arrow-repeat", review: "check2-square", done: "check-circle-fill",
+};
+
+export function nextDeveloperStage(stage) {
+    return { todo: "progress", progress: "review" }[stage];
+}
+
 export function itemKeys(deliverables) {
     const occurrences = new Map();
     return deliverables.map(({ title }) => {

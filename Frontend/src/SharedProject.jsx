@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import BriefEmail from "./BriefEmail";
 import ClientQuestionShortlist from "./ClientQuestionShortlist";
 import DeliverableBoard from "./DeliverableBoard";
+import { WorkflowStatusMenu } from "./DeliverableMenus";
 import ProjectDocuments from "./ProjectDocuments";
-import { BOARD_STAGES } from "./boardState";
+import { BOARD_STAGES, nextDeveloperStage } from "./boardState";
 import { prioritizeClientQuestions } from "./clientQuestions";
 import { splitBriefRequest } from "./briefClarifications";
 import { questionsForIntake } from "./intakePreferences";
@@ -59,8 +60,8 @@ export function ProjectInvitation({ projectId, role, invite, disabled }) {
     </section>;
 }
 
-export function SharedProgress({ items, canUpdate, pending, onProgress, showBoard = false, waitsForClientReview = false, focusedItemId }) {
-    const [view, setView] = useState("list");
+export function SharedProgress({ items, canUpdate, pending, onProgress, showBoard = false, waitsForClientReview = false, focusedItemId, workflow = false }) {
+    const [view, setView] = useState(workflow && !focusedItemId ? "board" : "list");
     const [collapsedCards, setCollapsedCards] = useState({});
     const boardView = showBoard && view === "board";
     const focusedRow = useRef(null);
@@ -74,7 +75,8 @@ export function SharedProgress({ items, canUpdate, pending, onProgress, showBoar
 
     function changeStage(index, stage) {
         const item = items[index];
-        if (canUpdate && !pending && item && item.delivery !== stage) onProgress(item.id, stage);
+        if (canUpdate && !pending && item && item.delivery !== stage &&
+            (!waitsForClientReview || nextDeveloperStage(item.delivery) === stage)) onProgress(item.id, stage);
     }
 
     return <section className={boardView ? "desk-collaboration-section checklist-board-card" : "desk-collaboration-section"}>
@@ -89,6 +91,7 @@ export function SharedProgress({ items, canUpdate, pending, onProgress, showBoar
             </button>
         </div>}
         {boardView ? <DeliverableBoard
+            workflow={workflow}
             items={items.map((item) => ({ ...item, status: item.scope, completed: item.delivery === "done" }))}
             keys={items.map(({ id }) => id)}
             cards={Object.fromEntries(items.map(({ id, delivery }) => [
@@ -98,17 +101,17 @@ export function SharedProgress({ items, canUpdate, pending, onProgress, showBoar
             waitsForClientReview={waitsForClientReview}
             saving={pending}
             onMove={changeStage}
-            onToggleComplete={(index) => changeStage(index, items[index]?.delivery === "done" ? "todo" : "done")}
             onToggleCard={(id, collapsed) => setCollapsedCards((current) => ({ ...current, [id]: collapsed }))}
         /> : items.length ? <ul className="desk-rows">
-            {items.map(({ id, title, delivery, review_feedback: feedback }) => <li key={id}
-                ref={id === focusedItemId ? focusedRow : null} tabIndex={id === focusedItemId ? -1 : undefined}>
-                <div><strong>{title}</strong>{feedback && <small>Client feedback: {feedback}</small>}</div>
-                {canUpdate ? <select aria-label={`Progress for ${title}`} value={delivery}
-                    disabled={pending || (waitsForClientReview && delivery === "review")} onChange={(event) => onProgress(id, event.target.value)}>
-                    {BOARD_STAGES.map(([stage, label]) => <option key={stage} value={stage} disabled={waitsForClientReview && stage === "done"}>{label}</option>)}
-                </select> : <span>{BOARD_STAGES.find(([stage]) => stage === delivery)?.[1] ?? "To do"}</span>}
-            </li>)}
+            {items.map((item, index) => (
+                <li key={item.id} ref={item.id === focusedItemId ? focusedRow : null}
+                    tabIndex={item.id === focusedItemId ? -1 : undefined}>
+                    <div><strong>{item.title}</strong>{item.review_feedback && <small>Client feedback: {item.review_feedback}</small>}</div>
+                    {canUpdate ? <WorkflowStatusMenu item={item} stage={item.delivery} saving={pending}
+                        waitsForClientReview={waitsForClientReview} onSelect={(stage) => changeStage(index, stage)} />
+                        : <span>{BOARD_STAGES.find(([stage]) => stage === item.delivery)?.[1] ?? "To do"}</span>}
+                </li>
+            ))}
         </ul> : <p>No deliverables have been added.</p>}
     </section>;
 }
@@ -154,7 +157,7 @@ export default function SharedProject({ projectId, workspace, user, pending, can
             </>}
         </section>
         <SharedProgress items={workspace.items} canUpdate={canUpdate && user.role === "developer"} pending={pending}
-            waitsForClientReview={owner !== actor}
+            waitsForClientReview
             onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
         <section className="desk-collaboration-section">
             <h3>Proposals and decisions</h3>
