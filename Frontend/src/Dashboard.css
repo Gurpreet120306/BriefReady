@@ -588,6 +588,8 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .brief-export-dock { flex-wrap: wrap; gap: 8px; }
 .brief-share-dialog { width: min(440px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); color: var(--ink); box-shadow: var(--paper-shadow); }
 .brief-share-dialog::backdrop { background: #30201865; }
+.guest-signup-dialog { pointer-events: auto; }
+.guest-signup-dialog .brief-actions { flex-wrap: wrap; }
 .brief-share-dialog form, .brief-share-dialog label { display: grid; gap: 8px; }
 .brief-share-dialog p { margin: 0; color: var(--muted); }
 .brief-share-dialog select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 6px 10px; background: var(--field); color: var(--ink); }

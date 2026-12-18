@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { approvalDecision, approvalMessage, approvalStatus, readApprovalMessage } from "./deskApproval";
 import { uploadDeskFile, readDeskAttachment, downloadDeskFile, MAX_DESK_FILE } from "./deskAttachments";
 import { deskRequest, readDeskWorkspace, presenceHeartbeat, sameAccount } from "./deskApi";
@@ -12,7 +13,7 @@ function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
 }
 
-export default function DeskConversation({ projectId, user, liveDesk, title, active = true }) {
+export default function DeskConversation({ projectId, user, liveDesk, title, active = true, targetMessageId, readOnlyTarget }) {
     const other = useDeskLive(!active || projectId === liveDesk.projectId ? null : projectId, String(user.id ?? user.email ?? ""));
     const { workspace, error, refresh, checkedAt } = projectId === liveDesk.projectId ? liveDesk : other;
     const [draft, setDraft] = useState("");
@@ -27,7 +28,7 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
     const version = Number(workspace?.version);
     const canSend = !error && Number.isInteger(version) && version >= 1;
     const messages = workspace?.messages ?? [];
-    const unread = useConversationUnread(projectId, user, messages, active);
+    const unread = useConversationUnread(projectId, user, messages, active, readOnlyTarget ? targetMessageId : null);
     const teammates = [...(workspace?.clients ?? []), ...(workspace?.developers ?? [])]
         .filter((member) => !sameAccount(member, user));
     const handles = new Map(teammates.map((member) => [mentionHandle(member), member]).filter(([handle]) => handle));
@@ -90,7 +91,7 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
             <small>Shared with this project’s members.</small>
         </div>
         {(error || failure) && <p className="desk-error" role="alert">{failure || error}</p>}
-        <DeskMessages projectId={projectId} messages={messages.filter(({ text }) => text !== presenceHeartbeat)}
+        <DeskMessages projectId={projectId} targetMessageId={targetMessageId} messages={messages.filter(({ text }) => text !== presenceHeartbeat)}
             user={user} ready={Boolean(workspace)} active={active} firstUnreadId={unread.firstId} refresh={refresh} />
         <form className="desk-compose" onSubmit={send}>
             <label htmlFor="desk-message">Message</label>
@@ -159,11 +160,12 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
     </>;
 }
 
-function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId, refresh }) {
+function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId, targetMessageId, refresh }) {
     const log = useRef(null);
     const nearBottom = useRef(true);
     const opened = useRef(false);
     const lastDisplayed = useRef(null);
+    const scrolledTarget = useRef(null);
     const latest = messages.at(-1);
     const latestId = latest?.id;
     const latestIsOwn = Boolean(latest && sameAccount(latest.author, user));
@@ -172,10 +174,21 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
         const panel = log.current;
         if (!active || !ready) {
             opened.current = false;
+            scrolledTarget.current = null;
             return;
         }
         if (!panel) return;
 
+        if (targetMessageId && scrolledTarget.current !== targetMessageId) {
+            const target = Array.from(panel.children).find((row) => row.dataset.messageId === targetMessageId);
+            if (target) {
+                panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+                opened.current = true;
+                scrolledTarget.current = targetMessageId;
+                lastDisplayed.current = latestId;
+                return;
+            }
+        }
         if (!opened.current) {
             opened.current = true;
             const firstUnread = firstUnreadId && Array.from(panel.children)
@@ -189,7 +202,7 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
             panel.scrollTop = panel.scrollHeight;
         }
         lastDisplayed.current = latestId;
-    }, [active, firstUnreadId, latestId, latestIsOwn, ready]);
+    }, [active, firstUnreadId, latestId, latestIsOwn, ready, targetMessageId]);
 
     return (
         <div className="desk-message-log" role="log" aria-label="Project conversation" tabIndex={0} ref={log}
@@ -199,7 +212,7 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
             }}>
             {messages.length ? messages.map((message) => (
                 <div className={`desk-message${sameAccount(message.author, user) ? " desk-message-own" : ""}`}
-                    key={message.id} data-message-id={message.id}>
+                    key={message.id} data-message-id={message.id} data-jump-target={message.id === targetMessageId || undefined}>
                     <div><strong>{sameAccount(message.author, user) ? "You" : message.author.name || message.author.email || "Project member"}</strong><MessageTime value={message.time} /></div>
                     <DeskMessageContent projectId={projectId} message={message} messages={messages} user={user} refresh={refresh} />
                 </div>
@@ -218,6 +231,20 @@ function DeskMessageContent({ projectId, message, messages, user, refresh }) {
     const attachment = readDeskAttachment(text);
     const approval = readApprovalMessage(text);
     const [error, setError] = useState("");
+    if (message.deliverableDecisionId) return <>
+        <MessageText text={text} />
+        {user.role === "developer" && <Link className="button button-secondary"
+            to={`/dashboard/desk?project=${encodeURIComponent(projectId)}&view=todo&deliverable=${encodeURIComponent(message.deliverableDecisionId)}`}>
+            Open deliverable
+        </Link>}
+    </>;
+    if (message.deliverableReviewId) return <>
+        <MessageText text={text} />
+        {user.role === "client" && <Link className="button button-secondary"
+            to={`/dashboard/desk?project=${encodeURIComponent(projectId)}&view=todo&review=${encodeURIComponent(message.deliverableReviewId)}`}>
+            Open deliverable for review
+        </Link>}
+    </>;
     if (approval?.kind === "request") return <DeskApprovalCard projectId={projectId}
         requestId={message.id} approval={approval} messages={messages} user={user} refresh={refresh} />;
     if (approval?.kind === "decision") {

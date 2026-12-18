@@ -78,6 +78,8 @@ function eventRecord(item, index) {
     return {
         id: String(item.id ?? `event-${index}`),
         text: typeof text === "string" ? text : "",
+        deliverableReviewId: item.deliverable_review_id,
+        deliverableDecisionId: item.deliverable_decision_id,
         type: item.action ?? item.type ?? item.kind ?? "",
         time: item.created_at ?? item.createdAt ?? item.timestamp ?? item.at ?? item.date ?? "",
         author: {

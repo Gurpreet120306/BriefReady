@@ -78,6 +78,8 @@ def reconcile(doc):
                     scope="confirmed" if d["status"] == "confirmed" else "suggested",
                     delivery="done" if d.get("completed") else stage if stage in ("progress", "review") else "todo",
                     subtasks=card.get("subtasks", []))
+        if match and "review_feedback" in match:
+            item["review_feedback"] = match["review_feedback"]
         item["updated_at"] = match["updated_at"] if match and all(match[k] == v for k,v in item.items()) else now()
         items.append(item)
     w["items"] = items

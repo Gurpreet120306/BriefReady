@@ -14,6 +14,7 @@ class BaseSchema(BaseModel):
 
 # User input
 class BriefRequest(BaseSchema):
+    mode: Literal["direct", "guided"] = "direct"
     project_request: str = Field(
         min_length=5,
         max_length=20000
@@ -121,6 +122,7 @@ class BriefUpdate(BaseSchema):
     professional_draft: str | None = Field(default=None, max_length=20000)
 
     version: int = Field(ge=1)
+    removed_deliverable_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{24}$")
 
     title: str | None = Field(
         default=None,

@@ -42,7 +42,8 @@ function Subtasks({ item, tasks, onChange }) {
 }
 
 export default function DeliverableBoard({
-    items, keys, cards, optimized, saving, onMove, onToggleComplete, onToggleCard, onRemove, onSubtasks,
+    items, keys, cards, optimized, saving, canChangeProgress = true, waitsForClientReview = false,
+    onMove, onToggleComplete, onToggleCard, onRemove, onSubtasks,
 }) {
     const draggedIndex = useRef(null);
     const [targetStage, setTargetStage] = useState("");
@@ -63,7 +64,7 @@ export default function DeliverableBoard({
                         className={`paper-note board-lane board-lane-${stage}${targetStage === stage ? " is-drop-target" : ""}`}
                         aria-labelledby={`board-lane-${stage}`}
                         onDragOver={(event) => {
-                            if (draggedIndex.current === null || saving) return;
+                            if (!canChangeProgress || draggedIndex.current === null || saving || (waitsForClientReview && stage === "done")) return;
                             event.preventDefault();
                             setTargetStage(stage);
                         }}
@@ -72,7 +73,7 @@ export default function DeliverableBoard({
                         }}
                         onDrop={(event) => {
                             event.preventDefault();
-                            if (draggedIndex.current !== null && !saving) onMove(draggedIndex.current, stage);
+                            if (canChangeProgress && draggedIndex.current !== null && !saving && (!waitsForClientReview || stage !== "done")) onMove(draggedIndex.current, stage);
                             endDrag();
                         }}
                     >
@@ -85,8 +86,12 @@ export default function DeliverableBoard({
                                 <li
                                     className={`board-card${collapsed ? " is-collapsed" : ""}`}
                                     key={key}
-                                    draggable={!saving}
+                                    draggable={canChangeProgress && !saving && (!waitsForClientReview || stage !== "review")}
                                     onDragStart={(event) => {
+                                        if (!canChangeProgress || saving || (waitsForClientReview && stage === "review")) {
+                                            event.preventDefault();
+                                            return;
+                                        }
                                         draggedIndex.current = index;
                                         event.dataTransfer.effectAllowed = "move";
                                         event.dataTransfer.setData("text/plain", item.title);
@@ -94,10 +99,10 @@ export default function DeliverableBoard({
                                     onDragEnd={endDrag}
                                 >
                                     <div className="board-card-header">
-                                        <label className="board-card-title">
-                                            <input type="checkbox" checked={Boolean(item.completed)} disabled={saving} onChange={() => onToggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} />
+                                        <div className="board-card-title">
+                                            {canChangeProgress && !waitsForClientReview && <input type="checkbox" checked={Boolean(item.completed)} disabled={saving} onChange={() => onToggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} />}
                                             <strong title={item.title}>{item.title}</strong>
-                                        </label>
+                                        </div>
                                         <div className="board-card-actions">
                                             <button
                                                 type="button"
@@ -109,7 +114,7 @@ export default function DeliverableBoard({
                                             >
                                                 <i className={`bi ${collapsed ? "bi-chevron-down" : "bi-chevron-up"}`} aria-hidden="true" />
                                             </button>
-                                            <button
+                                            {onRemove && (canChangeProgress || stage === "todo") && <button
                                                 type="button"
                                                 className="row-action delete-row board-card-remove"
                                                 disabled={saving}
@@ -118,18 +123,19 @@ export default function DeliverableBoard({
                                                 title="Remove deliverable"
                                             >
                                                 <i className="bi bi-trash3" aria-hidden="true" />
-                                            </button>
+                                            </button>}
                                         </div>
                                     </div>
                                     <div className="board-card-details" id={`board-card-details-${index}`} hidden={collapsed}>
                                         <span className={`board-scope${item.status === "confirmed" ? " is-confirmed" : ""}`}>{item.status === "confirmed" ? "Confirmed" : "Suggested"}</span>
-                                        <label className="board-move">
+                                        {canChangeProgress && <><label className="board-move">
                                             <span>Move to</span>
-                                            <select aria-label={`Workflow status for ${item.title}`} value={stage} disabled={saving} onChange={(event) => onMove(index, event.target.value)}>
-                                                {BOARD_STAGES.map(([value, text]) => <option value={value} key={value}>{text}</option>)}
+                                            <select aria-label={`Workflow status for ${item.title}`} value={stage} disabled={saving || (waitsForClientReview && stage === "review")} onChange={(event) => onMove(index, event.target.value)}>
+                                                {BOARD_STAGES.map(([value, text]) => <option value={value} key={value} disabled={waitsForClientReview && value === "done"}>{text}</option>)}
                                             </select>
                                         </label>
-                                        <Subtasks item={item} tasks={tasks} onChange={(tasks) => onSubtasks(key, tasks)} />
+                                        {onSubtasks && <Subtasks item={item} tasks={tasks} onChange={(tasks) => onSubtasks(key, tasks)} />}</>}
+                                        {item.review_feedback && <p style={{ whiteSpace: "pre-wrap" }}>Client feedback: {item.review_feedback}</p>}
                                     </div>
                                 </li>
                             ))}</ul> : <p className="empty-state board-lane-empty">No deliverables</p>}

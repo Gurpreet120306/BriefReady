@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 import { approvalMessage } from "./deskApproval";
 import { deskRequest, readDeskWorkspace, sameAccount } from "./deskApi";
 import { uploadDeskFile } from "./deskAttachments";
@@ -79,6 +80,12 @@ export default function BriefApproval({ projectId, brief, summary, notify }) {
             setPending("");
         }
     }
+
+    if (user?.is_guest) return <GuestSignupPrompt title="Sign in to send briefs for approval"
+        autoOpen={false} triggerLabel="Send for approval" triggerClassName="button button-secondary"
+        triggerContent={<><i className="bi bi-clipboard-check" aria-hidden="true" /> Send for approval</>}>
+        Sign in to send a brief to a project member for approval.
+    </GuestSignupPrompt>;
 
     return <>
         <button className="button button-secondary" type="button" onClick={open} aria-haspopup="dialog">

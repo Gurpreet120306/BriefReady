@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import DeskConversation from "./DeskConversation";
+import DirectMessaging from "./DirectMessaging";
+import { MemberAvatar } from "./DeskPeople";
 import DeskUnreadCount from "./DeskUnreadCount";
 import { approvalStatus, readApprovalMessage } from "./deskApproval";
 import { readDeskAttachment } from "./deskAttachments";
@@ -47,15 +49,18 @@ function projectInitials(title) {
     return title.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join("").toUpperCase();
 }
 
-function useMessagingInbox(active) {
+function useMessagingInbox() {
     const [inbox, setInbox] = useState(emptyInbox);
     useEffect(() => {
-        if (!active) return;
         const controller = new AbortController();
         const { signal } = controller;
         let timer;
+        let loading = false;
 
         async function load() {
+            if (loading || document.hidden || signal.aborted) return;
+            window.clearTimeout(timer);
+            loading = true;
             try {
                 const projects = await listDeskProjects(signal);
                 const entries = [];
@@ -67,29 +72,37 @@ function useMessagingInbox(active) {
                         const result = snapshots[offset];
                         const workspace = result.status === "fulfilled" ? readDeskWorkspace(result.value) : null;
                         const messages = workspace?.messages.filter(({ text }) => !isPresenceMessage(text)) ?? [];
-                        entries.push({ project, workspace, messages, unavailable: !workspace });
+                        entries.push({ project, workspace, messages, unavailable: !workspace, checkedAt: Date.now() });
                     });
                 }
                 if (!signal.aborted) setInbox({ entries, ready: true, error: "" });
             } catch {
                 if (!signal.aborted) setInbox((previous) => ({ ...previous, ready: true, error: "Could not load your conversations." }));
             } finally {
+                loading = false;
                 if (!signal.aborted) timer = window.setTimeout(load, 20000);
             }
         }
 
         void load();
+        document.addEventListener("visibilitychange", load);
         return () => {
             controller.abort();
             window.clearTimeout(timer);
+            document.removeEventListener("visibilitychange", load);
         };
-    }, [active]);
+    }, []);
     return inbox;
 }
 
 export default function DeskMessaging({ user, liveDesk }) {
     const [open, setOpen] = useState(false);
+    const [choosingUpdate, setChoosingUpdate] = useState(false);
+    const [direct, setDirect] = useState(false);
     const [selected, setSelected] = useState(null);
+    const [targetMessageId, setTargetMessageId] = useState(null);
+    const [readingUpdate, setReadingUpdate] = useState(false);
+    const [directPeer, setDirectPeer] = useState(null);
     const [threadOpen, setThreadOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
@@ -102,9 +115,10 @@ export default function DeskMessaging({ user, liveDesk }) {
     const threadPanel = useRef(null);
     const rowTrigger = useRef(null);
     const wide = useSyncExternalStore(subscribeToInboxLayout, isSideBySide);
-    const visibleThread = open && threadOpen && Boolean(selected);
+    const conversation = direct ? directPeer : selected;
+    const visibleThread = open && threadOpen && Boolean(conversation);
     const visibleInbox = open && (wide || !visibleThread);
-    const inbox = useMessagingInbox(visibleInbox);
+    const inbox = useMessagingInbox();
     const receiptSnapshot = useSyncExternalStore(subscribeDeskReceipts, () => JSON.stringify(
         inbox.entries.map(({ project }) => readDeskReceipt(String(project.id), user)),
     ));
@@ -112,7 +126,8 @@ export default function DeskMessaging({ user, liveDesk }) {
     const query = search.trim().toLowerCase();
     const entries = inbox.entries.map((entry, index) => {
         const { project } = entry;
-        const live = liveDesk.projectId === String(project.id) ? liveDesk.workspace : null;
+        const live = liveDesk.projectId === String(project.id) && liveDesk.checkedAt >= entry.checkedAt
+            ? liveDesk.workspace : null;
         const messages = live?.messages.filter(({ text }) => !isPresenceMessage(text)) ?? entry.messages;
         const latest = messages.at(-1);
         const unread = deskUnreadSummary(messages, user, receipts[index]);
@@ -128,6 +143,9 @@ export default function DeskMessaging({ user, liveDesk }) {
             || messages.some((message) => previewText(message).toLowerCase().includes(query));
     });
     const total = entries.reduce((count, entry) => count + entry.unread.count, 0);
+    const deliverableUpdates = entries.flatMap(({ project, unread }) =>
+        unread.deliverableUpdates.map((message) => ({ project, message })))
+        .sort((a, b) => Date.parse(b.message.time) - Date.parse(a.message.time));
 
     useEffect(() => {
         if (!open) return;
@@ -137,13 +155,16 @@ export default function DeskMessaging({ user, liveDesk }) {
             const previousRow = rowTrigger.current;
             (previousRow?.isConnected ? previousRow : inboxHeading.current)?.focus({ preventScroll: true });
         }
-    }, [open, selected, visibleThread]);
+    }, [open, conversation, visibleThread]);
 
     useEffect(() => {
         if (!open) return;
 
         function dismissOutside(event) {
-            if (!event.composedPath().includes(dock.current)) setOpen(false);
+            if (!event.composedPath().includes(dock.current)) {
+                setChoosingUpdate(false);
+                setOpen(false);
+            }
         }
 
         document.addEventListener("click", dismissOutside, true);
@@ -151,37 +172,104 @@ export default function DeskMessaging({ user, liveDesk }) {
     }, [open]);
 
     function close() {
+        setChoosingUpdate(false);
         setOpen(false);
         requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }));
     }
 
     function selectConversation(event, project) {
         rowTrigger.current = event.currentTarget;
+        setTargetMessageId(null);
+        setReadingUpdate(false);
         setSelected(project);
         setThreadOpen(true);
     }
 
     const selectedId = selected && String(selected.id);
-    const threadDeskLink = selectedId && `/dashboard/desk?project=${encodeURIComponent(selectedId)}&view=messages`;
+
+    function openUpdate(project, messageId, onlyUpdate = true) {
+        rowTrigger.current = null;
+        setChoosingUpdate(false);
+        setTargetMessageId(messageId);
+        setReadingUpdate(onlyUpdate);
+        setSelected(project);
+        setDirect(false);
+        setThreadOpen(true);
+        setOpen(true);
+    }
+
+    function openUnread() {
+        if (deliverableUpdates.length > 1) {
+            rowTrigger.current = null;
+            setThreadOpen(false);
+            setChoosingUpdate(true);
+            setOpen(true);
+            return;
+        }
+        const update = deliverableUpdates[0];
+        if (update) {
+            openUpdate(update.project, update.message.id);
+            return;
+        }
+        const entry = entries.find(({ unread }) => unread.count);
+        if (entry) openUpdate(entry.project, entry.unread.firstId, false);
+    }
+
+    function closeThread() {
+        if (!direct && readingUpdate && deliverableUpdates.length) setChoosingUpdate(true);
+        setThreadOpen(false);
+    }
+    const threadTitle = direct ? directPeer?.name || "Direct message" : selected?.title || "Project conversation";
+    const threadDeskLink = direct
+        ? directPeer && `/dashboard/desk?view=direct&peer=${encodeURIComponent(directPeer.id)}`
+        : selectedId && `/dashboard/desk?project=${encodeURIComponent(selectedId)}&view=messages`;
 
     return (
         <aside ref={dock} className="desk-inbox-dock" aria-label="Workspace messaging" onKeyDown={(event) => {
             if (!open || event.key !== "Escape" || event.defaultPrevented) return;
             event.preventDefault();
-            if (threadPanel.current?.contains(event.target)) setThreadOpen(false);
+            if (threadPanel.current?.contains(event.target)) closeThread();
             else close();
         }}>
             <section id={panelId} className="desk-inbox" aria-label="Messaging inbox"
                 data-open={visibleInbox} inert={!visibleInbox}>
                 <header className="desk-inbox-header">
-                    <span className="desk-inbox-symbol" aria-hidden="true"><Icon name="chat-square-text" /></span>
-                    <h2 ref={inboxHeading} tabIndex={-1}>Messages</h2>
-                    <Link to="/dashboard/desk?view=messages" className="desk-inbox-icon" title="Open inbox in Desk"
+                    <MemberAvatar member={user} />
+                    <h2 ref={inboxHeading} tabIndex={-1}>{choosingUpdate ? "Unread deliverable updates" : "Messages"}</h2>
+                    <Link to={direct ? "/dashboard/desk?view=direct" : "/dashboard/desk?view=messages"} className="desk-inbox-icon" title="Open inbox in Desk"
                         aria-label="Open inbox in Desk" onClick={close}><Icon name="box-arrow-up-right" /></Link>
                     <button type="button" className="desk-inbox-icon" aria-label="Collapse messaging" onClick={close}>
                         <Icon name="chevron-down" />
                     </button>
                 </header>
+                {choosingUpdate ? <div className="desk-inbox-scroll">
+                    <div className="desk-inbox-filters">
+                        <button type="button" onClick={() => { setDirect(false); setChoosingUpdate(false); }}>Back to inbox</button>
+                    </div>
+                    {deliverableUpdates.length ? <ul className="desk-inbox-list" aria-label="Unread deliverable updates">
+                        {deliverableUpdates.map(({ project, message }) => (
+                            <li key={JSON.stringify([project.id, message.id])}>
+                                <button type="button" className="desk-inbox-item" data-unread="true"
+                                    onClick={() => openUpdate(project, message.id)}>
+                                    <span className="desk-inbox-initials" aria-hidden="true">{projectInitials(project.title || "Project")}</span>
+                                    <span className="desk-inbox-item-copy">
+                                        <strong>{project.title || "Untitled project"}</strong>
+                                        <span>{message.text.split("\n", 1)[0]}</span>
+                                    </span>
+                                    <span className="desk-inbox-item-meta"><time dateTime={message.time}>{inboxTime(message.time)}</time></span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul> : <p className="desk-inbox-status">No unread deliverable updates.</p>}
+                </div> : <>
+                <div className="desk-inbox-filters desk-inbox-tabs" role="group" aria-label="Message type">
+                    <button type="button" aria-pressed={!direct}
+                        onClick={() => { setThreadOpen(false); setDirect(false); }}>Projects</button>
+                    <button type="button" aria-pressed={direct}
+                        onClick={() => { setThreadOpen(false); setDirect(true); }}>Direct</button>
+                </div>
+                {direct ? <div className="desk-inbox-scroll">{open && <DirectMessaging user={user} docked
+                    onOpenPeer={(peer) => { setDirectPeer(peer); setThreadOpen(true); }} />}</div> : <>
                 <label className="desk-inbox-search">
                     <Icon name="search" />
                     <input type="search" aria-label="Search conversations and messages"
@@ -224,34 +312,42 @@ export default function DeskMessaging({ user, liveDesk }) {
                         })}
                     </ul>}
                 </div>
+                </>}
+                </>}
             </section>
 
-            <section id={threadId} ref={threadPanel} className="desk-inbox desk-inbox-chat" aria-label="Project conversation window"
+            <section id={threadId} ref={threadPanel} className="desk-inbox desk-inbox-chat" aria-label={direct ? "Direct conversation" : "Project conversation"}
                 data-open={visibleThread} inert={!visibleThread}>
-                {selected && <>
+                {conversation && <>
                     <header className="desk-inbox-header">
-                        {wide ? <span className="desk-inbox-initials" aria-hidden="true">{projectInitials(selected.title || "Project conversation")}</span>
+                        {wide ? (direct ? <MemberAvatar member={directPeer} />
+                            : <span className="desk-inbox-initials" aria-hidden="true">{projectInitials(threadTitle)}</span>)
                             : <button type="button" className="desk-inbox-icon" aria-label="Back to conversations"
-                                onClick={() => setThreadOpen(false)}><Icon name="arrow-left" /></button>}
-                        <h2 ref={threadHeading} tabIndex={-1}>{selected.title || "Project conversation"}</h2>
+                                onClick={closeThread}><Icon name="arrow-left" /></button>}
+                        <h2 ref={threadHeading} tabIndex={-1}>{threadTitle}</h2>
                         <Link to={threadDeskLink} className="desk-inbox-icon" title="Open conversation in Desk"
                             aria-label="Open conversation in Desk" onClick={close}><Icon name="box-arrow-up-right" /></Link>
                         {wide && <button type="button" className="desk-inbox-icon" aria-label="Close conversation"
-                            onClick={() => setThreadOpen(false)}><Icon name="x-lg" /></button>}
+                            onClick={closeThread}><Icon name="x-lg" /></button>}
                     </header>
-                    <div key={selectedId} className="desk-inbox-thread">
-                        <DeskConversation projectId={selectedId} user={user} liveDesk={liveDesk}
-                            title={selected.title} active={visibleThread} />
+                    <div key={direct ? directPeer.id : selectedId} className="desk-inbox-thread">
+                        {direct ? <DirectMessaging user={user} peerId={directPeer.id} docked active={visibleThread} />
+                            : <DeskConversation projectId={selectedId} user={user} liveDesk={liveDesk}
+                                title={selected.title} active={visibleThread} targetMessageId={targetMessageId} readOnlyTarget={readingUpdate} />}
                     </div>
                 </>}
             </section>
 
+            {!open && <div className="desk-inbox-launcher-group">
             <button type="button" ref={launcher} className="desk-inbox-launcher" aria-expanded={open} aria-controls={panelId}
                 onClick={() => open ? close() : setOpen(true)}>
                 <Icon name="chat-square-text" /> Messages
-                {!open && total > 0 && <DeskUnreadCount count={total} />}
                 <Icon name={open ? "chevron-down" : "chevron-up"} />
             </button>
+            {total > 0 && <button type="button" className="desk-inbox-unread-button"
+                aria-label={`Open ${deliverableUpdates.length > 1 ? "unread deliverable updates" : deliverableUpdates.length ? "unread deliverable update" : "unread conversation"} (${total} unread)`}
+                aria-controls={deliverableUpdates.length > 1 ? panelId : threadId} onClick={openUnread}><DeskUnreadCount count={total} /></button>}
+            </div>}
         </aside>
     );
 }

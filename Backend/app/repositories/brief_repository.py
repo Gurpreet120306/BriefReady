@@ -2,10 +2,11 @@ import json
 from datetime import datetime, timezone
 
 from bson import ObjectId
+from fastapi import HTTPException
 from app.workspace import state, snapshot, reconcile, commit, agreed_changes
 
 from app.database import briefs_collection
-from app.schemas.brief import BriefContent, BriefResponse, ProjectPage, ProjectSummary
+from app.schemas.brief import BriefContent, BriefResponse, Deliverable, ProjectPage, ProjectSummary
 
 PROJECTS_PER_PAGE = 25
 professional_drafts = briefs_collection.database["brief_professional_drafts"]
@@ -33,6 +34,8 @@ async def create_project_indexes() -> None:
         ("updated_at", -1),
         ("_id", -1),
     ])
+    await briefs_collection.create_index("workspace.invites.email", sparse=True)
+    await briefs_collection.create_index("workspace.invites.username", sparse=True)
 
 
 async def create_brief(
@@ -106,12 +109,63 @@ async def get_brief(brief_id: str, owner_id: ObjectId) -> BriefResponse | None:
     return serialize_brief(document, draft["text"] if draft is not None else "")
 
 
+def deliverable_card_keys(deliverables):
+    occurrences = {}
+    keys = []
+    for item in deliverables:
+        count = occurrences.get(item.title, 0)
+        keys.append(json.dumps([item.title, count], ensure_ascii=False, separators=(",", ":")))
+        occurrences[item.title] = count + 1
+    return keys
+
+
+def apply_client_checklist_rules(doc, next_items, removed_id):
+    previous = [Deliverable.model_validate(item) for item in doc["deliverables"]]
+    if previous == next_items and removed_id is None:
+        return
+
+    reconcile(doc)
+    workspace = state(doc)
+    retained = list(range(len(previous)))
+    if removed_id is not None:
+        index = next((i for i, item in enumerate(workspace["items"]) if item["id"] == removed_id), None)
+        if index is None:
+            raise HTTPException(409, "The deliverable changed. Reload the checklist.")
+        if workspace["items"][index]["delivery"] != "todo":
+            raise HTTPException(403, "Clients can only remove deliverables in To do.")
+        retained.remove(index)
+
+    kept = [previous[index] for index in retained]
+    if (
+        next_items[:len(kept)] != kept
+        or (removed_id is not None and len(next_items) != len(kept))
+        or any(item.completed for item in next_items[len(kept):])
+    ):
+        raise HTTPException(403, "Clients can add To do deliverables or remove items still in To do.")
+
+    # Keep persisted workflow stages and IDs attached to the retained items,
+    # even when removing one of several items with the same title.
+    board = json.loads(workspace["ui"].get("board", "{}"))
+    cards = board.get("cards", {})
+    previous_keys = deliverable_card_keys(previous)
+    board["cards"] = {
+        new_key: cards[previous_keys[index]]
+        for new_key, index in zip(deliverable_card_keys(next_items), retained)
+        if previous_keys[index] in cards
+    }
+    workspace["ui"]["board"] = json.dumps(board, ensure_ascii=False)
+    workspace["items"] = [workspace["items"][index] for index in retained]
+
+
 async def update_brief(
     brief_id: str,
     changes: BriefContent,
     status: str,
     expected_version: int,
     owner_id: ObjectId,
+    *,
+    restrict_progress: bool = False,
+    removed_deliverable_id: str | None = None,
 ) -> BriefResponse | None:
     if not ObjectId.is_valid(brief_id):
         return None
@@ -120,6 +174,8 @@ async def update_brief(
     if not doc:
         return None
     await initialize(doc)
+    if restrict_progress:
+        apply_client_checklist_rules(doc, changes.deliverables, removed_deliverable_id)
     doc.update(changes.model_dump())
     doc.update(status=status, version=expected_version + 1, updated_at=datetime.now(timezone.utc))
     w = state(doc)

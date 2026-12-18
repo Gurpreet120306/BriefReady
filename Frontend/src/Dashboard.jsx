@@ -6,9 +6,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
+import DeliverablesChecklist from "./DeliverablesChecklist";
 import RequestPreview from "./RequestPreview";
 import BriefApproval from "./BriefApproval";
-import BriefEmail from "./BriefEmail";
 import ShareProjectBrief from "./ShareProjectBrief";
 import ProjectDocuments from "./ProjectDocuments";
 import RequestChanges from "./RequestChanges";
@@ -295,6 +295,8 @@ export default function Dashboard() {
 }
 
 function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
+    const { user } = useAuth();
+    const clientChecklist = Boolean(briefId && user?.role === "client");
     const { recordBrief } = useOutletContext();
     const { pathname, search, hash } = useLocation();
     const viewParam = new URLSearchParams(search).get("view");
@@ -491,10 +493,10 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         showDialogFrom(requestDialog.current, event.currentTarget);
     }
 
-    async function persistDeliverables(nextItems, nextRequirements = data.confirmed_requirements || []) {
+    async function persistDeliverables(nextItems, nextRequirements = data.confirmed_requirements || [], applyBoardChange, removedId) {
         if (saveInFlight.current) return;
         const updatedBrief = { ...data, deliverables: nextItems, confirmed_requirements: nextRequirements };
-        setBrief(updatedBrief);
+        if (!clientChecklist) setBrief(updatedBrief);
         if (!briefId || !data.version) return;
         saveInFlight.current = true;
         setSaving(true);
@@ -503,14 +505,18 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 method: "PATCH",
                 credentials: "include",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ version: data.version, deliverables: nextItems, confirmed_requirements: nextRequirements }),
+                body: JSON.stringify({
+                    version: data.version, deliverables: nextItems, confirmed_requirements: nextRequirements,
+                    removed_deliverable_id: removedId,
+                }),
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.detail || "Checklist could not be saved.");
             setBrief(result);
+            applyBoardChange?.();
             showNotice("Checklist changes saved.");
         } catch (saveError) {
-            showNotice(`${saveError.message} Your changes remain on this page.`, "error");
+            showNotice(clientChecklist ? saveError.message : `${saveError.message} Your changes remain on this page.`, "error");
         } finally {
             saveInFlight.current = false;
             setSaving(false);
@@ -751,7 +757,12 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
         </>
     );
 
-    const checklist = (
+    const checklist = clientChecklist ? (
+        <DeliverablesChecklist data={data} briefId={briefId}
+            boardState={{ board, setBoard, recommendations, deliverableTitles }}
+            saving={saving} readOnly={!data.version} canChangeProgress={false} saveInFlight={saveInFlight}
+            persistDeliverables={persistDeliverables} showNotice={showNotice} />
+    ) : (
         <article className={`dash-card checklist-card${checklistView === "board" ? " checklist-board-card" : ""}`}>
             <header className="card-heading">
                 <span className="card-icon"><i className="bi bi-list-check" aria-hidden="true" /></span>
@@ -941,14 +952,13 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                         <code>{makeProjectCode(briefId)}</code>
                         <button type="button" className="button button-secondary" onClick={() => copyText(makeProjectCode(briefId), "Project code copied.")}>Copy code</button>
                     </span>
-                    <Link to={`/dashboard/desk?project=${encodeURIComponent(briefId)}#desk-invite`}>Invite developer</Link>
                 </div>}
             </header>
 
             <div className="workspace-toolbar">
                 <nav className="workspace-index" aria-label="Project brief navigation">
                     {workspacePages.map(([page, label]) => (
-                        <Link key={page} to={viewTarget(page)} aria-current={view === page ? "page" : undefined}>
+                        page !== "checklist" && <Link key={page} to={viewTarget(page)} aria-current={view === page ? "page" : undefined}>
                             {label}
                         </Link>
                     ))}
@@ -1117,8 +1127,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     <div className="brief-export-dock">
                     {briefId && <BriefApproval projectId={briefId} brief={data} summary={briefBody} notify={showNotice} />}
                     <ProjectDocuments brief={data} originalRequest={originalRequest} answers={priorAnswers} summary={briefBody} />
-                    {briefId && <BriefEmail projectId={briefId} brief={data} originalRequest={originalRequest}
-                        answers={priorAnswers} summary={briefBody} />}
                     {briefId && <ShareProjectBrief projectId={briefId} brief={data} originalRequest={originalRequest}
                         answers={priorAnswers} summary={briefBody} notify={showNotice} />}
                     </div>

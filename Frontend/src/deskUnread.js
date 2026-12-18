@@ -36,14 +36,18 @@ function incomingMessages(messages, user) {
 }
 
 export function deskUnreadSummary(messages, user, receipt) {
-    const [seenId, seenTime] = receipt ? JSON.parse(receipt) : [];
+    const [seenId, seenTime, individuallyRead] = receipt ? JSON.parse(receipt) : [];
+    const readIds = new Set(Array.isArray(individuallyRead) ? individuallyRead : []);
     const incoming = incomingMessages(messages, user);
     const lastRead = incoming.findIndex(({ id }) => id === seenId);
-    const unread = lastRead >= 0 ? incoming.slice(lastRead + 1)
-        : incoming.filter(({ time }) => !seenTime || !time || Date.parse(time) > Date.parse(seenTime));
+    const unread = (lastRead >= 0 ? incoming.slice(lastRead + 1)
+        : incoming.filter(({ time }) => !seenTime || !time || Date.parse(time) > Date.parse(seenTime)))
+        .filter(({ id }) => !readIds.has(id));
     return {
         count: unread.length,
         firstId: unread[0]?.id,
+        deliverableUpdates: unread.filter((message) => user.role === "client"
+            ? message.deliverableReviewId : user.role === "developer" && message.deliverableDecisionId),
         latest: incoming.at(-1),
         mentioned: unread.some(({ text }) => {
             const approval = readApprovalMessage(text);
@@ -54,19 +58,28 @@ export function deskUnreadSummary(messages, user, receipt) {
     };
 }
 
-export function useConversationUnread(projectId, user, messages, active = false) {
+export function useConversationUnread(projectId, user, messages, active = false, onlyMessageId = null) {
     const key = receiptKey(projectId, user);
     const receipt = useSyncExternalStore(subscribeDeskReceipts, () => readDeskReceipt(projectId, user));
     const summary = deskUnreadSummary(messages, user, receipt);
     const { count, latest } = summary;
     const latestReceipt = latest ? JSON.stringify([latest.id, latest.time]) : "";
+    const canMarkSelected = Boolean(onlyMessageId && summary.deliverableUpdates.some(({ id }) => id === onlyMessageId));
 
     useEffect(() => {
-        if (!active || !key || !latestReceipt || !count) return;
+        if (!active || !key || !latestReceipt || !count || (onlyMessageId && !canMarkSelected)) return;
         function markRead() {
             if (document.hidden) return;
             try {
-                localStorage.setItem(key, latestReceipt);
+                if (onlyMessageId) {
+                    const current = readDeskReceipt(projectId, user);
+                    const [seenId = "", seenTime = "", individuallyRead] = current ? JSON.parse(current) : [];
+                    const readIds = new Set(Array.isArray(individuallyRead) ? individuallyRead : []);
+                    readIds.add(onlyMessageId);
+                    localStorage.setItem(key, JSON.stringify([seenId, seenTime, [...readIds]]));
+                } else {
+                    localStorage.setItem(key, latestReceipt);
+                }
                 window.dispatchEvent(new Event(readReceiptEvent));
             } catch {
                 // The conversation remains usable without browser storage.
@@ -75,7 +88,7 @@ export function useConversationUnread(projectId, user, messages, active = false)
         markRead();
         document.addEventListener("visibilitychange", markRead);
         return () => document.removeEventListener("visibilitychange", markRead);
-    }, [active, key, latestReceipt, count]);
+    }, [active, key, latestReceipt, count, onlyMessageId, canMarkSelected, projectId, user]);
 
     return summary;
 }

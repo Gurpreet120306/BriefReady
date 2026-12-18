@@ -15,8 +15,8 @@ class Settings(BaseSettings):
 
     # AI Engine
     AI_API_KEY: str
-    AI_BASE_URL: str = "https://api.groq.com/openai/v1"
-    AI_MODEL: str = "openai/gpt-oss-20b"
+    AI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+    AI_MODEL: str = "gemini-3.1-flash-lite"
     AI_TIMEOUT: int = 60
 
     model_config = SettingsConfigDict(

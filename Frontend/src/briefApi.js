@@ -1,14 +1,14 @@
 export const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 export const MAX_REQUEST_LENGTH = 20000;
 
-export async function requestGeneratedBrief(projectRequest, signal) {
+export async function requestGeneratedBrief(projectRequest, signal, mode = "direct") {
     let response;
     try {
         response = await fetch(`${API_BASE_URL}/api/v1/briefs/generate`, {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ project_request: projectRequest }),
+            body: JSON.stringify({ project_request: projectRequest, mode }),
             signal,
         });
     } catch (error) {
@@ -20,7 +20,9 @@ export async function requestGeneratedBrief(projectRequest, signal) {
 
     const brief = await response.json().catch(() => ({}));
     if (!response.ok || !brief?.id) {
-        throw new Error(typeof brief?.detail === "string" ? brief.detail : "The brief could not be generated. Try again.");
+        throw Object.assign(new Error(typeof brief?.detail === "string" ? brief.detail : "The brief could not be generated. Try again."), {
+            status: response.status,
+        });
     }
     return brief;
 }

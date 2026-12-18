@@ -8,10 +8,11 @@ from typing import Annotated, Literal
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.database import database, briefs_collection
-from app.routes.auth import profile_birth_date, require_user, require_trusted_origin
+from app.routes.auth import Username, profile_birth_date, require_user, require_trusted_origin, users
 
 router = APIRouter(prefix="/account/{account_id}", tags=["Account"])
 profiles = database["account_profiles"]
@@ -77,22 +78,59 @@ class ProfileSave(BaseModel):
     details: Profile
 
 
-@router.get("/profile")
+class UsernameClaim(BaseModel):
+    username: Username
+
+
+@router.post("/username", dependencies=writes)
+async def claim_username(owner: Owner, body: UsernameClaim):
+    key = body.username.casefold()
+    try:
+        claimed = await users.find_one_and_update(
+            {
+                "_id": owner,
+                "is_guest": {"$ne": True},
+                "username": {"$in": [None, ""]},
+                "username_key": {"$in": [None, ""]},
+            },
+            {"$set": {"username": body.username, "username_key": key}},
+            projection={"username": 1},
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError:
+        raise HTTPException(409, "That username is already in use.") from None
+
+    if claimed:
+        return {"username": claimed["username"]}
+
+    account = await users.find_one({"_id": owner}, {"username": 1, "username_key": 1})
+    if account and account.get("username") and account.get("username_key") == key:
+        return {"username": account["username"]}
+    raise HTTPException(409, "This account already has a username or cannot claim one.")
+
+
+def require_full_profile(user: Annotated[dict, Depends(require_user)]):
+    if user.get("is_guest"):
+        raise HTTPException(403, "Sign up to unlock your profile.")
+
+
+@router.get("/profile", dependencies=[Depends(require_full_profile)])
 async def get_profile(owner: Owner):
     row = await profiles.find_one({"_id": owner}, {"_id": 0, "version": 1, "details": 1, "updated_at": 1})
-    account = await database["users"].find_one(
-        {"_id": owner}, {"signup_date_of_birth": 1, "guest_upgraded_at": 1}
+    account = await users.find_one(
+        {"_id": owner}, {"signup_date_of_birth": 1, "guest_upgraded_at": 1, "username": 1}
     )
     birth_date = profile_birth_date(account or {}, row)
+    username = (account or {}).get("username") or ""
     if row is None:
-        return {"version": 0, "details": {"dateOfBirth": birth_date} if birth_date else None}
-    details = {**row["details"], "dateOfBirth": birth_date or ""}
-    return {"version": row["version"], "details": details}
+        return {"version": 0, "username": username, "details": {"dateOfBirth": birth_date} if birth_date else None}
+    details = {**row["details"], "dateOfBirth": birth_date or "", "username": username}
+    return {"version": row["version"], "username": username, "details": details}
 
 
-@router.post("/profile", dependencies=writes)
+@router.post("/profile", dependencies=[*writes, Depends(require_full_profile)])
 async def save_profile(owner: Owner, body: ProfileSave):
-    values = {"details": body.details.model_dump(), "version": body.version + 1}
+    values = {"details": body.details.model_dump(exclude={"username"}), "version": body.version + 1}
     record = {**values, "updated_at": datetime.now(timezone.utc)}
     conflict = HTTPException(409, "Your profile changed elsewhere. Copy your edits and reload.")
     if body.version == 0:
@@ -104,7 +142,9 @@ async def save_profile(owner: Owner, body: ProfileSave):
         result = await profiles.update_one({"_id": owner, "version": body.version}, {"$set": record})
         if not result.matched_count:
             raise conflict
-    return values
+    account = await users.find_one({"_id": owner}, {"username": 1})
+    username = (account or {}).get("username") or ""
+    return {**values, "username": username, "details": {**values["details"], "username": username}}
 
 
 class HistoryEdit(BaseModel):

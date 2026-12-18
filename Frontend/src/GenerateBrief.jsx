@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AnimatedBook from "./AnimatedBook";
 import GuidedIntake from "./GuidedIntake";
+import GuestSignupPrompt from "./GuestSignupPrompt";
+import { useAuth } from "./authContext";
 import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
@@ -15,6 +17,8 @@ const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
 export default function GenerateBrief() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const guestId = user?.is_guest ? user.id : null;
     const [projectRequest, setProjectRequest] = useState("");
     const [selectedTechnicalLevel, setSelectedTechnicalLevel] = useState("");
     const technicalLevel = selectedTechnicalLevel || "nontechnical";
@@ -107,7 +111,7 @@ export default function GenerateBrief() {
     async function startBrief(event) {
         event.preventDefault();
         if (generationRequest.current || !technicalLevel) return;
-        const direct = event.nativeEvent.submitter?.value === "direct";
+        const direct = Boolean(guestId) || event.nativeEvent.submitter?.value === "direct";
         const request = projectRequest.trim();
         if (request.length < 5 || request.length > MAX_REQUEST_LENGTH) {
             setError("Enter a project request between 5 and 20,000 characters.");
@@ -137,7 +141,7 @@ export default function GenerateBrief() {
             }
 
             if (controller.signal.aborted) return;
-            const brief = await requestGeneratedBrief(preparedRequest, controller.signal);
+            const brief = await requestGeneratedBrief(preparedRequest, controller.signal, direct ? "direct" : "guided");
             if (controller.signal.aborted) return;
             if (direct) openBrief(brief);
             else setGuide({ request: fullRequest, brief });
@@ -227,8 +231,13 @@ export default function GenerateBrief() {
                             <div className="new-brief-paths">
                                 {pending ? <button type="button" className="button button-secondary" onClick={cancelGeneration}>Cancel generation</button>
                                     : <>
-                                        <button type="submit" value="guided" className="button button-primary" aria-describedby="guided-path-help">Start guided brief</button>
-                                        <span id="guided-path-help" className="visually-hidden">Answer follow-up questions before reviewing the brief.</span>
+                                        {guestId ? <GuestSignupPrompt title="Unlock guided briefs"
+                                            triggerLabel="Start guided brief" autoOpen={false}>
+                                            Sign in to use guided briefs. You can still create briefs with Generate now.
+                                        </GuestSignupPrompt> : <>
+                                            <button type="submit" value="guided" className="button button-primary" aria-describedby="guided-path-help">Start guided brief</button>
+                                            <span id="guided-path-help" className="visually-hidden">Answer follow-up questions before reviewing the brief.</span>
+                                        </>}
                                         <button type="submit" value="direct" className="button button-secondary" aria-describedby="direct-path-help">Generate now</button>
                                         <span id="direct-path-help" className="visually-hidden">Create a brief from your request as written.</span>
                                     </>}

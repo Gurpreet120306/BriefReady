@@ -193,9 +193,10 @@ async def generate_brief_endpoint(
     request: BriefRequest,
     user: CurrentUser
 ):
+    if user.get("is_guest") and request.mode == "guided":
+        raise HTTPException(403, "Sign up to use guided briefs.")
 
     try:
-
         brief = await analyze_request(
             request.project_request
         )
@@ -203,7 +204,7 @@ async def generate_brief_endpoint(
         saved_brief = await create_brief(
             request.project_request,
             brief,
-            user["_id"]
+            user["_id"],
         )
 
         return saved_brief
@@ -273,7 +274,7 @@ async def update_brief_endpoint(
 
     changes = request.model_dump(
         exclude_unset=True,
-        exclude={"version"}
+        exclude={"version", "removed_deliverable_id"}
     )
 
     if not changes:
@@ -329,7 +330,9 @@ async def update_brief_endpoint(
         updated_content,
         new_status,
         request.version,
-        user["_id"]
+        user["_id"],
+        restrict_progress=user.get("role") != "developer",
+        removed_deliverable_id=request.removed_deliverable_id,
     )
 
     if updated is None:
@@ -480,6 +483,8 @@ def checked_build(raw):
 
 @router.post("/{brief_id}/build-document", dependencies=[Depends(require_trusted_origin)])
 async def build_document(brief_id: str, source: ExportSource, user: CurrentUser):
+    if user.get("is_guest"):
+        raise HTTPException(403, "Sign up to export your brief.")
     saved = await get_brief(brief_id, user["_id"])
     if saved is None:
         raise HTTPException(404, "Brief not found.")
@@ -736,6 +741,8 @@ def validate_srs(raw, passages):
 
 @router.post("/{brief_id}/srs", dependencies=[Depends(require_trusted_origin)])
 async def generate_srs(brief_id: str, source: ExportSource, user: CurrentUser):
+    if user.get("is_guest"):
+        raise HTTPException(403, "Sign up to export your brief.")
     saved = await get_brief(brief_id, user["_id"])
     if saved is None:
         raise HTTPException(404, "Brief not found.")

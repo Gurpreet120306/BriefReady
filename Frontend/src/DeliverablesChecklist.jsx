@@ -4,11 +4,15 @@ import { BOARD_STAGES, itemKeys, normalizedTitle, remapCards, stageFor } from ".
 import "./DeliverableBoard.css";
 
 export default function DeliverablesChecklist({
-    data, briefId, boardState, saving, readOnly = false, saveInFlight, persistDeliverables, onStageChange, showNotice,
+    data, briefId, boardState, saving, readOnly = false, canChangeProgress = true,
+    saveInFlight, persistDeliverables, onStageChange, showNotice,
 }) {
     const { board, setBoard, recommendations, deliverableTitles } = boardState;
     const deliverables = data.deliverables || [];
     const keys = useMemo(() => itemKeys(data.deliverables || []), [data.deliverables]);
+    const cards = canChangeProgress ? board.cards : Object.fromEntries(keys.map((key) => [
+        key, { ...board.cards[key], stage: data.delivery_stages?.[key] },
+    ]));
     const disabled = saving || readOnly;
     const [checklistView, setChecklistView] = useState("list");
     const [adding, setAdding] = useState(false);
@@ -26,7 +30,7 @@ export default function DeliverablesChecklist({
     }
 
     function moveDeliverable(index, stage) {
-        if (disabled || saveInFlight.current) return;
+        if (!canChangeProgress || disabled || saveInFlight.current) return;
         const item = deliverables[index];
         const key = keys[index];
         if (!item || stageFor(item, board.cards[key]) === stage) return;
@@ -50,6 +54,7 @@ export default function DeliverablesChecklist({
     }
 
     function toggleComplete(index) {
+        if (!canChangeProgress || disabled || saveInFlight.current) return;
         const next = deliverables.map((item, itemIndex) => itemIndex === index ? { ...item, completed: !item.completed } : item);
         persistDeliverables(next);
     }
@@ -112,12 +117,17 @@ export default function DeliverablesChecklist({
     function removeDeliverable(index) {
         if (disabled || saveInFlight.current) return;
         const item = deliverables[index];
+        const removedId = data.delivery_ids?.[index];
+        if (!canChangeProgress && (!removedId || stageFor(item, cards[keys[index]]) !== "todo")) return;
         if (!window.confirm(`Remove “${item.title}” from the checklist?`)) return;
-        const nextRequirements = (data.confirmed_requirements || []).filter((requirement) => requirement.requirement !== item.title);
         const next = deliverables.filter((_, itemIndex) => itemIndex !== index);
+        const preserveRequirement = !canChangeProgress && (item.status !== "confirmed"
+            || next.some((entry) => entry.title === item.title && entry.status === "confirmed"));
+        const nextRequirements = (data.confirmed_requirements || []).filter((requirement) =>
+            preserveRequirement || requirement.requirement !== item.title);
         persistDeliverables(next, nextRequirements, () => {
             setBoard((current) => ({ ...current, cards: remapCards(current.cards, deliverables, next, index) }));
-        });
+        }, canChangeProgress ? undefined : removedId);
         setEditingIndex(-1);
     }
 
@@ -172,10 +182,11 @@ export default function DeliverablesChecklist({
                     <DeliverableBoard
                         items={deliverables}
                         keys={keys}
-                        cards={board.cards}
+                        cards={cards}
                         optimized={board.optimized}
                         onToggleCard={(key, collapsed) => updateBoardCard(key, { collapsed })}
                         saving={disabled}
+                        canChangeProgress={canChangeProgress}
                         onRemove={removeDeliverable}
                         onMove={moveDeliverable}
                         onToggleComplete={toggleComplete}
@@ -199,9 +210,26 @@ export default function DeliverablesChecklist({
                 </>
             )}
             {checklistView === "list" && <>
-                <div className="deliverables-table-head"><span>Deliverable</span><span>Scope status</span><span>Actions</span></div>
+                <div className="deliverables-table-head"><span>Deliverable</span><span>{canChangeProgress ? "Scope status" : "Status"}</span><span>Actions</span></div>
                 <ul className="deliverables-list">
-                    {deliverables.map((item, index) => <li key={`${item.title}-${index}`} className={item.completed ? "is-complete" : ""}>
+                    {!canChangeProgress && deliverables.map((item, index) => {
+                        const stage = stageFor(item, cards[keys[index]]);
+                        const id = data.delivery_ids?.[index];
+                        return <li key={id || keys[index]} className={item.completed ? "is-complete" : ""}>
+                            <div className="deliverable-main"><div className="deliverable-copy">
+                                <span className="deliverable-title">{item.title}</span>
+                                {item.source_quote && <small>Source: “{item.source_quote}”</small>}
+                            </div></div>
+                            <span>{BOARD_STAGES.find(([value]) => value === stage)?.[1]}</span>
+                            <div className="deliverable-actions">{stage === "todo" && id && (
+                                <button type="button" className="row-action delete-row" onClick={() => removeDeliverable(index)}
+                                    disabled={disabled} aria-label={`Remove ${item.title}`}>
+                                    <i className="bi bi-trash3" aria-hidden="true" />
+                                </button>
+                            )}</div>
+                        </li>;
+                    })}
+                    {canChangeProgress && deliverables.map((item, index) => <li key={`${item.title}-${index}`} className={item.completed ? "is-complete" : ""}>
                         <div className="deliverable-main"><label className="check-control"><input type="checkbox" checked={Boolean(item.completed)} disabled={disabled} onChange={() => toggleComplete(index)} aria-label={`Mark ${item.title} ${item.completed ? "not done" : "done"}`} /></label>
                             {editingIndex === index ? (
                                 <form id="deliverable-edit-form" className="deliverable-edit-fields" onSubmit={(event) => {
@@ -227,7 +255,11 @@ export default function DeliverablesChecklist({
                     <button className="add-deliverable-button" type="button" onClick={() => setAdding(true)} disabled={disabled}><i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable</button>
                 )}
             </>}
-            <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label">Saving…</span>}</div>
+            <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />
+                {canChangeProgress ? "Suggested items are editable. Confirm scope before sharing with the client."
+                    : "You can add or remove items in To do. Developers update progress."}
+                {saving && <span className="saving-label">Saving…</span>}
+            </div>
         </article>
     );
 

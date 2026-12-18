@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
 import ResendCodeButton from "./ResendCodeButton";
 import useOtpChallenge from "./useOtpChallenge";
@@ -131,6 +131,7 @@ export default function GuestAccount() {
                     successMessage="A new code was sent. Use the latest email." />}
                 {error && <p className="field-error" role="alert">{error}</p>}
             </form>
+            <p className="field-hint">Already have a BriefReady account? <Link className="text-link" to="/login">Sign in</Link></p>
         </AuthLayout>
     );
 }

@@ -4,6 +4,7 @@ import { deskRequest } from "./deskApi";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import { generateProjectDocument } from "./projectDocumentContent";
 import { createPdf } from "./projectFileExports";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 
 function encodePdf(pdf) {
     return new Promise((resolve, reject) => {
@@ -76,6 +77,13 @@ export default function BriefEmail({ projectId, brief, originalRequest, answers,
         }
     }
 
+    if (user?.is_guest) return <GuestSignupPrompt title="Sign in to email your brief"
+        autoOpen={false} triggerLabel="Email brief" triggerClassName="button button-primary project-export-button"
+        triggerContent={<><i className="bi bi-envelope" aria-hidden="true" />
+            <span className="expand-button-label" aria-hidden="true">Email</span></>}>
+        Sign in to share the brief by email.
+    </GuestSignupPrompt>;
+
     const fields = [
         ["sender_name", "Your name", "text"], ["reply_to", "Your reply email", "email"],
         ["recipient_name", "Client name", "text"], ["to", "Client email", "email"],
@@ -102,14 +110,13 @@ export default function BriefEmail({ projectId, brief, originalRequest, answers,
                             value={contacts[key]} onChange={(event) => setContacts({ ...contacts, [key]: event.target.value })} />
                     </label>)}
                 </>}
-                {draft && user?.is_guest && <p>Sign in with a full account to send this email.</p>}
                 {error && <p role="alert">{error}</p>}
                 <div className="brief-actions">
                     <button type="button" className="button button-secondary" disabled={pending}
                         onClick={() => closePopup(dialog.current)}>Close</button>
                     {draft && <button type="button" className="button button-secondary" disabled={pending}
                         onClick={() => { setDraft(null); setError(""); }}>Edit contacts</button>}
-                    {!status && <button type="submit" className="button button-primary" disabled={pending || Boolean(draft && user?.is_guest)}>
+                    {!status && <button type="submit" className="button button-primary" disabled={pending}>
                         {pending ? "Sending…" : draft ? "Send email" : "Review email"}
                     </button>}
                 </div>

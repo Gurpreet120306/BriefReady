@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
 import { API_BASE_URL } from "./briefApi";
 import { clarificationText, generateProjectDocument } from "./projectDocumentContent";
+import { useAuth } from "./authContext";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 
 const exports = {
     brief: { action: "Export Brief", title: "AI project brief", icon: "file-earmark-text", endpoint: "build-document" },
@@ -11,6 +13,7 @@ const exports = {
 };
 
 export default function ProjectDocuments({ brief, originalRequest, answers, summary, shared = false }) {
+    const { user } = useAuth();
     const dialog = useRef(null);
     const exportButton = useRef(null);
     const exportOptions = useRef(null);
@@ -116,6 +119,13 @@ export default function ProjectDocuments({ brief, originalRequest, answers, summ
             setExporting(false);
         }
     }
+
+    if (user?.is_guest) return <GuestSignupPrompt title="Sign in to export"
+        autoOpen={false} triggerLabel="Export" triggerClassName="button button-primary project-export-button"
+        triggerContent={<><i className="bi bi-box-arrow-up" aria-hidden="true" />
+            <span className="expand-button-label" aria-hidden="true">Export</span></>}>
+        Sign in to export and share your brief as a PDF.
+    </GuestSignupPrompt>;
 
     return (
         <>

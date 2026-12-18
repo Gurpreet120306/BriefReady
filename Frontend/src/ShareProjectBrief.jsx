@@ -1,189 +1,117 @@
-import CallingCodeSelect from "./CallingCodeSelect";
-import { splitCallingCode } from "./callingCodes";
-import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import { useRef, useState } from "react";
-import { deskRequest, readDeskWorkspace } from "./deskApi";
-import { uploadDeskFile } from "./deskAttachments";
-import { createPdf } from "./projectFileExports";
+import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
+
+import { useAuth } from "./authContext";
+import GuestSignupPrompt from "./GuestSignupPrompt";
+import { deskRequest } from "./deskApi";
 import { generateProjectDocument } from "./projectDocumentContent";
+import { createPdf } from "./projectFileExports";
 
-export default function ShareProjectBrief({ projectId, brief, originalRequest, answers, summary, notify }) {
-    const dialog = useRef(null);
-    const inFlight = useRef(false);
-    const contactRequest = useRef(0);
-    const [developers, setDevelopers] = useState([]);
-    const [format, setFormat] = useState("brief");
-    const [channel, setChannel] = useState("desk");
-    const [dialCode, setDialCode] = useState("+91");
-    const [contact, setContact] = useState({ email: "", phone: "" });
-    const [lookingUp, setLookingUp] = useState(false);
-    const [selected, setSelected] = useState("");
-    const [pending, setPending] = useState("");
-    const [error, setError] = useState("");
-    const [uploaded, setUploaded] = useState(null);
+function encodePdf(pdf) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(new Error("The brief PDF could not be read."));
+        reader.readAsDataURL(pdf);
+    });
+}
+
+export default function ShareProjectBrief({ projectId, brief, originalRequest, answers, summary }) {
+    const { user } = useAuth();
+    const [recipient, setRecipient] = useState("");
+    const [greeting, setGreeting] = useState("");
+    const [pending, setPending] = useState(false);
+    const [feedback, setFeedback] = useState(null);
+    const busy = useRef(false);
     const path = `workspace/${encodeURIComponent(projectId)}`;
-
-    function applyContact(email, phone) {
-        const { code, number } = splitCallingCode(phone);
-        setDialCode(code);
-        setContact({ email, phone: number });
-    }
-
-    async function chooseDeveloper(id) {
-        const request = ++contactRequest.current;
-        const member = developers.find((developer) => (developer.id || developer.email) === id);
-        setSelected(id);
-        applyContact(member?.email || "", member?.phone || "");
-        setError("");
-        setLookingUp(Boolean(member?.id));
-        if (!member?.id) return;
-        try {
-            const result = await deskRequest(`account/${encodeURIComponent(member.id)}/profile`);
-            const profile = result.profile ?? result;
-            if (request === contactRequest.current) applyContact(
-                profile.email || member.email || "",
-                profile.phone || profile.phone_number || profile.mobile || member.phone || "",
-            );
-        } catch {
-            // The contact field remains editable if the profile is unavailable.
-        } finally {
-            if (request === contactRequest.current) setLookingUp(false);
-        }
-    }
+    const canEmail = Boolean(user?.email && !user.is_guest);
+    const dialog = useRef(null);
 
     async function open(event) {
-        contactRequest.current++;
-        applyContact("", "");
-        setLookingUp(false);
-        setError("");
-        setSelected("");
-        setDevelopers([]);
-        setUploaded(null);
-        setPending("loading");
+        setRecipient("");
+        setGreeting("");
+        setFeedback(null);
         showDialogFrom(dialog.current, event.currentTarget);
+        if (!canEmail) return;
+
+        setGreeting(`Hi,\n\nI've attached the project brief for ${brief.title || "your project"}. Please let me know if you have any questions.\n\nThanks!`);
+        setPending(true);
         try {
-            const workspace = readDeskWorkspace(await deskRequest(path));
-            setDevelopers(workspace.developers.filter((developer) => developer.id || developer.email));
-        } catch (error) {
-            setError(error.message);
+            const draft = await deskRequest(`${path}/email/draft`, { method: "POST" });
+            if (draft.message?.trim()) setGreeting(draft.message);
+        } catch {
+            // Keep the editable starter message if drafting fails.
         } finally {
-            setPending("");
+            setPending(false);
         }
     }
 
-    const deviceShare = channel === "sms" || channel === "whatsapp";
-
-    async function send(event) {
+    async function sendEmail(event) {
         event.preventDefault();
-        if (channel !== "desk" && (!validContact || lookingUp)) return;
-        if (deviceShare) {
-            const projectUrl = new URL(`/dashboard/${encodeURIComponent(projectId)}`, window.location.origin);
-            const label = format === "srs" ? "SRS project workspace" : "Project brief";
-            const body = encodeURIComponent(`${label} · ${brief.title || "Project"}\n${projectUrl.href}`);
-            if (channel === "whatsapp") {
-                window.open(`https://wa.me/${phone.slice(1)}?text=${body}`, "_blank", "noopener,noreferrer");
-            } else {
-                window.location.assign(`sms:${phone}?body=${body}`);
-            }
-            return;
-        }
-        const recipient = developers.find((developer) => (developer.id || developer.email) === selected);
-        if (inFlight.current || (channel === "desk" && !recipient)) return;
-        const label = format === "srs" ? "SRS" : "Project brief";
-        inFlight.current = true;
-        setError("");
-        setPending("sending");
+        if (busy.current || pending || !canEmail || !recipient.trim() || !greeting.trim()) return;
+
+        busy.current = true;
+        setPending(true);
+        setFeedback(null);
         try {
-            let attachment = uploaded;
-            if (!attachment) {
-                const document = generateProjectDocument(format, brief, originalRequest, answers, summary);
-                const pdf = await createPdf(document);
-                const pdfFile = new File([pdf], `${document.filename}.pdf`, { type: "application/pdf" });
-                attachment = await uploadDeskFile(projectId, pdfFile);
-                setUploaded(attachment);
-            }
-            if (channel === "email") {
-                const result = await deskRequest(`${path}/email`, {
-                    method: "POST", body: { to: address, file_id: attachment.id, subject: `${label} · ${brief.title || "Project"}` },
-                });
-                closePopup(dialog.current);
-                notify(result.simulated ? "Email attachment verified in the local preview. No email was sent." : "PDF submitted for email delivery.");
-                return;
-            }
-            const workspace = readDeskWorkspace(await deskRequest(path));
-            const version = Number(workspace.version ?? brief.version);
-            if (!Number.isInteger(version) || version < 1) throw new Error("The project version is unavailable. Try again.");
-            if (!workspace.developers.some((member) => (member.id || member.email) === selected)) {
-                throw new Error("This developer no longer has access to the project.");
-            }
-            const caption = `For ${recipient.name || recipient.email || "the selected developer"} · ${label}`;
-            await deskRequest(`${path}/actions`, {
-                method: "POST", body: { action: "comment", version, target: selected,
-                    text: `[Desk attachment] ${JSON.stringify({ ...attachment, caption })}` },
+            const document = generateProjectDocument("brief", brief, originalRequest, answers, summary);
+            const pdf = await createPdf(document);
+            if (pdf.size > 3 * 1024 * 1024) throw new Error("The PDF exceeds the 3 MB attachment limit.");
+            await deskRequest(`${path}/email`, {
+                method: "POST",
+                body: {
+                    to: recipient.trim(),
+                    sender_name: (user.name || "BriefReady member").replace(/[\r\n]/g, " ").slice(0, 100),
+                    reply_to: user.email,
+                    subject: `Project brief · ${brief.title || "Project"}`.replace(/[\r\n]/g, " ").slice(0, 180),
+                    message: greeting.trim(),
+                    pdf: await encodePdf(pdf),
+                },
             });
-            closePopup(dialog.current);
-            notify(`${label} shared in project messages.`);
-        } catch (error) {
-            setError(channel === "email" && [404, 405, 501].includes(error.status) ? "Direct email delivery is unavailable on this server." : error.message);
+            setFeedback({ text: `Email accepted for delivery to ${recipient.trim()}.` });
+            setRecipient("");
+        } catch (failure) {
+            setFeedback({ error: true, text: failure.message || "Could not send the brief email." });
         } finally {
-            inFlight.current = false;
-            setPending("");
+            busy.current = false;
+            setPending(false);
         }
     }
 
-    const enteredPhone = contact.phone.replace(/[\s().-]/g, "");
-    const phone = enteredPhone.startsWith("+") ? enteredPhone : dialCode + enteredPhone;
-    const address = contact.email.trim();
-    const validContact = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) : /^\+[1-9]\d{6,14}$/.test(phone);
+    if (user?.is_guest) return <GuestSignupPrompt title="Sign in to share your brief"
+        autoOpen={false} triggerLabel="Share brief" triggerClassName="button button-primary project-export-button"
+        triggerContent={<><i className="bi bi-send" aria-hidden="true" />
+            <span className="expand-button-label" aria-hidden="true">Share</span></>}>
+        Sign in to share your brief.
+    </GuestSignupPrompt>;
+
     return <>
-        <button type="button" className="button button-primary project-export-button" aria-label="Share brief" title="Share brief" onClick={open}>
-            <i className="bi bi-send" aria-hidden="true" /><span className="expand-button-label" aria-hidden="true">Share</span>
+        <button type="button" className="button button-primary project-export-button"
+            aria-label="Share brief" title="Share brief" onClick={open}>
+            <i className="bi bi-send" aria-hidden="true" />
+            <span className="expand-button-label" aria-hidden="true">Share</span>
         </button>
         <dialog ref={dialog} className="brief-share-dialog" aria-labelledby="brief-share-title"
-            {...dialogDismissal(Boolean(pending))}>
-            <form onSubmit={send}>
+            {...dialogDismissal(pending)}>
+            <form onSubmit={sendEmail}>
                 <h2 id="brief-share-title">Share project brief</h2>
-                <p>Share a PDF in Desk or by email, or open a message draft with the project link.</p>
-                <label>Document
-                    <select value={format} disabled={Boolean(pending)} onChange={(event) => {
-                        setFormat(event.target.value); setUploaded(null);
-                    }}><option value="brief">Project brief</option><option value="srs">SRS</option></select>
+                <p>Email the full project brief as a PDF.</p>
+                <label>Recipient email
+                    <input type="email" required maxLength={254} value={recipient} disabled={pending || !canEmail}
+                        placeholder="recipient@example.com" onChange={(event) => setRecipient(event.target.value)} />
                 </label>
-                <label>Send via
-                    <select value={channel} disabled={Boolean(pending)} onChange={(event) => {
-                        setChannel(event.target.value);
-                    }}><option value="desk">Desk</option><option value="sms">Messages (SMS/MMS)</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select>
+                <label>Greeting or message
+                    <textarea required rows={5} maxLength={10000} value={greeting} disabled={pending || !canEmail}
+                        onChange={(event) => setGreeting(event.target.value)} data-enter-newline />
                 </label>
-                {pending === "loading" && <p role="status">Loading project developers…</p>}
-                {developers.length > 0 && <label>Developer
-                    <select value={selected} onChange={(event) => chooseDeveloper(event.target.value)} disabled={Boolean(pending)} required={channel === "desk"}>
-                        <option value="">Choose a developer</option>
-                        {developers.map(({ id, email, name }) => <option key={id || email} value={id || email}>{name || email || "Developer"}</option>)}
-                    </select>
-                </label>}
-                {channel === "email" && <label>Developer email address
-                    <input type="email" disabled={lookingUp || Boolean(pending)} value={contact.email}
-                        onChange={(event) => setContact({ ...contact, email: event.target.value })}
-                        placeholder={lookingUp ? "Checking developer profile…" : "Enter email address"} required />
-                </label>}
-                {(channel === "sms" || channel === "whatsapp") && <div className="brief-phone-field">
-                    <label htmlFor="brief-recipient-phone">Developer phone number</label>
-                    <div className="brief-phone-input">
-                        <CallingCodeSelect value={dialCode} disabled={Boolean(pending)} onChange={setDialCode} />
-                        <input id="brief-recipient-phone" type="tel" autoComplete="tel" disabled={lookingUp || Boolean(pending)}
-                            value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })}
-                            placeholder={lookingUp ? "Checking profile…" : dialCode ? "Phone number" : "+ Country code and number"} required />
-                    </div>
-                </div>}
-                {channel === "desk" && !developers.length && !pending && !error && <p>Invite a developer to the project first.</p>}
-                {error && <p role="alert">{error}</p>}
+                {canEmail ? <p>Replies go to {user.email}.</p> : <p>Sign in with a full account to send email.</p>}
+                {pending && <p role="status">Please wait…</p>}
+                {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
                 <div className="brief-actions">
-                    <button type="button" className="button button-secondary" disabled={Boolean(pending)} onClick={() => closePopup(dialog.current)}>Close</button>
+                    <button type="button" className="button button-secondary" disabled={pending}
+                        onClick={() => closePopup(dialog.current)}>Close</button>
                     <button type="submit" className="button button-primary"
-                        disabled={Boolean(pending) || (channel === "desk" ? !selected : !validContact || lookingUp)}>
-                        {pending === "sending" ? "Sharing…" : "Share brief"}
-                    </button>
-
+                        disabled={pending || !canEmail || !recipient.trim() || !greeting.trim()}>Send email</button>
                 </div>
             </form>
         </dialog>

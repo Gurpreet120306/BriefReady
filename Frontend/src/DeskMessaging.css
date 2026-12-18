@@ -1,7 +1,7 @@
 .desk-inbox-dock {
     --inbox-gutter: clamp(8px, 2vw, 24px);
-    --inbox-width: 25rem;
-    --inbox-panel-gap: 12px;
+    --inbox-width: 22rem;
+    --inbox-panel-gap: 10px;
     position: fixed;
     z-index: 15;
     inset-inline-end: max(var(--inbox-gutter), env(safe-area-inset-right, 0px));
@@ -24,25 +24,38 @@
     align-items: center;
     gap: 10px;
     min-height: 44px;
-    padding: 8px 12px;
-    border-radius: var(--control-radius);
-    background: var(--sheet);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--paper-wash);
     font-size: .9rem;
     font-weight: 700;
 }
 
 .desk-inbox-launcher:hover, .desk-inbox-icon:hover { background: var(--rose); }
 .desk-inbox-launcher > i, .desk-inbox-icon { color: var(--red); }
+.desk-inbox-launcher[hidden] { display: none; }
+.desk-inbox-launcher-group { display: flex; align-items: center; gap: 4px; }
+.desk-inbox-unread-button {
+    pointer-events: auto;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--sheet);
+    color: var(--red);
+}
+.desk-inbox-unread-button:hover { background: var(--rose); }
+.desk-inbox-thread .desk-message[data-jump-target] { outline: 2px solid var(--red); }
 
 .desk-inbox {
     position: absolute;
-    inset: auto 0 54px;
+    inset: auto 0 0;
     display: flex;
     flex-direction: column;
-    height: min(43rem, calc(100dvh / var(--site-scale) - 80px));
+    height: min(33rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter)));
     min-width: 0;
     overflow: hidden;
-    border-radius: var(--surface-radius);
+    border-radius: 16px 16px 10px 10px;
     background: var(--sheet);
     opacity: 0;
     visibility: hidden;
@@ -52,7 +65,7 @@
     transition: opacity 160ms ease, transform 200ms ease, visibility 0s linear 200ms;
 }
 
-.desk-inbox-chat { transform: translateY(8px); }
+.desk-inbox-chat { height: min(35rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter))); transform: translateY(8px); }
 .desk-inbox-chat .desk-inbox-header { grid-template-columns: auto minmax(0, 1fr) auto; }
 
 @media (min-width: 960px) {
@@ -61,7 +74,7 @@
     .desk-inbox-chat {
         inset-inline-start: auto;
         inset-inline-end: calc(100% + var(--inbox-panel-gap));
-        width: min(29rem, calc(100vw / var(--site-scale) - var(--inbox-width) - var(--inbox-panel-gap) - 2 * var(--inbox-gutter)));
+        width: min(25rem, calc(100vw / var(--site-scale, 1) - var(--inbox-width) - var(--inbox-panel-gap) - 2 * var(--inbox-gutter)));
         transform: translate(12px, 8px) scale(.985);
     }
 
@@ -81,7 +94,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 8px 10px 8px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--paper-wash);
 }
@@ -110,6 +123,7 @@
     color: var(--red);
 }
 .desk-inbox-icon { background: transparent; }
+.desk-inbox-header .desk-member-avatar { border-radius: 50%; }
 
 .desk-inbox-search {
     display: flex;
@@ -160,6 +174,26 @@
     color: var(--red);
 }
 .desk-inbox-filters button span { font-size: .75rem; }
+
+.desk-inbox-tabs {
+    position: sticky;
+    inset-block-start: 0;
+    justify-content: stretch;
+    padding: 0 12px;
+}
+
+.desk-inbox-tabs button {
+    flex: 1;
+    justify-content: center;
+    min-height: 40px;
+    border: 0;
+    border-radius: 0;
+}
+
+.desk-inbox-tabs button[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: inset 0 -2px var(--red);
+}
 
 .desk-inbox-scroll, .desk-inbox-thread {
     min-height: 0;
@@ -224,6 +258,16 @@
 .desk-inbox-thread .desk-client-identity > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
 .desk-inbox-thread .desk-message-log { flex: 1 1 auto; min-height: 92px; max-height: none; margin-block: 8px; }
 .desk-inbox-thread .desk-compose { flex: none; gap: 5px; }
+
+.desk-inbox-thread .desk-message-log {
+    padding: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--field);
+}
+
+.desk-inbox-thread .desk-message { border-radius: 12px 12px 12px 4px; }
+.desk-inbox-thread .desk-message-own { border-radius: 12px 12px 4px 12px; }
 
 @media (prefers-reduced-motion: no-preference) {
     .desk-inbox-thread { animation: desk-thread-content-in 180ms ease-out both; }

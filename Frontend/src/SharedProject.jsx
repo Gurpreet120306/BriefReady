@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import BriefEmail from "./BriefEmail";
 import ClientQuestionShortlist from "./ClientQuestionShortlist";
+import DeliverableBoard from "./DeliverableBoard";
 import ProjectDocuments from "./ProjectDocuments";
 import { BOARD_STAGES } from "./boardState";
 import { prioritizeClientQuestions } from "./clientQuestions";
 import { splitBriefRequest } from "./briefClarifications";
 import { questionsForIntake } from "./intakePreferences";
+import "./DeliverableBoard.css";
 
 const changeCategories = {
     scope: "Scope",
@@ -57,15 +59,54 @@ export function ProjectInvitation({ projectId, role, invite, disabled }) {
     </section>;
 }
 
-export function SharedProgress({ items, canUpdate, pending, onProgress }) {
-    return <section className="desk-collaboration-section">
+export function SharedProgress({ items, canUpdate, pending, onProgress, showBoard = false, waitsForClientReview = false, focusedItemId }) {
+    const [view, setView] = useState("list");
+    const [collapsedCards, setCollapsedCards] = useState({});
+    const boardView = showBoard && view === "board";
+    const focusedRow = useRef(null);
+    const hasFocusedItem = Boolean(focusedItemId && items.some(({ id }) => id === focusedItemId));
+
+    useEffect(() => {
+        if (boardView || !hasFocusedItem) return;
+        focusedRow.current?.focus({ preventScroll: true });
+        focusedRow.current?.scrollIntoView({ block: "center" });
+    }, [boardView, focusedItemId, hasFocusedItem]);
+
+    function changeStage(index, stage) {
+        const item = items[index];
+        if (canUpdate && !pending && item && item.delivery !== stage) onProgress(item.id, stage);
+    }
+
+    return <section className={boardView ? "desk-collaboration-section checklist-board-card" : "desk-collaboration-section"}>
         <h3>Deliverable progress</h3>
-        {items.length ? <ul className="desk-rows">
-            {items.map(({ id, title, delivery }) => <li key={id}>
-                <strong>{title}</strong>
+        {focusedItemId && !hasFocusedItem && <p role="status">This deliverable is no longer available.</p>}
+        {showBoard && <div className="checklist-tabs" role="group" aria-label="Deliverable progress views">
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
+                <i className="bi bi-list-check" aria-hidden="true" />List
+            </button>
+            <button type="button" aria-pressed={boardView} onClick={() => setView("board")}>
+                <i className="bi bi-layout-three-columns" aria-hidden="true" />Board
+            </button>
+        </div>}
+        {boardView ? <DeliverableBoard
+            items={items.map((item) => ({ ...item, status: item.scope, completed: item.delivery === "done" }))}
+            keys={items.map(({ id }) => id)}
+            cards={Object.fromEntries(items.map(({ id, delivery }) => [
+                id, { stage: delivery, collapsed: collapsedCards[id] },
+            ]))}
+            canChangeProgress={canUpdate}
+            waitsForClientReview={waitsForClientReview}
+            saving={pending}
+            onMove={changeStage}
+            onToggleComplete={(index) => changeStage(index, items[index]?.delivery === "done" ? "todo" : "done")}
+            onToggleCard={(id, collapsed) => setCollapsedCards((current) => ({ ...current, [id]: collapsed }))}
+        /> : items.length ? <ul className="desk-rows">
+            {items.map(({ id, title, delivery, review_feedback: feedback }) => <li key={id}
+                ref={id === focusedItemId ? focusedRow : null} tabIndex={id === focusedItemId ? -1 : undefined}>
+                <div><strong>{title}</strong>{feedback && <small>Client feedback: {feedback}</small>}</div>
                 {canUpdate ? <select aria-label={`Progress for ${title}`} value={delivery}
-                    disabled={pending} onChange={(event) => onProgress(id, event.target.value)}>
-                    {BOARD_STAGES.map(([stage, label]) => <option key={stage} value={stage}>{label}</option>)}
+                    disabled={pending || (waitsForClientReview && delivery === "review")} onChange={(event) => onProgress(id, event.target.value)}>
+                    {BOARD_STAGES.map(([stage, label]) => <option key={stage} value={stage} disabled={waitsForClientReview && stage === "done"}>{label}</option>)}
                 </select> : <span>{BOARD_STAGES.find(([stage]) => stage === delivery)?.[1] ?? "To do"}</span>}
             </li>)}
         </ul> : <p>No deliverables have been added.</p>}
@@ -112,7 +153,8 @@ export default function SharedProject({ projectId, workspace, user, pending, can
                 <ul>{baseline.confirmed_requirements.map(({ requirement }, index) => <li key={index}>{requirement}</li>)}</ul>
             </>}
         </section>
-        <SharedProgress items={workspace.items} canUpdate={canUpdate} pending={pending}
+        <SharedProgress items={workspace.items} canUpdate={canUpdate && user.role === "developer"} pending={pending}
+            waitsForClientReview={owner !== actor}
             onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
         <section className="desk-collaboration-section">
             <h3>Proposals and decisions</h3>

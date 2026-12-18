@@ -1,0 +1,63 @@
+.direct-messages {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+}
+
+.direct-messages h3 { margin: 0; }
+.direct-messages h3 small { color: var(--muted); }
+.direct-messages .desk-message { overflow-wrap: anywhere; }
+.direct-messages .desk-message-log { max-height: min(390px, 46vh); }
+
+.direct-messages .desk-compose input {
+    width: 100%;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    color: var(--ink);
+    background: var(--paper);
+}
+
+.direct-messages .direct-conversation-item { grid-template-columns: minmax(0, 1fr) auto; }
+
+.direct-message-identity {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.direct-inbox-docked { gap: 8px; padding: 0; }
+.direct-inbox-docked .desk-error, .direct-inbox-docked .desk-empty,
+.direct-inbox-docked [role="status"] { margin-inline: 12px; }
+.direct-inbox-docked .direct-conversation-item { grid-template-columns: auto minmax(0, 1fr) auto; }
+.direct-inbox-docked .desk-member-avatar { border-radius: 50%; }
+.direct-inbox-tools { padding: 8px 12px 0; }
+.direct-inbox-docked .direct-search-form {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+}
+.direct-inbox-docked .direct-search-form input { min-height: 42px; padding-inline-end: 7rem; }
+.direct-search-form .button {
+    position: absolute;
+    inset-inline-end: 4px;
+    inset-block: 4px;
+    min-height: 0;
+    padding: 0 9px;
+}
+
+.direct-thread-docked {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    flex: 1;
+    padding: 8px 0 0;
+}
+
+.direct-thread-docked .direct-message-identity h3,
+.direct-thread-docked .direct-message-identity[hidden] { display: none; }
+.direct-thread-docked .desk-message-log { min-height: 0; max-height: none; }

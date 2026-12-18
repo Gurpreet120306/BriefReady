@@ -1,4 +1,5 @@
 import BirthDatePicker from "./BirthDatePicker";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 import { startTourEvent } from "./GuidedTour";
 import { PasswordSetupForm } from "./AddPassword";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
@@ -76,6 +77,10 @@ function ProfilePhoneField({ id, name, label, value, onChange, error, required =
 function ProfileDetails({ user, storageKey }) {
     const localProfile = useProfileDetails(storageKey);
     const accountId = user?.id;
+    const { setUser } = useAuth();
+    const [usernameDraft, setUsernameDraft] = useState("");
+    const [claimingUsername, setClaimingUsername] = useState(false);
+    const [usernameError, setUsernameError] = useState("");
     const cachedProfile = useRef(localProfile);
     const [serverProfile, setServerProfile] = useState(null);
     const [loadError, setLoadError] = useState("");
@@ -229,13 +234,36 @@ function ProfileDetails({ user, storageKey }) {
         }
     }
 
+    const accountUsername = user?.username || serverProfile?.username || "";
+
+    async function claimUsername() {
+        const candidate = usernameDraft.trim();
+        if (!accountId || accountUsername || claimingUsername) return;
+        if (!/^[A-Za-z0-9_]{3,30}$/.test(candidate)) {
+            setUsernameError("Use 3 to 30 letters, numbers, or underscores.");
+            return;
+        }
+
+        setClaimingUsername(true);
+        setUsernameError("");
+        try {
+            const result = await accountRequest(accountId, "username", { username: candidate });
+            setUser((current) => current?.id === accountId ? { ...current, username: result.username } : current);
+            setStatus(`Username saved: ${result.username}.`);
+        } catch (failure) {
+            setUsernameError(failure.message || "Could not save your username.");
+        } finally {
+            setClaimingUsername(false);
+        }
+    }
+
     async function saveProfile(event) {
         event.preventDefault();
         if (!hasEdits || readingPhoto || saving || saveConflict || (accountId && !serverProfile)) return;
         const form = event.currentTarget;
         const errors = {};
-        const username = details.username.trim();
-        if (username && !/^[a-z0-9_]{3,40}$/i.test(username)) {
+        const username = accountId ? accountUsername : details.username.trim();
+        if (!accountId && username && !/^[a-z0-9_]{3,40}$/i.test(username)) {
             errors.username = "Use 3 to 40 letters, numbers, or underscores.";
         }
         const email = form.elements.namedItem("contactEmail");
@@ -386,11 +414,36 @@ function ProfileDetails({ user, storageKey }) {
                     <fieldset className="profile-group">
                         <legend>Personal details</legend>
                     <div className="profile-fields">
-                        <label htmlFor="profile-username">Username
+                        {accountId ? <div>
+                            <label htmlFor="profile-username">Username
+                                <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                                    maxLength={30} placeholder="e.g. maya_singh" readOnly={Boolean(accountUsername || user?.is_guest)}
+                                    disabled={claimingUsername} value={accountUsername || usernameDraft}
+                                    {...fieldErrorProps("profile-username", usernameError)}
+                                    onChange={(event) => {
+                                        setUsernameDraft(event.target.value);
+                                        setUsernameError("");
+                                    }}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter" && !accountUsername && !user?.is_guest) {
+                                            event.preventDefault();
+                                            claimUsername();
+                                        }
+                                    }} />
+                            </label>
+                            <ProfileFieldError id="profile-username" message={usernameError} />
+                            {!accountUsername && !user?.is_guest && (
+                                <button type="button" className="button button-secondary" onClick={claimUsername}
+                                    disabled={claimingUsername || !usernameDraft.trim()}>
+                                    {claimingUsername ? "Saving username…" : "Claim username"}
+                                </button>
+                            )}
+                        </div> : <label htmlFor="profile-username">Username
                             <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                                maxLength={40} placeholder="e.g. maya_singh" {...fieldErrorProps("profile-username", fieldErrors.username)} value={details.username} onChange={(event) => update("username", event.target.value)} />
+                                maxLength={40} placeholder="e.g. maya_singh" {...fieldErrorProps("profile-username", fieldErrors.username)}
+                                value={details.username} onChange={(event) => update("username", event.target.value)} />
                             <ProfileFieldError id="profile-username" message={fieldErrors.username} />
-                        </label>
+                        </label>}
                         <div className="profile-birth-date">
                             <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
                                 hint="Used when resetting your password." error={fieldErrors.dateOfBirth} />
@@ -537,6 +590,14 @@ export default function Profile() {
     const { user } = useAuth();
     const storageKey = profileStorageKey(user);
 
+    if (user?.is_guest) return <main className="profile-page">
+        <h1>Profile locked</h1>
+        <p>Sign in to view and edit your profile.</p>
+        <GuestSignupPrompt title="Unlock your profile">
+            Link an email and password to your guest account to unlock your profile and keep your brief.
+        </GuestSignupPrompt>
+    </main>;
+
     return (
         <main className="profile-page">
             <header className="profile-page-heading">
@@ -546,11 +607,6 @@ export default function Profile() {
                     <i className="bi bi-compass" aria-hidden="true" /> Guided tour
                 </button>}
             </header>
-            {user?.is_guest && (
-                <Link className="button button-secondary" to={user.username ? "/account/upgrade" : "/login"}>
-                    {user.username ? "Link email and password" : "Continue as guest to activate your username"}
-                </Link>
-            )}
             {user?.can_add_password && (
                 <Link className="button button-secondary" to="/account/password">
                     Add a BriefReady password

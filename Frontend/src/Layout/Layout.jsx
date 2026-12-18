@@ -4,7 +4,9 @@ import { useAuth } from "../authContext";
 import { getBriefHistoryKey, readBriefHistory, useBriefId } from "../briefHistory";
 import { createPortal } from "react-dom";
 import DeskMessaging from "../DeskMessaging";
+import GuestSignupPrompt from "../GuestSignupPrompt";
 import DeskOnlineNotice from "../DeskOnlineNotice";
+import { deskRequest } from "../deskApi";
 import { useDeskLive } from "../useDeskLive";
 import Sidebar from "./Sidebar";
 import GenerateBrief from "../GenerateBrief";
@@ -65,9 +67,37 @@ export default function Layout() {
 
     const lastProjectId = history?.[0]?.id;
     const accountId = String(user?.id ?? user?.email ?? "");
+    const canUseDirectMessages = Boolean(user && !user.is_guest && ["client", "developer"].includes(user.role));
+
+    useEffect(() => {
+        if (!accountId || !canUseDirectMessages) return;
+        const controller = new AbortController();
+        let pending = false;
+
+        async function markPresence() {
+            if (document.hidden || pending || controller.signal.aborted) return;
+            pending = true;
+            try {
+                await deskRequest("messages/presence", { method: "POST", signal: controller.signal });
+            } catch {
+                // Presence expires on its own if the connection is lost.
+            } finally {
+                pending = false;
+            }
+        }
+
+        void markPresence();
+        const timer = window.setInterval(markPresence, 25000);
+        document.addEventListener("visibilitychange", markPresence);
+        return () => {
+            controller.abort();
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", markPresence);
+        };
+    }, [accountId, canUseDirectMessages]);
     const params = new URLSearchParams(search);
     const liveProjectId = inDesk ? params.get("project") : activeBriefId || lastProjectId;
-    const fullMessages = inDesk && hash !== "#desk-invite" && (params.get("view") === "messages" || hash === "#desk-messages");
+    const fullMessages = inDesk && hash !== "#desk-invite" && (["messages", "direct"].includes(params.get("view")) || hash === "#desk-messages");
     const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
     const outletContext = useMemo(() => ({
         recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
@@ -93,7 +123,13 @@ export default function Layout() {
                 ) : <Outlet context={outletContext} />}
             </div>
             {user && !fullMessages && createPortal(
-                <DeskMessaging key={accountId} user={user} liveDesk={liveDesk} />,
+                user.is_guest ? <aside className="desk-inbox-dock" aria-label="Workspace messaging">
+                    <GuestSignupPrompt title="Sign in to use Messages" autoOpen={false}
+                        triggerLabel="Messages" triggerClassName="desk-inbox-launcher"
+                        triggerContent={<><i className="bi bi-chat-left-text" aria-hidden="true" /> Messages</>}>
+                        Sign in to message developers and collaborate on your projects.
+                    </GuestSignupPrompt>
+                </aside> : <DeskMessaging key={accountId} user={user} liveDesk={liveDesk} />,
                 document.body,
             )}
         </div>
