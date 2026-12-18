@@ -3,11 +3,24 @@
 .site-nav { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(10px, 2vw, 24px); min-height: 74px; }
 .site-brand { display: inline-flex; width: fit-content; align-items: center; gap: 9px; color: var(--ink); font: 700 1.55rem/1 var(--heading-font); letter-spacing: -.065em; }
 .site-brand > span:last-child > span { color: var(--red); }
-.brand-symbol { display: block; width: 33px; height: 33px; flex: none; object-fit: contain; }
+.brand-symbol {
+    display: block;
+    width: 33px;
+    height: 33px;
+    flex: none;
+    object-fit: contain;
+}
 .site-nav > .site-brand .brand-symbol { width: clamp(37px, 4vw, 40px); height: clamp(37px, 4vw, 40px); translate: 0 -1px; }
 .site-nav-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 clamp(12px, 2vw, 36px); }
-.site-nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; }
-.site-nav-links a:hover { color: var(--red); }
+.site-nav-links :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; }
+.site-nav-links :is(a, button):hover { color: var(--red); }
+.site-nav-links button, .home-footer-links button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+}
 .site-nav > :is(.nav-sign-in, .account-profile) { grid-column: 3; grid-row: 1; justify-self: end; }
 .site-nav > .account-profile { max-inline-size: min(34vw, 16rem); }
 .site-nav .account-profile-copy strong { white-space: normal; overflow-wrap: anywhere; }
@@ -151,7 +164,7 @@
 .intake-experience-options small { display: block; margin-top: 3px; color: var(--muted); }
 .project-request-composer { border: 1px solid var(--field-line); background: color-mix(in oklch, var(--sheet), var(--paper) 35%); }
 .project-request-composer:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
-.project-request-composer textarea { display: block; width: 100%; min-height: 155px; padding: 14px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--ink); line-height: 1.65; }
+.project-request-composer textarea { display: block; width: 100%; min-height: 155px; padding: 14px; border: 0; outline: 0; background: transparent; color: var(--ink); line-height: 1.65; }
 .project-request-composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: .8rem; }
 .composer-toolbar { padding: 3px 8px; border-top: 1px solid var(--line); }
@@ -165,8 +178,6 @@
 .brief-attachment > i { display: grid; place-items: center; color: var(--muted); }
 .brief-attachment-name { min-width: 0; overflow-wrap: anywhere; }
 .brief-attachment-name small { display: block; color: var(--muted); }
-.brief-attachment button { flex: none; min-width: 36px; min-height: 36px; border: 0; border-radius: 4px; color: var(--ink); background: transparent; }
-.brief-attachment button:hover { background: var(--rose); }
 .attachment-note { margin: 0 0 16px; color: var(--muted); font-size: .875rem; }
 .form-submit-row { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 17px; }
 .intake-start-actions { align-items: flex-start; }
@@ -178,7 +189,7 @@
 .guided-intake-note, .intake-progress { margin: 0; }
 .guided-intake form { display: grid; gap: 12px; }
 .request-form-card .guided-question { margin: 0; font: 650 1.1rem/1.4 var(--body-font); }
-.guided-intake textarea { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--field-line); color: var(--ink); background: var(--sheet); resize: vertical; }
+.guided-intake textarea { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--field-line); color: var(--ink); background: var(--sheet); }
 .guided-intake .hero-button { min-height: 44px; }
 .guided-intake .hero-button:disabled { opacity: .65; }
 .guided-intake .example-fill { justify-self: start; }

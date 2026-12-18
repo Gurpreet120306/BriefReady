@@ -164,7 +164,7 @@
 .desk-message strong { font-size: .85rem; }
 .desk-message p { margin: 5px 0 0; white-space: pre-wrap; font-size: .9rem; }
 .desk-compose { display: grid; gap: 7px; }
-.desk-compose textarea { width: 100%; resize: vertical; }
+.desk-compose textarea { width: 100%; }
 .desk-compose button { justify-self: end; }
 .desk-page .button { font-weight: 650; }
 .desk-page .button:disabled { opacity: .6; cursor: not-allowed; }
@@ -271,3 +271,10 @@
     background: var(--field);
     color: var(--ink);
 }
+
+.desk-view-toolbar:has(+ .desk-invite-client) { margin-block-end: 12px; }
+.desk-invite-client { margin-block: 0 14px; }
+.desk-invite-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; }
+.desk-invite-heading h2 { margin: 0; font-size: clamp(1.32rem, 3.4vw, 1.8rem); }
+.desk-invite-heading .desk-invitations { margin: 0; }
+.desk-invite-client .desk-invite { margin-block-start: 10px; }

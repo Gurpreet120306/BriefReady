@@ -423,6 +423,7 @@
 .tone-confirmed, .tone-low { --option-ink: var(--olive); }
 .tone-suggested, .tone-high { --option-ink: var(--ochre); }
 .tone-urgent { --option-ink: var(--red); }
+.tone-delete { --option-ink: var(--danger-ink); }
 
 .deliverable-priority-badge, .deliverable-scope-badge {
     display: inline-flex;

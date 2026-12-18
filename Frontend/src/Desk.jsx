@@ -583,6 +583,9 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
         }, "Progress updated.");
     }
 
+    const canInviteClient = view === "developers" && user.role === "developer" && workspace?.owner === actor;
+    const waitingForInviteLayout = view === "developers" && user.role === "developer" && !workspace && !sharedError;
+
     function showChecklistNotice(message, kind) {
         setError(kind === "error" ? message : "");
         setNotice(kind === "error" ? "" : message);
@@ -612,7 +615,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                     ))}
                 </nav>
             </div>
-            {invitations}
+            {!canInviteClient && !waitingForInviteLayout && invitations}
             {error && <p className="desk-error" role="alert">{error}</p>}
             {notice && <p className="desk-notice" role="status">{notice}</p>}
             {sharedError && <p className="desk-error" role="alert">{sharedError} <button type="button" onClick={liveDesk.refresh}>Retry</button></p>}
@@ -650,7 +653,10 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                     </div>
                 </section>
             </div>}
-            {view === "developers" && !isCollaborator && <div className="desk-layout">
+            {canInviteClient && <ProjectInvitation
+                role={user.role} actions={invitations} disabled={!canPost || Boolean(pending)}
+                invite={(email, onSuccess) => post("invite", { action: "invite", invite_email: email || null }, onSuccess, "Invitation ready to share.")} />}
+            {view === "developers" && !isCollaborator && (user.role === "client" || user.is_guest) && <div className="desk-layout">
                 <section className="desk-panel-body" aria-label="Project invitations">
                     {user.is_guest && <GuestSignupPrompt title="Sign in to invite developers"
                         autoOpen={false} triggerLabel="Invite a developer">
@@ -673,9 +679,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                         {inviteError && <p id="desk-invite-error" className="desk-invite-error" role="alert">{inviteError}</p>}
                     </form>}
                     {developerInviteCode && <InvitationDetails key={developerInviteCode} code={developerInviteCode} />}
-                    {workspace?.owner === actor && user.role === "developer" && <ProjectInvitation
-                        role={user.role} disabled={!canPost || Boolean(pending)}
-                        invite={(email, onSuccess) => post("invite", { action: "invite", invite_email: email || null }, onSuccess, "Invitation ready to share.")} />}
+
                 </section>
             </div>}
             {view === "history" && <div className="desk-layout">

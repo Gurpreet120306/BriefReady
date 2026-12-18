@@ -11,7 +11,9 @@
     border: 0;
     --crossword-leaf: color-mix(in srgb, var(--sheet) 93%, #e7c493);
     --crossword-edge: color-mix(in srgb, var(--sheet) 70%, var(--muted));
-    --crossword-cover: #693426;
+    --crossword-cover: color-mix(in oklab, var(--red) 62%, #211b19);
+    --crossword-spine: color-mix(in oklab, var(--crossword-cover) 64%, #151419);
+    --crossword-cover-light: color-mix(in oklab, var(--crossword-cover) 88%, var(--sheet));
     background: transparent;
     color: var(--ink);
 }
@@ -53,9 +55,9 @@
     position: relative;
     isolation: isolate;
     padding: 6px 9px 12px;
-    border: 1px solid color-mix(in srgb, var(--crossword-cover) 70%, #21160f);
+    border: 1px solid color-mix(in srgb, var(--crossword-cover) 70%, var(--crossword-spine));
     border-radius: 14px 14px 20px 20px;
-    background: linear-gradient(90deg, var(--crossword-cover) 48%, #482419 50%, var(--crossword-cover) 52%);
+    background: linear-gradient(90deg, var(--crossword-cover) 48%, var(--crossword-spine) 50%, var(--crossword-cover) 52%);
     box-shadow: 0 22px 38px -18px rgb(24 12 7 / .53), 0 5px 10px rgb(24 12 7 / .2);
 }
 .daily-crossword-spread > section {
@@ -170,15 +172,16 @@
 }
 
 .daily-crossword-turn-cover {
-    border: 1px solid #42241b;
-    background: linear-gradient(90deg, #49251c, var(--crossword-cover) 8%, #794839 80%, #643328);
-    color: #f5e2c1;
+    border: 1px solid var(--crossword-spine);
+    background: linear-gradient(90deg, var(--crossword-spine), var(--crossword-cover) 8%,
+        var(--crossword-cover-light) 80%, var(--crossword-cover));
+    color: #fff8ee;
     box-shadow: 4px 6px 12px #1f100c65;
 }
 
 .daily-crossword-turn-cover > span {
     padding: 10px 15px;
-    border-block: 1px solid #f5e2c18c;
+    border-block: 1px solid color-mix(in srgb, currentColor 55%, transparent);
     font: 400 clamp(1.25rem, 3vw, 2rem)/1.15 Georgia, serif;
     text-align: center;
 }

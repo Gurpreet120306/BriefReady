@@ -1,3 +1,4 @@
+import DeleteButton from "./DeleteButton";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { approvalDecision, approvalMessage, approvalStatus, readApprovalMessage } from "./deskApproval";
@@ -149,7 +150,8 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
                     <option value="srs">SRS</option>
                 </select>
                 {attachment && <div className="desk-attachment-chip">{typeof attachment === "string" ? attachment === "brief" ? "Project brief PDF" : "SRS PDF" : attachment.name}
-                    {" "}<button type="button" disabled={pending} onClick={() => { setAttachment(null); setUploaded(null); }}>Remove</button>
+                    {" "}<DeleteButton reveal label="Remove message attachment" disabled={pending}
+                        onClick={() => { setAttachment(null); setUploaded(null); }} />
                 </div>}
             </div>
             </div>

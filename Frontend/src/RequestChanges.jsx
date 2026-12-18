@@ -1,3 +1,4 @@
+import DeleteButton from "./DeleteButton";
 import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest } from "./briefClarifications";
@@ -111,12 +112,10 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
                             <i className="bi bi-paperclip" aria-hidden="true" />
                         </button>
                         {attachment && (
-                            <button type="button" className="icon-button" aria-label={`Remove attachment ${attachment.name}`} title="Remove attachment" disabled={busy} onClick={() => {
+                            <DeleteButton label={`Remove attachment ${attachment.name}`} title="Remove attachment" disabled={busy} onClick={() => {
                                 setAttachment(null);
                                 textInput.current?.focus({ preventScroll: true });
-                            }}>
-                                <i className="bi bi-x-lg" aria-hidden="true" />
-                            </button>
+                            }} />
                         )}
                         {attachment && <p className="request-attachment-name" role="status" title={attachment.name}>{attachment.name}</p>}
                     </div>

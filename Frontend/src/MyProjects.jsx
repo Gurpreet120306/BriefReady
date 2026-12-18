@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import DeleteButton from "./DeleteButton";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { makeProjectCode, projectFromLegacyCode } from "./projectCode";
@@ -53,6 +54,47 @@ function ProjectCard({ project, grid, code, copyCode }) {
             <i className="bi bi-arrow-up-right library-project-arrow" aria-hidden="true" />
         </div>
     );
+}
+
+function ProjectSearch({ query, onChange }) {
+    const fieldId = useId();
+    const trigger = useRef(null);
+    const input = useRef(null);
+    const [expanded, setExpanded] = useState(false);
+    const open = expanded || Boolean(query);
+
+    useEffect(() => {
+        if (expanded) input.current?.focus({ preventScroll: true });
+    }, [expanded]);
+
+    return <div className="library-search" data-open={open}
+        onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+        }}>
+        <button ref={trigger} type="button" className="library-search-trigger" aria-controls={fieldId}
+            aria-expanded={open} aria-label="Search projects" title="Search projects"
+            onClick={() => {
+                setExpanded(true);
+                if (open) input.current?.focus({ preventScroll: true });
+            }}>
+            <i className="bi bi-search" aria-hidden="true" />
+        </button>
+        <div id={fieldId} className="library-search-field" inert={!open}>
+            <input ref={input} aria-label="Search projects by title or code" type="search"
+                placeholder="Search by title or code" value={query}
+                onFocus={() => setExpanded(true)}
+                onChange={(event) => onChange(event.target.value)}
+                onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    if (query) onChange("");
+                    else {
+                        setExpanded(false);
+                        trigger.current?.focus({ preventScroll: true });
+                    }
+                }} />
+        </div>
+    </div>;
 }
 
 export default function MyProjects() {
@@ -333,16 +375,9 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                             onClick={(event) => toggleArchive(event, project)}>
                             <i className={`bi bi-${archiveView ? "arrow-counterclockwise" : "archive"}`} aria-hidden="true" />
                         </button>
-                        <button
-                            type="button"
-                            className="library-project-remove"
-                            aria-label={`Delete ${project.title || "Untitled project"}`}
-                            title="Delete project"
-                            disabled={removing || !library.complete}
-                            onClick={(event) => removeProject(event, project)}
-                        >
-                            <i className="bi bi-x-lg" aria-hidden="true" />
-                        </button>
+                        <DeleteButton className="library-project-remove"
+                            label={`Delete ${project.title || "Untitled project"}`} title="Delete project"
+                            disabled={removing || !library.complete} onClick={(event) => removeProject(event, project)} />
                     </li>
                 ))}
             </ul>
@@ -354,10 +389,7 @@ function ProjectLibrary({ pinKey, archiveKey }) {
             <header className="workspace-page-heading library-header">
                 <h1 ref={heading} tabIndex={-1}>My projects</h1>
                 <div className="library-header-actions">
-                    <label className="library-search">
-                        <i className="bi bi-search" aria-hidden="true" />
-                        <input aria-label="Search projects by title or code" type="search" placeholder="Search by title or code" value={query} onChange={(event) => changeFilter(setQuery, event.target.value)} />
-                    </label>
+                    <ProjectSearch query={query} onChange={(value) => changeFilter(setQuery, value)} />
                     <Link className="library-new" to="/dashboard?new=brief"><i className="bi bi-plus-lg" aria-hidden="true" />New brief</Link>
                 </div>
             </header>

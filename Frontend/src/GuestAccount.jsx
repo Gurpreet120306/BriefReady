@@ -1,3 +1,4 @@
+import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
@@ -97,6 +98,7 @@ export default function GuestAccount() {
             intro={challenge ? "Enter the code sent to your email." : undefined}
         >
             <form key={challenge || "details"} className="login-form register-form" onSubmit={submit}>
+                {error && <AnimatedError key={error} message={error} />}
                 <small className="field-hint">Fields marked with * are required.</small>
                 {!challenge && (
                     <>
@@ -129,7 +131,6 @@ export default function GuestAccount() {
                 {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
                     path="/guest/upgrade/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
                     successMessage="A new code was sent. Use the latest email." />}
-                {error && <p className="field-error" role="alert">{error}</p>}
             </form>
             <p className="field-hint">Already have a BriefReady account? <Link className="text-link" to="/login">Sign in</Link></p>
         </AuthLayout>

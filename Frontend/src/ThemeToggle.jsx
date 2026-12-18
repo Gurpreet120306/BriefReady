@@ -1,41 +1,17 @@
 import { useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
-import { readTheme, saveTheme, subscribeTheme } from "./theme";
+import { animateAppearance, changeTheme, palettes, readPalette, readTheme, savePalette, subscribeTheme } from "./theme";
 
 function currentTheme() {
     return document.documentElement.dataset.theme || readTheme();
 }
 
 export default function ThemeToggle({ compact = false }) {
-    const theme = useSyncExternalStore(subscribeTheme, currentTheme);
+    const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => "light");
 
     function toggleTheme(event) {
         const next = theme === "dark" ? "light" : "dark";
-        const update = () => saveTheme(next);
-
-        if (!document.startViewTransition ||
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            update();
-            return;
-        }
-
         const icon = event.currentTarget.querySelector(".account-theme-icon");
-        const bounds = icon.getBoundingClientRect();
-        const root = document.documentElement;
-        root.style.setProperty("--theme-origin-x", `${(bounds.left + bounds.width / 2) / window.innerWidth * 100}%`);
-        root.style.setProperty("--theme-origin-y", `${(bounds.top + bounds.height / 2) / window.innerHeight * 100}%`);
-        root.classList.add("theme-circle-transition");
-        root.dataset.themeTransition = next;
-
-        const transition = document.startViewTransition(() => flushSync(update));
-        function clearOrigin() {
-            if (root.dataset.themeTransition !== next) return;
-            delete root.dataset.themeTransition;
-            root.classList.remove("theme-circle-transition");
-            root.style.removeProperty("--theme-origin-x");
-            root.style.removeProperty("--theme-origin-y");
-        }
-        transition.finished.then(clearOrigin, clearOrigin);
+        changeTheme(next, icon ?? event.currentTarget);
     }
 
     return (
@@ -48,4 +24,55 @@ export default function ThemeToggle({ compact = false }) {
             {!compact && <>Dark mode<span className="account-theme-track" aria-hidden="true" /></>}
         </button>
     );
+}
+
+const appearanceOptions = [
+    ["light", "Light", "sun"],
+    ["dark", "Dark", "moon-stars"],
+    ["system", "System", "display"],
+];
+
+function themePreference() {
+    return document.documentElement.dataset.themePreference || readTheme();
+}
+
+export function ThemeChoices() {
+    const preference = useSyncExternalStore(subscribeTheme, themePreference, () => "light");
+    return <div className="account-appearance" role="group" aria-label="Appearance">
+        {appearanceOptions.map(([value, label, icon]) => (
+            <button type="button" key={value} aria-pressed={preference === value} onClick={(event) => {
+                if (value !== preference) changeTheme(value, event.currentTarget);
+            }}>
+                <i className={`bi bi-${icon}`} aria-hidden="true" />{label}
+            </button>
+        ))}
+    </div>;
+}
+
+function currentPalette() {
+    return document.documentElement.dataset.palette || readPalette();
+}
+
+function switchPalette(value, origin) {
+    if (value !== currentPalette()) animateAppearance(origin, "palette", () => savePalette(value));
+}
+
+export function PaletteChoices() {
+    const palette = useSyncExternalStore(subscribeTheme, currentPalette, () => "original");
+    return <div className="palette-choices" role="group" aria-label="Color theme">
+        {palettes.map(([value, label, icon]) => (
+            <button type="button" className="palette-choice" data-palette-preview={value} key={value}
+                aria-pressed={palette === value} onClick={(event) => switchPalette(value, event.currentTarget)}>
+                <span className="palette-choice-preview" aria-hidden="true">
+                    <span className="palette-preview-sidebar"><i /><i /><i /></span>
+                    <span className="palette-preview-content">
+                        <i className={`bi bi-${icon} palette-preview-icon`} />
+                    </span>
+                </span>
+                <span className="palette-choice-label">{label}
+                    {palette === value && <i className="bi bi-check-circle-fill" aria-hidden="true" />}
+                </span>
+            </button>
+        ))}
+    </div>;
 }

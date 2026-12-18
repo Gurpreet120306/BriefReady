@@ -187,18 +187,18 @@ export default function DeskMessaging({ user, liveDesk }) {
 
     const selectedId = selected && String(selected.id);
 
-    function openUpdate(project, messageId, onlyUpdate = true) {
+    function openUpdate(project, messageId) {
         rowTrigger.current = null;
         setChoosingUpdate(false);
         setTargetMessageId(messageId);
-        setReadingUpdate(onlyUpdate);
+        setReadingUpdate(true);
         setSelected(project);
         setDirect(false);
         setThreadOpen(true);
         setOpen(true);
     }
 
-    function openUnread() {
+    function openDeliverableUpdates() {
         if (deliverableUpdates.length > 1) {
             rowTrigger.current = null;
             setThreadOpen(false);
@@ -207,12 +207,7 @@ export default function DeskMessaging({ user, liveDesk }) {
             return;
         }
         const update = deliverableUpdates[0];
-        if (update) {
-            openUpdate(update.project, update.message.id);
-            return;
-        }
-        const entry = entries.find(({ unread }) => unread.count);
-        if (entry) openUpdate(entry.project, entry.unread.firstId, false);
+        if (update) openUpdate(update.project, update.message.id);
     }
 
     function closeThread() {
@@ -277,9 +272,9 @@ export default function DeskMessaging({ user, liveDesk }) {
                 </label>
                 <div className="desk-inbox-filters" role="group" aria-label="Conversation filter">
                     <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All</button>
-                    <button type="button" aria-pressed={filter === "unread"} onClick={() => setFilter("unread")}>Unread
-                        {total > 0 && <span aria-hidden="true">{total > 99 ? "99+" : total}</span>}
-                    </button>
+                    <button type="button" aria-pressed={filter === "unread"} onClick={() => setFilter("unread")}>Unread</button>
+                    {deliverableUpdates.length > 0 &&
+                        <button type="button" onClick={openDeliverableUpdates}>Deliverable updates</button>}
                 </div>
                 <div className="desk-inbox-scroll">
                     {inbox.error && <p className="desk-inbox-status" role="alert">{inbox.error}</p>}
@@ -338,16 +333,13 @@ export default function DeskMessaging({ user, liveDesk }) {
                 </>}
             </section>
 
-            {!open && <div className="desk-inbox-launcher-group">
-            <button type="button" ref={launcher} className="desk-inbox-launcher" aria-expanded={open} aria-controls={panelId}
-                onClick={() => open ? close() : setOpen(true)}>
+            {!open && <button type="button" ref={launcher} className="desk-inbox-launcher"
+                aria-expanded={false} aria-controls={panelId} onClick={() => setOpen(true)}
+                aria-label={total ? `Messages, ${total} unread ${total === 1 ? "message" : "messages"}` : undefined}>
                 <Icon name="chat-square-text" /> Messages
-                <Icon name={open ? "chevron-down" : "chevron-up"} />
-            </button>
-            {total > 0 && <button type="button" className="desk-inbox-unread-button"
-                aria-label={`Open ${deliverableUpdates.length > 1 ? "unread deliverable updates" : deliverableUpdates.length ? "unread deliverable update" : "unread conversation"} (${total} unread)`}
-                aria-controls={deliverableUpdates.length > 1 ? panelId : threadId} onClick={openUnread}><DeskUnreadCount count={total} /></button>}
-            </div>}
+                {total > 0 && <span className="desk-inbox-launcher-count" aria-hidden="true">{total > 99 ? "99+" : total}</span>}
+                <Icon name="chevron-up" />
+            </button>}
         </aside>
     );
 }

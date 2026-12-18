@@ -1,0 +1,41 @@
+:root {
+    --danger-ink: light-dark(#9e242c, #ffb1b7);
+    --danger-fill: light-dark(#fae1e3, #552730);
+}
+
+button.delete-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-inline-size: 34px;
+    min-block-size: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--sheet);
+    color: var(--danger-ink);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+button.delete-button:enabled:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--danger-ink) 36%, var(--line));
+    background: var(--danger-fill);
+    color: var(--danger-ink);
+}
+button.delete-button:focus-visible { outline-color: var(--danger-ink); }
+button.delete-button:disabled { opacity: .55; }
+.delete-button-caption { display: grid; grid-template-columns: 0fr; opacity: 0; white-space: nowrap; }
+.delete-button-caption > span { min-width: 0; overflow: hidden; }
+.delete-button-reveal:enabled:is(:hover, :focus-visible) .delete-button-caption {
+    grid-template-columns: 1fr;
+    margin-inline-start: 6px;
+    opacity: 1;
+}
+@media (hover: none) {
+    button.delete-button { min-block-size: 44px; min-inline-size: 44px; }
+    .delete-button-reveal .delete-button-caption { grid-template-columns: 1fr; margin-inline-start: 6px; opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    button.delete-button { transition: background-color var(--ease), border-color var(--ease); }
+    .delete-button-caption { transition: grid-template-columns var(--ease), margin-inline-start var(--ease), opacity var(--ease); }
+}

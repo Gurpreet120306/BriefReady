@@ -222,3 +222,41 @@
     .account-theme-track::before { transition: translate 220ms cubic-bezier(.22, 1, .36, 1); }
     .account-theme-icon .bi { transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 150ms ease; }
 }
+
+.account-profile-menu.account-profile-viewer {
+    width: 292px;
+    padding: 10px;
+    border-radius: 16px;
+}
+.account-viewer-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 4px 12px;
+    margin-block-end: 10px;
+    border-block-end: 1px solid var(--line);
+}
+.account-viewer-identity .account-profile-avatar { width: 42px; height: 42px; flex: none; }
+.account-viewer-identity > div:not(.account-viewer-avatar) { display: grid; gap: 2px; min-width: 0; }
+.account-viewer-identity strong, .account-viewer-identity small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-viewer-identity small { font-size: .8rem; color: var(--muted); }
+.account-appearance {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin-block-end: 8px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--rail);
+}
+.account-profile-menu .account-appearance button { justify-content: center; min-height: 40px; padding: 4px; gap: 4px; font-size: .78rem; }
+.account-profile-menu .account-appearance button[aria-pressed="true"] {
+    background: var(--sheet);
+    color: var(--red);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--ink), transparent 86%);
+}
+.account-profile-viewer > a[aria-current="page"] { color: var(--red); background: var(--rose); }
+.account-viewer-sign-out { border-block-start: 1px solid var(--line); margin-block-start: 7px; padding-block-start: 6px; }
+@media (width > 700px) {
+    .app-shell:not(.left-sidebar-collapsed) .sidebar-account-controls > .nav-theme-toggle { display: none; }
+}
