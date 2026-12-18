@@ -14,8 +14,9 @@ function buttonFrame(popup, origin) {
 
     const x = origin.left + origin.width / 2 - (bounds.left + bounds.width / 2);
     const y = origin.top + origin.height / 2 - (bounds.top + bounds.height / 2);
+    const zoom = popup.currentCSSZoom || 1;
     return {
-        transform: `translate(${x}px, ${y}px) scale(${Math.min(1, origin.width / bounds.width)}, ${Math.min(1, origin.height / bounds.height)})`,
+        transform: `translate(${x / zoom}px, ${y / zoom}px) scale(${Math.min(1, origin.width / bounds.width)}, ${Math.min(1, origin.height / bounds.height)})`,
         opacity: 0.35,
     };
 }
@@ -50,6 +51,7 @@ export function closePopup(popup) {
             }
             else popup.hidePopover();
         }
+        delete popup.dataset.popupClosing;
         motions.delete(popup);
     }
 
@@ -69,6 +71,7 @@ export function closePopup(popup) {
     }
 
     motion.closing = true;
+    popup.dataset.popupClosing = "";
     motion.animation = popup.animate([start, { ...end, opacity: 0 }],
         { duration: 230, easing: "cubic-bezier(.4, 0, .65, 1)", fill: "forwards" });
     motion.animation.onfinish = () => {

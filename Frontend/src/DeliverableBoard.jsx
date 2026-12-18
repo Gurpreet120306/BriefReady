@@ -1,3 +1,4 @@
+import DeleteButton from "./DeleteButton";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { boardColumns, nextDeveloperStage, stageFor, workflowStageIcons } from "./boardState";
 import { PriorityBadge, PriorityMenu, WorkflowStatusMenu } from "./DeliverableMenus";
@@ -42,9 +43,8 @@ function Subtasks({ item, tasks, onChange }) {
                             <input type="checkbox" checked={task.completed} onChange={() => onChange(tasks.map((entry) => entry.id === task.id ? { ...entry, completed: !entry.completed } : entry))} />
                             {task.title}
                         </label>
-                        <button type="button" className="row-action" onClick={() => onChange(tasks.filter((entry) => entry.id !== task.id))} aria-label={`Remove subtask ${task.title}`}>
-                            <i className="bi bi-x-lg" aria-hidden="true" />
-                        </button>
+                        <DeleteButton className="row-action" label={`Remove subtask ${task.title}`}
+                            onClick={() => onChange(tasks.filter((entry) => entry.id !== task.id))} />
                     </li>
                 ))}</ul>}
                 <form className="board-subtask-form" onSubmit={addSubtask}>
@@ -226,16 +226,9 @@ export default function DeliverableBoard({
                                             >
                                                 <i className="bi bi-chevron-down" aria-hidden="true" />
                                             </button>
-                                            {onRemove && (canChangeProgress || stage === "todo") && <button
-                                                type="button"
-                                                className="row-action delete-row board-card-remove"
-                                                disabled={saving}
-                                                onClick={() => onRemove(index)}
-                                                aria-label={`Remove ${item.title}`}
-                                                title="Remove deliverable"
-                                            >
-                                                <i className="bi bi-trash3" aria-hidden="true" />
-                                            </button>}
+                                            {onRemove && (canChangeProgress || stage === "todo") && <DeleteButton
+                                                className="row-action board-card-remove" disabled={saving}
+                                                onClick={() => onRemove(index)} label={`Remove ${item.title}`} title="Remove deliverable" />}
                                         </div>
                                     </div>
                                     {workflow && (item.description || item.source_quote) && <p className="board-card-description">{item.description || item.source_quote}</p>}

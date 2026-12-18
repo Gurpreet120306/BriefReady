@@ -10,9 +10,11 @@ import App from './App.jsx'
 import './MobileLayout.css'
 import './Theme.css'
 import './SiteGlass.css'
-import { applyTheme, readTheme } from './theme'
+import { applyPalette, applyTheme, followSystemTheme, readPalette, readTheme } from './theme'
 
 applyTheme(readTheme())
+applyPalette(readPalette())
+followSystemTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

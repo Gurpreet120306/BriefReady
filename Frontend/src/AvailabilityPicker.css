@@ -1,0 +1,65 @@
+.availability-picker [data-mode="available"], .account-avatar-status[data-mode="available"] { --availability-color: #288145; }
+.availability-picker [data-mode="focus"], .account-avatar-status[data-mode="focus"] { --availability-color: #956500; }
+.availability-picker [data-mode="dnd"], .account-avatar-status[data-mode="dnd"] { --availability-color: #c65421; }
+.availability-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.availability-options button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--ink); }
+.availability-options button i { color: var(--availability-color); }
+.availability-options button[aria-pressed="true"] { border-color: var(--availability-color); background: var(--rail); }
+.account-viewer-avatar { position: relative; flex: none; }
+.availability-compact { position: absolute; inset: -6px -7px auto auto; z-index: 1; }
+.account-profile-menu .availability-trigger {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--sheet);
+}
+.availability-trigger::after { content: ""; width: 13px; height: 13px; border-radius: 50%; background: var(--availability-color); }
+.availability-compact .availability-options {
+    position: absolute;
+    inset: 0 auto auto 100%;
+    margin-inline-start: 4px;
+    width: max-content;
+    padding: 3px;
+    flex-wrap: nowrap;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--sheet);
+    box-shadow: var(--paper-shadow);
+    transform-origin: left center;
+    transform: scaleX(.6) translateX(-6px);
+    opacity: 0;
+    visibility: hidden;
+}
+.availability-compact[data-open="true"] .availability-options { transform: none; opacity: 1; visibility: visible; }
+.account-profile-menu .availability-compact .availability-options button {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--availability-color);
+    color: white;
+}
+.availability-compact .availability-options button i { color: inherit; }
+.account-profile-menu .availability-compact .availability-options button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--sheet), 0 0 0 1px var(--availability-color); }
+@media (prefers-reduced-motion: no-preference) {
+    .availability-compact .availability-options { transition: transform 220ms cubic-bezier(.22,1,.36,1), opacity 150ms ease, visibility 0s linear 220ms; }
+    .availability-compact[data-open="true"] .availability-options { transition-delay: 0s; }
+}
+
+.account-avatar-status { position: relative; flex: none; }
+.account-avatar-status::after {
+    content: "";
+    position: absolute;
+    inset: 0 -1px auto auto;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--sheet);
+    border-radius: 50%;
+    background: var(--availability-color);
+}

@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import DeskMessaging from "../DeskMessaging";
 import GuestSignupPrompt from "../GuestSignupPrompt";
 import DeskOnlineNotice from "../DeskOnlineNotice";
+import { useAvailability } from "../availabilityPreference";
 import { deskRequest } from "../deskApi";
 import { useDeskLive } from "../useDeskLive";
 import Sidebar from "./Sidebar";
@@ -67,6 +68,8 @@ export default function Layout() {
 
     const lastProjectId = history?.[0]?.id;
     const accountId = String(user?.id ?? user?.email ?? "");
+    const availabilityMode = useAvailability(accountId);
+    const showOnlineNotices = availabilityMode === "available" || (availabilityMode === "focus" && inDesk);
     const canUseDirectMessages = Boolean(user && !user.is_guest && ["client", "developer"].includes(user.role));
 
     useEffect(() => {
@@ -104,7 +107,7 @@ export default function Layout() {
         let frame;
         function positionLauncher() {
             const dock = document.querySelector(".desk-inbox-dock");
-            const launcher = dock?.querySelector(".desk-inbox-launcher-group, .desk-inbox-launcher");
+            const launcher = dock?.querySelector(".desk-inbox-launcher");
             if (!dock || !launcher) return;
             dock.style.removeProperty("--desk-launcher-lift");
             if (!mobile.matches) return;
@@ -152,7 +155,7 @@ export default function Layout() {
                 newBriefOpen={newBriefOpen}
             />
             <div className="app-content">
-                {!newBriefOpen && user?.role === "developer" && liveProjectId && (
+                {showOnlineNotices && !newBriefOpen && user?.role === "developer" && liveProjectId && (
                     <DeskOnlineNotice key={`${accountId}:${liveProjectId}`} projectId={liveProjectId}
                         accountId={accountId} workspace={liveDesk.workspace} checkedAt={liveDesk.checkedAt} />
                 )}

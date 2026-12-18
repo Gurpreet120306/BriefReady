@@ -43,11 +43,14 @@ export function InvitationDetails({ code }) {
     </div>;
 }
 
-export function ProjectInvitation({ role, invite, disabled }) {
+export function ProjectInvitation({ role, invite, disabled, actions }) {
     const [email, setEmail] = useState("");
     const [code, setCode] = useState("");
-    return <section className="desk-collaboration-section" id="desk-invite" tabIndex={-1}>
-        <h3>Invite a {role === "developer" ? "client" : "developer"}</h3>
+    return <section className="desk-invite-client" id="desk-invite" tabIndex={-1} aria-labelledby="desk-invite-title">
+        <header className="desk-invite-heading">
+            <h2 id="desk-invite-title">Invite a {role === "developer" ? "client" : "developer"}</h2>
+            {actions}
+        </header>
         <form className="desk-invite" onSubmit={(event) => {
             event.preventDefault();
             invite(email.trim(), ({ code: token }) => setCode(token || ""));

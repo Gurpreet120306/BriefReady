@@ -39,7 +39,6 @@
     .briefready-home .home-intro-copy > p { margin-top: 22px; }
     .briefready-home .home-intro-copy .home-example-picker { width: 100%; margin-top: 26px; }
     .briefready-home .home-demo { padding-block-start: 36px; }
-    .briefready-home .home-faq { padding-block: 28px 36px; }
 
     /* Keep the brand and account above the navigation on narrow screens. */
     .app-shell .app-sidebar {
@@ -137,7 +136,6 @@
 
     .library-header { align-items: flex-start; }
     .library-header-actions, .library-view-actions { width: 100%; }
-    .library-search { flex: 1 1 130px; width: auto; }
     .library-view-actions {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;

@@ -1,3 +1,4 @@
+import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
@@ -80,6 +81,7 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                 </>
             ) : (
                 <form className="login-form register-form" onSubmit={submit}>
+                    {error && <AnimatedError key={error} message={error} />}
                     {challenge && (
                         <>
                             <small className="field-hint">Fields marked with * are required.</small>
@@ -128,7 +130,6 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                     {challenge && (mode === "setup" || changing || revealing) && <ResendCodeButton key={challenge} challengeId={challenge}
                         path={`/password/${mode}/resend`} pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
                         successMessage="A new code was sent. Use the latest email." />}
-                    {error && <p className="field-error" role="alert">{error}</p>}
                 </form>
             )}
         </>

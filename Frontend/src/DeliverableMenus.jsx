@@ -150,7 +150,7 @@ export function DeliverableActions({ item, disabled, onScope, onPriority, onEdit
     sections.push(prioritySection(item.priority, onPriority));
     const actions = [
         ...(onEdit ? [{ value: "edit", label: "Edit", icon: "pencil" }] : []),
-        ...(onRemove ? [{ value: "remove", label: "Remove", icon: "trash3", tone: "urgent" }] : []),
+        ...(onRemove ? [{ value: "remove", label: "Remove", icon: "trash3", tone: "delete" }] : []),
     ];
     if (actions.length) sections.push({
         label: "Actions", options: actions, onSelect: (action) => (action === "edit" ? onEdit : onRemove)(),

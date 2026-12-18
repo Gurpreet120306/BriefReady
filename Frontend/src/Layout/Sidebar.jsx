@@ -83,7 +83,7 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
                 <div className="sidebar-account">
                     {user ? (
                         <div className="sidebar-account-controls">
-                            <AccountProfile linkToProfile showThemeToggle={false} />
+                            <AccountProfile linkToProfile showThemeToggle={false} showProfileViewer={!collapsed} />
                             <ThemeToggle compact />
                         </div>
                     ) : (

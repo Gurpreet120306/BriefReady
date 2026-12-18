@@ -1,12 +1,12 @@
 .animated-book {
     --book-stroke: var(--red);
     --book-page: var(--sheet);
-    --book-cover-fill: color-mix(in srgb, var(--red) 25%, var(--sheet));
-    --book-binding-fill: color-mix(in srgb, var(--red) 42%, var(--sheet));
+    --book-cover-fill: color-mix(in oklab, var(--red) 43%, var(--sheet));
+    --book-binding-fill: color-mix(in oklab, var(--red) 58%, var(--sheet));
     --book-page-edge: color-mix(in srgb, var(--red) 8%, var(--field));
     --book-turn-fill: color-mix(in srgb, var(--red) 29%, var(--sheet));
     --book-turn-edge: color-mix(in srgb, var(--red) 80%, var(--ink));
-    --book-clasp: color-mix(in srgb, var(--red) 50%, #e6ad70);
+    --book-clasp: color-mix(in oklab, var(--palette-glow-secondary, var(--ochre-paper)), var(--red) 50%);
     display: grid;
     place-items: center;
     width: clamp(86px, 14vw, 108px);

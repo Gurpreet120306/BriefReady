@@ -1,3 +1,4 @@
+import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
@@ -111,22 +112,6 @@ export default function AuthPage({ mode }) {
         );
     }
 
-    async function continueAsGuest() {
-        if (pending) return;
-        setPending(true);
-        setError("");
-
-        try {
-            const profile = await authRequest("/guest", {});
-            setUser(profile);
-            finishSignIn();
-        } catch (requestError) {
-            setError(requestError.message || "Unable to start a guest session.");
-        } finally {
-            setPending(false);
-        }
-    }
-
     async function submit(event) {
         event.preventDefault();
         if (pending) return;
@@ -189,6 +174,22 @@ export default function AuthPage({ mode }) {
         }
     }
 
+    async function signInAsGuest() {
+        if (pending) return;
+        setPending(true);
+        setError("");
+
+        try {
+            const guest = await authRequest("/guest", {});
+            setUser(guest);
+            navigate("/dashboard?new=brief", { replace: true });
+        } catch (requestError) {
+            setError(requestError.message || "Could not start a guest session. Please try again.");
+        } finally {
+            setPending(false);
+        }
+    }
+
     const title = verifying
         ? "Verify your email"
         : signup ? "Create your account" : "Sign in to BriefReady";
@@ -200,6 +201,7 @@ export default function AuthPage({ mode }) {
             intro={verifying ? `Enter the six-digit code sent to ${email}.` : undefined}
         >
             <form className="login-form register-form" onSubmit={submit}>
+                {error && <AnimatedError key={error} message={error} />}
                 <small className="field-hint">Fields marked with * are required.</small>
                 {verifying ? (
                     <Field
@@ -298,6 +300,13 @@ export default function AuthPage({ mode }) {
                     {pending ? "Please wait…" : verifying ? "Verify email" : signup ? "Sign up" : "Sign in"}
                 </button>
 
+                {!signup && !verifying && (
+                    <button id="try-as-guest" className="google-button" type="button" disabled={pending} onClick={signInAsGuest}>
+                        <i className="bi bi-person" aria-hidden="true" />
+                        Try as guest
+                    </button>
+                )}
+
                 {signup && !verifying && (
                     <small className="field-hint">Next, verify your email with a one-time code.</small>
                 )}
@@ -305,7 +314,6 @@ export default function AuthPage({ mode }) {
                     path="/register/resend" pending={pending} setPending={setPending}
                     initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
                     successMessage="A new code was sent. Use the latest email." />}
-                {error && <p className="field-error" role="alert">{error}</p>}
             </form>
 
             {!verifying && (
@@ -316,10 +324,6 @@ export default function AuthPage({ mode }) {
                         <div className="auth-provider-row">
                             {providers.slice(1).map(renderProvider)}
                         </div>
-                        {!signup && <button className="google-button auth-guest" type="button" id="try-as-guest"
-                            onClick={continueAsGuest} disabled={pending}>
-                            <i className="bi bi-person-circle" aria-hidden="true" /> Try as guest
-                        </button>}
                     </div>
 
                     {signup && !role && (

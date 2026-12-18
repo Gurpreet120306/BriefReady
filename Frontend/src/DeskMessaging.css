@@ -34,20 +34,21 @@
 .desk-inbox-launcher:hover, .desk-inbox-icon:hover { background: var(--rose); }
 .desk-inbox-launcher > i, .desk-inbox-icon { color: var(--red); }
 .desk-inbox-launcher[hidden] { display: none; }
-.desk-inbox-launcher-group { display: flex; align-items: center; gap: 4px; }
-.desk-inbox-dock > :is(.desk-inbox-launcher-group, .desk-inbox-launcher) {
+.desk-inbox-dock > .desk-inbox-launcher {
     translate: 0 calc(-1 * var(--desk-launcher-lift, 0px));
 }
-.desk-inbox-unread-button {
-    pointer-events: auto;
-    min-width: 44px;
-    min-height: 44px;
-    border: 1px solid var(--line);
+.desk-inbox-launcher-count {
+    display: grid;
+    place-items: center;
+    min-inline-size: 1.45rem;
+    min-block-size: 1.45rem;
+    padding-inline: 4px;
     border-radius: 999px;
-    background: var(--sheet);
+    background: var(--rose);
     color: var(--red);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
 }
-.desk-inbox-unread-button:hover { background: var(--rose); }
 .desk-inbox-thread .desk-message[data-jump-target] { outline: 2px solid var(--red); }
 
 .desk-inbox {
@@ -176,7 +177,6 @@
     background: var(--paper);
     color: var(--red);
 }
-.desk-inbox-filters button span { font-size: .75rem; }
 
 .desk-inbox-tabs {
     position: sticky;

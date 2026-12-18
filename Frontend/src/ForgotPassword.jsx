@@ -1,3 +1,4 @@
+import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "./AuthLayout";
@@ -80,6 +81,7 @@ export default function ForgotPassword() {
                 <p role="status">Password updated. Sign in with your new password.</p>
             ) : (
                 <form key={challenge || "email"} className="login-form register-form" onSubmit={submit}>
+                    {error && <AnimatedError key={error} message={error} />}
                     <small className="field-hint">Fields marked with * are required.</small>
                     {challenge ? (
                         <>
@@ -124,7 +126,6 @@ export default function ForgotPassword() {
                     {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
                         path="/password/reset/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}
                         successMessage="If your details match and the request is still active, we’ll send a new code." />}
-                    {error && <p className="field-error" role="alert">{error}</p>}
                 </form>
             )}
             <p className="signup-prompt"><Link className="text-link" to="/login">Back to sign in</Link></p>

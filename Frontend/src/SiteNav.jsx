@@ -5,7 +5,7 @@ import { useAuth } from "./authContext";
 import Brand from "./Brand";
 import ThemeToggle from "./ThemeToggle";
 
-export default function SiteNav() {
+export default function SiteNav({ onFeedback }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const { pathname, hash } = useLocation();
     const { user } = useAuth();
@@ -30,7 +30,7 @@ export default function SiteNav() {
                     <a href={sectionHref("about")} onClick={() => setMenuOpen(false)}>How it works</a>
                     {user && <Link to="/projects" onClick={() => setMenuOpen(false)}>My Projects</Link>}
                     <a href={sectionHref("faq")} onClick={() => setMenuOpen(false)}>FAQ</a>
-                    <a href={sectionHref("feedback")} onClick={() => setMenuOpen(false)}>Feedback</a>
+                    <button type="button" aria-haspopup="dialog" aria-controls="home-feedback-dialog" onClick={onFeedback}>Feedback</button>
                 </div>
                 {user ? <AccountProfile linkToProfile placement="header" showThemeToggle={!isHome} /> : (
                     <Link to="/login" className="hero-button hero-button-primary nav-sign-in" onClick={() => setMenuOpen(false)}>

@@ -44,6 +44,7 @@
 body { margin: 0; min-height: var(--viewport-block-size); color: var(--ink); background: var(--paper); font: 400 1rem/1.5 var(--body-font); }
 a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; }
+textarea { resize: none; }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :where(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }

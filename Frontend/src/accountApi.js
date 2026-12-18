@@ -1,7 +1,7 @@
 import { API_BASE_URL } from "./briefApi";
 
 const profileFields = new Set([
-    "displayName", "username", "dateOfBirth", "organization", "bio", "photo", "contactEmail", "phone", "whatsapp",
+    "displayName", "username", "dateOfBirth", "organization", "bio", "photo", "contactEmail", "phone", "whatsapp", "title", "timezone", "workStart", "workEnd", "workHours",
 ]);
 
 function profileFieldErrors(value) {

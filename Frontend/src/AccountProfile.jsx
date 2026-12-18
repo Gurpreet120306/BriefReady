@@ -1,18 +1,21 @@
-import ThemeToggle from "./ThemeToggle";
+import AvailabilityPicker from "./AvailabilityPicker";
+import { availabilityModes, useAvailability } from "./availabilityPreference";
+import ThemeToggle, { ThemeChoices } from "./ThemeToggle";
 import { closePopup, expandFrom } from "./popupMotion";
 import { useEffect, useId, useRef, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { profileStorageKey, useProfileDetails } from "./profileDetails";
 import "./AccountProfile.css";
 
-export default function AccountProfile({ linkToProfile = false, placement = "sidebar", showThemeToggle = true }) {
+export default function AccountProfile({ linkToProfile = false, placement = "sidebar", showThemeToggle = true, showProfileViewer = false }) {
     const { user, signOut } = useAuth();
     const navigate = useNavigate();
     const menuId = useId();
     const menu = useRef(null);
     const trigger = useRef(null);
     const profile = useProfileDetails(profileStorageKey(user));
+    const availability = useAvailability(user?.id ?? user?.email);
     const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
 
@@ -76,11 +79,14 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
         }
     }
 
+    const avatar = <span className="account-profile-avatar" aria-hidden="true">
+        {profile.photo ? <img src={profile.photo} alt="" /> : initials || <i className="bi bi-person-fill" />}
+    </span>;
     const identity = (
         <>
-            <span className="account-profile-avatar" aria-hidden="true">
-                {profile.photo ? <img src={profile.photo} alt="" /> : initials || <i className="bi bi-person-fill" />}
-            </span>
+            {showProfileViewer && !user.is_guest ? <span className="account-avatar-status" data-mode={availability}>
+                {avatar}
+            </span> : avatar}
             <span className="account-profile-copy">
                 <strong title={name}>{name}</strong>
                 <small>{roleLabel}</small>
@@ -93,7 +99,8 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
             <div className="account-profile-row">
                 {linkToProfile ? (
                     <button ref={trigger} type="button" className="account-profile-identity account-profile-link"
-                        popoverTarget={menuId} onClick={toggleMenu} aria-label={`Account options for ${name}`}>
+                        popoverTarget={menuId} onClick={toggleMenu} aria-label={`Account options for ${name}`}
+                        aria-description={showProfileViewer && !user.is_guest ? availabilityModes.find(({ id }) => id === availability).label : undefined}>
                         {identity}
                         <i className={`bi bi-chevron-${placement === "header" ? "down" : "up"} account-profile-chevron`} aria-hidden="true" />
                     </button>
@@ -107,17 +114,39 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
             </div>
 
             {linkToProfile && (
-                <div ref={menu} id={menuId} popover="manual" className="account-profile-menu" aria-label="Account options">
+                <div ref={menu} id={menuId} popover="manual" className={`account-profile-menu${showProfileViewer ? " account-profile-viewer" : ""}`} aria-label="Account options">
+                    {showProfileViewer && <>
+                        <div className="account-viewer-identity">
+                            <div className="account-viewer-avatar">
+                                {avatar}
+                                {!user.is_guest && <AvailabilityPicker accountId={user.id ?? user.email} compact />}
+                            </div>
+                            <div><strong>{name}</strong><small>{user.email || roleLabel}</small></div>
+                        </div>
+                        <ThemeChoices />
+                        <Link to="/dashboard/desk?view=messages" onClick={() => closePopup(menu.current)}>
+                            <i className="bi bi-bell" aria-hidden="true" /> Messages and updates
+                        </Link>
+                    </>}
                     <NavLink to="/profile" onClick={() => closePopup(menu.current)}>
-                        <i className="bi bi-gear" aria-hidden="true" /> Profile settings
+                        <i className="bi bi-person" aria-hidden="true" /> Profile
                     </NavLink>
+                    {!user.is_guest && <NavLink to="/settings" onClick={() => closePopup(menu.current)}>
+                        <i className="bi bi-gear" aria-hidden="true" /> Settings
+                    </NavLink>}
                     {showThemeToggle && <ThemeToggle />}
-                    <button type="button" onClick={handleSignOut} disabled={pending}>
-                        <i className="bi bi-box-arrow-right" aria-hidden="true" /> {pending ? "Logging out…" : "Log out"}
-                    </button>
+                    {showProfileViewer && <Link to="/#faq" onClick={() => closePopup(menu.current)}>
+                        <i className="bi bi-question-circle" aria-hidden="true" /> Help center
+                    </Link>}
+                    <div className={showProfileViewer ? "account-viewer-sign-out" : undefined}>
+                        <button type="button" onClick={handleSignOut} disabled={pending}>
+                            <i className="bi bi-box-arrow-right" aria-hidden="true" /> {pending ? "Signing out…" : showProfileViewer ? "Sign out" : "Log out"}
+                        </button>
+                    </div>
+                    {error && <p className="account-profile-error" role="alert">{error}</p>}
                 </div>
             )}
-            {error && <p className="account-profile-error" role="alert">{error}</p>}
+            {!linkToProfile && error && <p className="account-profile-error" role="alert">{error}</p>}
         </div>
     );
 }

@@ -1,3 +1,4 @@
+import DeleteButton from "./DeleteButton";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AnimatedBook from "./AnimatedBook";
@@ -247,9 +248,8 @@ export default function GenerateBrief() {
                                             {attachment.file.name}
                                             <small>{attachment.includeText ? "Used for generation" : "Local reference"}</small>
                                         </span>
-                                        <button type="button" onClick={() => removeAttachment(attachment)} aria-label={`Remove ${attachment.file.name}`} disabled={pending}>
-                                            <i className="bi bi-x-lg" aria-hidden="true" />
-                                        </button>
+                                        <DeleteButton onClick={() => removeAttachment(attachment)}
+                                            label={`Remove ${attachment.file.name}`} disabled={pending} />
                                     </li>
                                 ))}
                             </ul>

@@ -1,3 +1,4 @@
+import DeleteButton from "./DeleteButton";
 import BirthDatePicker from "./BirthDatePicker";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import { startTourEvent } from "./GuidedTour";
@@ -6,11 +7,21 @@ import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import CallingCodeSelect from "./CallingCodeSelect";
 import { splitCallingCode } from "./callingCodes";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { accountRequest } from "./accountApi";
 import { prepareProfilePhoto, profileStorageKey, saveProfileDetails, useProfileDetails } from "./profileDetails";
 import "./Profile.css";
+
+const timeZones = [...new Set(["UTC", Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(Intl.supportedValuesOf?.("timeZone") ?? [])])].filter(Boolean);
+const hoursFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function displayTime(value) {
+    const [hours, minutes] = value.split(":").map(Number);
+    return hoursFormat.format(new Date(Date.UTC(2000, 0, 1, hours, minutes)));
+}
 
 function todayForDateInput() {
     const now = new Date();
@@ -88,8 +99,8 @@ function ProfileDetails({ user, storageKey }) {
     const [saving, setSaving] = useState(false);
     const [draft, setDraft] = useState(null);
     const [birthDateDraft, setBirthDateDraft] = useState(null);
-    const [nameEdit, setNameEdit] = useState(null);
-    const nameEditButton = useRef(null);
+    const [params, setParams] = useSearchParams();
+    const showMore = params.get("view") === "more";
     const [differentWhatsApp, setDifferentWhatsApp] = useState(null);
     const [status, setStatus] = useState("");
     const [error, setError] = useState("");
@@ -98,7 +109,6 @@ function ProfileDetails({ user, storageKey }) {
     const [reloadingProfile, setReloadingProfile] = useState(false);
     const [readingPhoto, setReadingPhoto] = useState(false);
     const photoInput = useRef(null);
-    const accountDialog = useRef(null);
     const passwordDialog = useRef(null);
     const revealRequest = useRef(0);
     const [passwordMode, setPasswordMode] = useState(null);
@@ -121,13 +131,6 @@ function ProfileDetails({ user, storageKey }) {
         setRevealedPassword("");
         setPasswordMode(mode);
         showDialogFrom(passwordDialog.current, event.currentTarget);
-    }
-    const [accountAction, setAccountAction] = useState("Deactivate account");
-
-    function openAccountConfirmation(event, action) {
-        setAccountAction(action);
-        setStatus("");
-        showDialogFrom(accountDialog.current, event.currentTarget);
     }
     useEffect(() => {
         if (!accountId) return;
@@ -178,6 +181,10 @@ function ProfileDetails({ user, storageKey }) {
         || Object.entries(draft ?? {}).some(([field, value]) =>
             field !== "whatsapp" && value.trim() !== (saved[field] || "").trim());
     const name = details.displayName || user?.name || "Guest profile";
+    const workHours = [details.workStart, details.workEnd];
+    const hasWorkHours = workHours.every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time));
+    const updated = new Date(serverProfile?.updated_at ?? NaN);
+    const updatedLabel = Number.isNaN(updated.getTime()) ? "" : updatedFormat.format(updated);
 
     function clearFieldError(field) {
         setFieldErrors((current) => {
@@ -214,10 +221,13 @@ function ProfileDetails({ user, storageKey }) {
         }
     }
 
-    function finishNameEdit(apply) {
-        if (apply) update("displayName", nameEdit.trim());
-        setNameEdit(null);
-        requestAnimationFrame(() => nameEditButton.current?.focus());
+    function resetDraft() {
+        setDraft(null);
+        setBirthDateDraft(null);
+        setDifferentWhatsApp(null);
+        setFieldErrors({});
+        setStatus("");
+        if (!saveConflict) setError("");
     }
 
     async function choosePhoto(event) {
@@ -263,6 +273,20 @@ function ProfileDetails({ user, storageKey }) {
         }
     }
 
+    function pageParams(more) {
+        const next = new URLSearchParams(params);
+        if (more) next.set("view", "more");
+        else next.delete("view");
+        return next;
+    }
+
+    function showFieldErrors(errors) {
+        setFieldErrors(errors);
+        const mainFields = ["displayName", "username", "contactEmail", "timezone", "workHours", "workStart", "workEnd", "title", "photo"];
+        const more = !mainFields.some((field) => errors[field]);
+        if (more !== showMore) setParams(pageParams(more), { replace: true, preventScrollReset: true });
+    }
+
     async function saveProfile(event) {
         event.preventDefault();
         if (!hasEdits || readingPhoto || saving || saveConflict || (accountId && !serverProfile)) return;
@@ -271,6 +295,10 @@ function ProfileDetails({ user, storageKey }) {
         const username = accountId ? accountUsername : details.username.trim();
         if (!accountId && username && !/^[a-z0-9_]{3,40}$/i.test(username)) {
             errors.username = "Use 3 to 40 letters, numbers, or underscores.";
+        }
+        if (Boolean(details.workStart) !== Boolean(details.workEnd) ||
+            (details.workStart && details.workStart === details.workEnd)) {
+            errors.workHours = "Enter two different times for your working hours.";
         }
         const email = form.elements.namedItem("contactEmail");
         if (email.validity.typeMismatch) errors.contactEmail = "Enter a valid email address.";
@@ -301,7 +329,10 @@ function ProfileDetails({ user, storageKey }) {
         setFieldErrors(errors);
         setError("");
         setStatus("");
-        if (Object.keys(errors).length) return;
+        if (Object.keys(errors).length) {
+            showFieldErrors(errors);
+            return;
+        }
 
         const next = {
             ...details,
@@ -309,6 +340,7 @@ function ProfileDetails({ user, storageKey }) {
             displayName: details.displayName.trim(),
             username,
             organization: details.organization.trim(),
+            title: details.title.trim(),
             bio: details.bio.trim(),
             contactEmail: details.contactEmail.trim(),
             phone: details.phone.trim(),
@@ -324,7 +356,7 @@ function ProfileDetails({ user, storageKey }) {
                 });
                 setServerProfile(nextProfile);
                 try {
-                    saveProfileDetails(storageKey, nextProfile.details);
+                    saveProfileDetails(storageKey, { ...next, ...nextProfile.details });
                 } catch {
                     // MongoDB already saved the profile.
                 }
@@ -338,7 +370,7 @@ function ProfileDetails({ user, storageKey }) {
             setStatus(accountId ? "Profile saved to your account." : "Profile saved in this browser.");
         } catch (saveError) {
             if (saveError.fields && Object.keys(saveError.fields).length) {
-                setFieldErrors(saveError.fields);
+                showFieldErrors(saveError.fields);
             } else {
                 setSaveConflict(saveError.status === 409);
                 setError(saveError.status === 409
@@ -369,7 +401,170 @@ function ProfileDetails({ user, storageKey }) {
         <section className="profile-details" aria-labelledby="profile-name">
             <form className="profile-form" onSubmit={saveProfile} aria-label="Edit profile details" noValidate inert={saving}>
                 <header className="profile-card-header">
-                    <div className="profile-identity">
+                    <h2 id="profile-name">{showMore ? "More profile details" : "Edit your profile"}</h2>
+                    <nav className="profile-view-navigation" aria-label="Profile pages">
+                        <Link to={{ search: pageParams(false).toString() }} preventScrollReset
+                            aria-current={!showMore ? "page" : undefined}>Main details</Link>
+                        <Link to={{ search: pageParams(true).toString() }} preventScrollReset
+                            aria-current={showMore ? "page" : undefined}>More details</Link>
+                    </nav>
+                </header>
+                <div className="profile-editor-grid">
+                    <div className="profile-form-content">
+                        <div className="profile-fields profile-primary-fields" hidden={showMore}>
+                            <label className="profile-full-field" htmlFor="profile-display-name">Full name
+                                <input id="profile-display-name" autoComplete="name" maxLength={80}
+                                    placeholder={user?.name || "Enter your full name"} value={draft?.displayName ?? (saved.displayName || user?.name || "")}
+                                    {...fieldErrorProps("profile-display-name", fieldErrors.displayName)}
+                                    onChange={(event) => update("displayName", event.target.value)} />
+                                <ProfileFieldError id="profile-display-name" message={fieldErrors.displayName} />
+                            </label>
+                            {accountId ? <div className="profile-full-field profile-username-field">
+                                <label htmlFor="profile-username">Username
+                                    <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                                        maxLength={30} placeholder="e.g. maya_singh" readOnly={Boolean(accountUsername || user?.is_guest)}
+                                        disabled={claimingUsername} value={accountUsername || usernameDraft}
+                                        {...fieldErrorProps("profile-username", usernameError)}
+                                        onChange={(event) => {
+                                            setUsernameDraft(event.target.value);
+                                            setUsernameError("");
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter" && !accountUsername && !user?.is_guest) {
+                                                event.preventDefault();
+                                                claimUsername();
+                                            }
+                                        }} />
+                                </label>
+                                <ProfileFieldError id="profile-username" message={usernameError} />
+                                {!accountUsername && !user?.is_guest && (
+                                    <button type="button" className="button button-secondary" onClick={claimUsername}
+                                        disabled={claimingUsername || !usernameDraft.trim()}>
+                                        {claimingUsername ? "Saving username…" : "Claim username"}
+                                    </button>
+                                )}
+                            </div> : <label className="profile-full-field" htmlFor="profile-username">Username
+                                <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                                    maxLength={40} placeholder="e.g. maya_singh" {...fieldErrorProps("profile-username", fieldErrors.username)}
+                                    value={details.username} onChange={(event) => update("username", event.target.value)} />
+                                <ProfileFieldError id="profile-username" message={fieldErrors.username} />
+                            </label>}
+                            <label className="profile-full-field" htmlFor="profile-contact-email">Contact email
+                                <input id="profile-contact-email" name="contactEmail" type="email" autoComplete="email" maxLength={254}
+                                    placeholder={user?.email || "name@example.com"} value={details.contactEmail}
+                                    {...fieldErrorProps("profile-contact-email", fieldErrors.contactEmail)}
+                                    onChange={(event) => update("contactEmail", event.target.value)} />
+                                <ProfileFieldError id="profile-contact-email" message={fieldErrors.contactEmail} />
+                            </label>
+                            <label htmlFor="profile-timezone">Timezone
+                                <select id="profile-timezone" value={details.timezone} {...fieldErrorProps("profile-timezone", fieldErrors.timezone)}
+                                    onChange={(event) => update("timezone", event.target.value)}>
+                                    <option value="">Select timezone</option>
+                                    {details.timezone && !timeZones.includes(details.timezone) && <option>{details.timezone}</option>}
+                                    {timeZones.map((zone) => <option value={zone} key={zone}>{zone.replaceAll("_", " ")}</option>)}
+                                </select>
+                                <ProfileFieldError id="profile-timezone" message={fieldErrors.timezone} />
+                            </label>
+                            <div className="profile-work-hours" role="group" aria-labelledby="profile-hours-label">
+                                <span id="profile-hours-label">Working hours</span>
+                                <div>
+                                    <input type="time" aria-label="Work start" value={details.workStart}
+                                        {...fieldErrorProps("profile-hours", fieldErrors.workHours || fieldErrors.workStart)}
+                                        onChange={(event) => { update("workStart", event.target.value); clearFieldError("workHours"); }} />
+                                    <span aria-hidden="true">–</span>
+                                    <input type="time" aria-label="Work end" value={details.workEnd}
+                                        {...fieldErrorProps("profile-hours", fieldErrors.workHours || fieldErrors.workEnd)}
+                                        onChange={(event) => { update("workEnd", event.target.value); clearFieldError("workHours"); }} />
+                                </div>
+                                <ProfileFieldError id="profile-hours" message={fieldErrors.workHours || fieldErrors.workStart || fieldErrors.workEnd} />
+                            </div>
+                            <label className="profile-full-field" htmlFor="profile-title">Title
+                                <input id="profile-title" autoComplete="organization-title" maxLength={80} placeholder="e.g. Project manager"
+                                    value={details.title} {...fieldErrorProps("profile-title", fieldErrors.title)}
+                                    onChange={(event) => update("title", event.target.value)} />
+                                <ProfileFieldError id="profile-title" message={fieldErrors.title} />
+                            </label>
+                        </div>
+                        <div className="profile-additional" hidden={!showMore}>
+                            <fieldset className="profile-group">
+                                <legend>Personal details</legend>
+                                <div className="profile-fields">
+                                    <div className="profile-birth-date">
+                                        <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
+                                            hint="Used when resetting your password." error={fieldErrors.dateOfBirth} />
+                                        {(birthDate.year || birthDate.month || birthDate.day) && (
+                                            <button type="button" className="text-link"
+                                                onClick={() => editBirthDate({ year: "", month: "", day: "" })}>
+                                                Clear date
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="profile-organization-row">
+                                        <label htmlFor="profile-organization">Organization
+                                            <input id="profile-organization" autoComplete="organization" maxLength={100} placeholder="e.g. Acme Studio"
+                                                value={details.organization} {...fieldErrorProps("profile-organization", fieldErrors.organization)}
+                                                onChange={(event) => update("organization", event.target.value)} />
+                                            <ProfileFieldError id="profile-organization" message={fieldErrors.organization} />
+                                        </label>
+                                        {user?.can_add_password && (
+                                            <button type="button" className="button button-secondary profile-password-trigger"
+                                                aria-haspopup="dialog" aria-controls="profile-password-dialog"
+                                                onClick={(event) => openPasswordDialog(event, "setup")}>
+                                                Add a BriefReady password
+                                            </button>
+                                        )}
+                                        {user?.has_password && !user.can_add_password && (
+                                            <div className="profile-password-field">
+                                                <label htmlFor="profile-password-status">BriefReady password</label>
+                                                <div className="profile-password-control">
+                                                    <div className="profile-password-value">
+                                                        <input id="profile-password-status" readOnly autoComplete="off"
+                                                            value={canRevealPassword ? revealedPassword : ""} placeholder="••••••••" />
+                                                        {canRevealPassword && <button type="button" className="icon-button profile-password-eye"
+                                                            aria-label={revealedPassword ? "Hide demo password" : "Reveal demo password with verification code"}
+                                                            onClick={(event) => {
+                                                                if (revealedPassword) setRevealedPassword("");
+                                                                else openPasswordDialog(event, "reveal");
+                                                            }}>
+                                                            <i className={revealedPassword ? "bi bi-eye-slash" : "bi bi-eye"} aria-hidden="true" />
+                                                        </button>}
+                                                    </div>
+                                                    <button type="button" className="button button-secondary" aria-haspopup="dialog"
+                                                        aria-controls="profile-password-dialog" onClick={(event) => openPasswordDialog(event, "change")}>
+                                                        Change
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <label className="profile-bio" htmlFor="profile-bio">Bio
+                                        <textarea id="profile-bio" rows={3} maxLength={300} placeholder="Tell us a little about yourself" value={details.bio}
+                                            {...fieldErrorProps("profile-bio", fieldErrors.bio)} onChange={(event) => update("bio", event.target.value)} />
+                                        <ProfileFieldError id="profile-bio" message={fieldErrors.bio} />
+                                    </label>
+                                </div>
+                            </fieldset>
+                            <fieldset className="profile-group profile-contact">
+                                <legend>Contact details</legend>
+                                <div className="profile-fields">
+                                    <ProfilePhoneField id="profile-phone" name="phone" label="Phone number" value={details.phone} error={fieldErrors.phone}
+                                        onChange={(value) => update("phone", value)} />
+                                    <label className="profile-whatsapp-toggle">
+                                        <input type="checkbox" checked={showWhatsApp} onChange={(event) => {
+                                            setDifferentWhatsApp(event.target.checked);
+                                            clearFieldError("whatsapp");
+                                            setStatus("");
+                                        }} />
+                                        I use a different WhatsApp number
+                                    </label>
+                                    {showWhatsApp && <ProfilePhoneField id="profile-whatsapp" name="whatsapp" label="WhatsApp number"
+                                        value={details.whatsapp} error={fieldErrors.whatsapp} required onChange={(value) => update("whatsapp", value)} />}
+                                </div>
+                            </fieldset>
+                        </div>
+                    </div>
+                    <aside className="profile-preview" aria-labelledby="profile-preview-title">
+                        <h3 id="profile-preview-title">Preview</h3>
                         <div className="profile-avatar-control">
                             <input ref={photoInput} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} />
                             <button className="profile-avatar-button" type="button" disabled={readingPhoto}
@@ -377,168 +572,35 @@ function ProfileDetails({ user, storageKey }) {
                                 {...fieldErrorProps("profile-photo", fieldErrors.photo, "profile-photo-limit")} title={details.photo ? "Change profile picture" : "Add profile picture"}
                                 onClick={() => photoInput.current?.click()}>
                                 <span className="profile-avatar" aria-hidden="true">
-                                    {details.photo ? <img src={details.photo} alt="" /> : <i className="bi bi-person" />}
+                                    {details.photo ? <img src={details.photo} alt="" /> : name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join("").toUpperCase()}
                                 </span>
-                                <span className="profile-camera" aria-hidden="true"><i className="bi bi-camera-fill" /></span>
+                                <span className="profile-camera" aria-hidden="true"><i className="bi bi-pencil" /></span>
                             </button>
                             <span id="profile-photo-limit" className="visually-hidden">JPG, PNG, or WebP up to 8 MB.</span>
                             <ProfileFieldError id="profile-photo" message={fieldErrors.photo} />
                             {readingPhoto && <span className="visually-hidden" role="status">Preparing photo…</span>}
                         </div>
-                        <div>
-                            <div className="profile-name-row">
-                                <h2 id="profile-name" className={nameEdit === null ? undefined : "visually-hidden"}>{name}</h2>
-                                {nameEdit === null ? (
-                                    <button ref={nameEditButton} type="button" className="icon-button profile-name-edit"
-                                        aria-label="Edit display name" {...fieldErrorProps("profile-display-name", fieldErrors.displayName)} onClick={() => setNameEdit(details.displayName || user?.name || "")}>
-                                        <i className="bi bi-pencil" aria-hidden="true" />
-                                    </button>
-                                ) : (
-                                    <div className="profile-name-editor">
-                                        <input aria-label="Display name" {...fieldErrorProps("profile-display-name", fieldErrors.displayName)} placeholder="e.g. Maya Singh" autoComplete="nickname" maxLength={80} autoFocus
-                                            value={nameEdit} onChange={(event) => setNameEdit(event.target.value)}
-                                            onKeyDown={(event) => {
-                                                if (event.nativeEvent.isComposing || !["Enter", "Escape"].includes(event.key)) return;
-                                                event.preventDefault();
-                                                finishNameEdit(event.key === "Enter");
-                                            }} />
-                                        <button type="button" className="icon-button" aria-label="Apply display name"
-                                            onClick={() => finishNameEdit(true)}><i className="bi bi-check2" aria-hidden="true" /></button>
-                                        <button type="button" className="icon-button" aria-label="Cancel display name edit"
-                                            onClick={() => finishNameEdit(false)}><i className="bi bi-x-lg" aria-hidden="true" /></button>
-                                    </div>
-                                )}
-                            </div>
-                            <ProfileFieldError id="profile-display-name" message={fieldErrors.displayName} />
-                            <p>{user ? user.email : "Guest profile · Saved in this browser"}</p>
+                        <div className="profile-preview-copy">
+                            <strong>{name}</strong>
+                            {details.title && <p>{details.title}</p>}
+                            {(details.contactEmail || user?.email) && <small>{details.contactEmail || user?.email}</small>}
+                            {hasWorkHours && <span className="profile-preview-hours">
+                                <i className="bi bi-clock" aria-hidden="true" /> {displayTime(details.workStart)} – {displayTime(details.workEnd)}
+                            </span>}
                         </div>
+                        {details.photo && <DeleteButton reveal label="Remove photo" caption="Remove photo" disabled={readingPhoto}
+                            onClick={() => update("photo", "")} />}
+                    </aside>
+                </div>
+                <footer className="profile-form-footer">
+                    {updatedLabel && <p>Last updated {updatedLabel}</p>}
+                    <div className="profile-save-actions">
+                        <button className="button button-secondary" type="button" disabled={!hasEdits || readingPhoto} onClick={resetDraft}>Cancel</button>
+                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving || saveConflict}>{saving ? "Saving…" : "Save changes"}</button>
                     </div>
-                    {details.photo && <button className="button button-quiet" type="button" disabled={readingPhoto}
-                        onClick={() => update("photo", "")}>Remove photo</button>}
-                </header>
-                <div className="profile-form-content">
-                    <fieldset className="profile-group">
-                        <legend>Personal details</legend>
-                    <div className="profile-fields">
-                        {accountId ? <div>
-                            <label htmlFor="profile-username">Username
-                                <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                                    maxLength={30} placeholder="e.g. maya_singh" readOnly={Boolean(accountUsername || user?.is_guest)}
-                                    disabled={claimingUsername} value={accountUsername || usernameDraft}
-                                    {...fieldErrorProps("profile-username", usernameError)}
-                                    onChange={(event) => {
-                                        setUsernameDraft(event.target.value);
-                                        setUsernameError("");
-                                    }}
-                                    onKeyDown={(event) => {
-                                        if (event.key === "Enter" && !accountUsername && !user?.is_guest) {
-                                            event.preventDefault();
-                                            claimUsername();
-                                        }
-                                    }} />
-                            </label>
-                            <ProfileFieldError id="profile-username" message={usernameError} />
-                            {!accountUsername && !user?.is_guest && (
-                                <button type="button" className="button button-secondary" onClick={claimUsername}
-                                    disabled={claimingUsername || !usernameDraft.trim()}>
-                                    {claimingUsername ? "Saving username…" : "Claim username"}
-                                </button>
-                            )}
-                        </div> : <label htmlFor="profile-username">Username
-                            <input id="profile-username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                                maxLength={40} placeholder="e.g. maya_singh" {...fieldErrorProps("profile-username", fieldErrors.username)}
-                                value={details.username} onChange={(event) => update("username", event.target.value)} />
-                            <ProfileFieldError id="profile-username" message={fieldErrors.username} />
-                        </label>}
-                        <div className="profile-birth-date">
-                            <BirthDatePicker id="profile-dob" value={birthDate} onChange={editBirthDate}
-                                hint="Used when resetting your password." error={fieldErrors.dateOfBirth} />
-                            {(birthDate.year || birthDate.month || birthDate.day) && (
-                                <button type="button" className="text-link"
-                                    onClick={() => editBirthDate({ year: "", month: "", day: "" })}>
-                                    Clear date
-                                </button>
-                            )}
-                        </div>
-                        <div className="profile-organization-row">
-                            <label htmlFor="profile-organization">Organization
-                                <input id="profile-organization" autoComplete="organization" maxLength={100} placeholder="e.g. Acme Studio"
-                                    value={details.organization} {...fieldErrorProps("profile-organization", fieldErrors.organization)}
-                                    onChange={(event) => update("organization", event.target.value)} />
-                                <ProfileFieldError id="profile-organization" message={fieldErrors.organization} />
-                            </label>
-                            {user?.can_add_password && (
-                                <button type="button" className="button button-secondary profile-password-trigger"
-                                    aria-haspopup="dialog" aria-controls="profile-password-dialog"
-                                    onClick={(event) => openPasswordDialog(event, "setup")}>
-                                    Add a BriefReady password
-                                </button>
-                            )}
-                            {user?.has_password && !user.can_add_password && (
-                                <div className="profile-password-field">
-                                    <label htmlFor="profile-password-status">BriefReady password</label>
-                                    <div className="profile-password-control">
-                                        <div className="profile-password-value">
-                                            <input id="profile-password-status" readOnly autoComplete="off"
-                                                value={canRevealPassword ? revealedPassword : ""} placeholder="••••••••" />
-                                            {canRevealPassword && <button type="button" className="icon-button profile-password-eye"
-                                                aria-label={revealedPassword ? "Hide demo password" : "Reveal demo password with verification code"}
-                                                onClick={(event) => {
-                                                    if (revealedPassword) setRevealedPassword("");
-                                                    else openPasswordDialog(event, "reveal");
-                                                }}>
-                                                <i className={revealedPassword ? "bi bi-eye-slash" : "bi bi-eye"} aria-hidden="true" />
-                                            </button>}
-                                        </div>
-                                        <button type="button" className="button button-secondary" aria-haspopup="dialog"
-                                            aria-controls="profile-password-dialog" onClick={(event) => openPasswordDialog(event, "change")}>
-                                            Change
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                        <label className="profile-bio" htmlFor="profile-bio">Bio
-                            <textarea id="profile-bio" rows={3} maxLength={300} placeholder="Tell us a little about yourself" value={details.bio}
-                                {...fieldErrorProps("profile-bio", fieldErrors.bio)} onChange={(event) => update("bio", event.target.value)} />
-                            <ProfileFieldError id="profile-bio" message={fieldErrors.bio} />
-                        </label>
-                    </div>
-                    </fieldset>
-                    <fieldset className="profile-group profile-contact">
-                        <legend>Contact details</legend>
-                        <div className="profile-fields">
-                            <label htmlFor="profile-contact-email">Contact email
-                                <input id="profile-contact-email" name="contactEmail" type="email" autoComplete="email" maxLength={254}
-                                    placeholder={user?.email || "name@example.com"} value={details.contactEmail}
-                                    {...fieldErrorProps("profile-contact-email", fieldErrors.contactEmail)}
-                                    onChange={(event) => update("contactEmail", event.target.value)} />
-                                <ProfileFieldError id="profile-contact-email" message={fieldErrors.contactEmail} />
-                            </label>
-                            <ProfilePhoneField id="profile-phone" name="phone" label="Phone number" value={details.phone} error={fieldErrors.phone}
-                                onChange={(value) => update("phone", value)} />
-                            <label className="profile-whatsapp-toggle">
-                                <input type="checkbox" checked={showWhatsApp} onChange={(event) => {
-                                    setDifferentWhatsApp(event.target.checked);
-                                    clearFieldError("whatsapp");
-                                    setStatus("");
-                                }} />
-                                I use a different WhatsApp number
-                            </label>
-                            {showWhatsApp && <ProfilePhoneField id="profile-whatsapp" name="whatsapp" label="WhatsApp number"
-                                value={details.whatsapp} error={fieldErrors.whatsapp} required onChange={(value) => update("whatsapp", value)} />}
-                        </div>
-                    </fieldset>
-                    <div className="profile-form-footer">
-                        {user && <div className="profile-account-actions">
-                            <button type="button" className="button button-secondary" aria-haspopup="dialog"
-                                onClick={(event) => openAccountConfirmation(event, "Deactivate account")}>Deactivate account</button>
-                            <button type="button" className="button button-primary" aria-haspopup="dialog"
-                                onClick={(event) => openAccountConfirmation(event, "Delete account")}>Delete account</button>
-                        </div>}
-                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving || saveConflict}>{saving ? "Saving…" : "Save profile"}</button>
-                    </div>
-                    {hasBrowserProfile && <p className="profile-message">Select Save profile to copy these browser details to your account.</p>}
+                </footer>
+                <div className="profile-form-feedback">
+                    {hasBrowserProfile && <p className="profile-message">Select Save changes to copy these browser details to your account.</p>}
                     {status && <p className="profile-message" role="status">{status}</p>}
                     {error && <p className="profile-message profile-error" role="alert">{error}</p>}
                     {saveConflict && <button type="button" className="button button-secondary profile-reload"
@@ -564,26 +626,6 @@ function ProfileDetails({ user, storageKey }) {
                     }} />
                 </>}
             </dialog>
-            {user && <dialog ref={accountDialog} className="project-document-dialog profile-account-dialog"
-                aria-labelledby="profile-account-action-title" aria-describedby="profile-account-action-description" {...dialogDismissal()}>
-                <header className="card-heading">
-                    <h2 id="profile-account-action-title">{accountAction}?</h2>
-                </header>
-                <p id="profile-account-action-description">
-                    {accountAction === "Delete account"
-                        ? "Deleting your account is permanent."
-                        : "Deactivating your account suspends access."}
-                    {" This preview only demonstrates the confirmation. Your account will stay active."}
-                </p>
-                <div className="brief-actions">
-                    <button type="button" className="button button-secondary" autoFocus onClick={() => closePopup(accountDialog.current)}>Cancel</button>
-                    <button type="button" className="button button-primary" onClick={() => {
-                        closePopup(accountDialog.current);
-                        setError("");
-                        setStatus(`${accountAction} confirmed in preview. Your account is unchanged.`);
-                    }}>Confirm in preview</button>
-                </div>
-            </dialog>}
             {user === null && <div className="profile-actions">
                 <Link to="/login" className="button button-secondary">Sign in <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
                 <Link to="/register" className="button button-quiet">Create an account</Link>
@@ -613,11 +655,6 @@ export default function Profile() {
                     <i className="bi bi-compass" aria-hidden="true" /> Guided tour
                 </button>}
             </header>
-            {user?.can_add_password && (
-                <Link className="button button-secondary" to="/account/password">
-                    Add a BriefReady password
-                </Link>
-            )}
             {user === undefined ? <p role="status">Checking session…</p>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>

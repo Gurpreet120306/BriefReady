@@ -1,0 +1,102 @@
+.settings-page { max-width: 60rem; }
+.settings-page h1 { margin: 0; }
+.settings-card { display: grid; gap: 12px; margin-block-end: 14px; padding: clamp(14px, 3vw, 24px); border: 1px solid var(--line); border-radius: 16px; background: var(--sheet); }
+.settings-card h2 { margin: 0; font-size: 1.35rem; }
+.settings-card p { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+.settings-card .account-appearance { width: min(100%, 21rem); margin: 0; }
+.settings-card .account-appearance button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 42px;
+    padding: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: 650 .84rem var(--body-font);
+}
+.settings-card .account-appearance button[aria-pressed="true"] { background: var(--sheet); color: var(--red); }
+.settings-account-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.settings-delete { position: relative; display: grid; justify-items: end; width: 46px; height: 46px; }
+.settings-delete[data-expanded="true"] { width: 168px; }
+button.settings-delete-trigger { width: 46px; height: 46px; }
+.settings-delete-confirm.button { color: var(--danger-ink); }
+.settings-delete-confirm.button:hover { background: var(--danger-fill); color: var(--danger-ink); }
+.settings-delete-actions { position: absolute; inset: 0 0 0 auto; display: flex; gap: 5px; opacity: 0; visibility: hidden; transform: scaleX(.45); transform-origin: right; }
+.settings-delete-actions .button { min-height: 46px; min-width: 80px; border-radius: 999px; }
+.settings-delete[data-expanded="true"] .settings-delete-trigger { opacity: 0; visibility: hidden; }
+.settings-delete[data-expanded="true"] .settings-delete-actions { opacity: 1; visibility: visible; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .settings-delete { transition: width 240ms cubic-bezier(.22,1,.36,1); }
+    button.settings-delete-trigger { transition: opacity 180ms ease, visibility 0s; }
+    .settings-delete[data-expanded="true"] .settings-delete-trigger { transition-delay: 0s, 180ms; }
+    .settings-delete-actions { transition: transform 240ms cubic-bezier(.22,1,.36,1), opacity 180ms ease, visibility 0s linear 240ms; }
+    .settings-delete[data-expanded="true"] .settings-delete-actions { transition-delay: 0s; }
+}
+
+.palette-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+    gap: 9px;
+}
+.palette-choice {
+    display: grid;
+    gap: 7px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--sheet);
+    color: var(--ink);
+    text-align: start;
+}
+.palette-choice:is(:hover, [aria-pressed="true"]) { border-color: var(--red); }
+.palette-choice[aria-pressed="true"] { background: var(--rose); }
+.palette-choice-preview {
+    --swatch-paper: light-dark(oklch(95% .035 var(--palette-hue)), oklch(23% .028 var(--palette-hue)));
+    --swatch-sheet: light-dark(oklch(99% .012 var(--palette-hue)), oklch(32% .028 var(--palette-hue)));
+    --swatch-accent: light-dark(oklch(54% var(--palette-chroma) var(--palette-hue)), oklch(76% var(--palette-chroma) var(--palette-hue)));
+    --swatch-muted: color-mix(in srgb, var(--swatch-accent) 24%, var(--swatch-sheet));
+    --swatch-glow: light-dark(oklch(88% .09 var(--palette-glow-hue)), oklch(40% .075 var(--palette-glow-hue)));
+    display: grid;
+    grid-template-columns: 27% 1fr;
+    aspect-ratio: 1.85;
+    min-height: 60px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--swatch-paper), var(--swatch-accent) 15%);
+    border-radius: 8px;
+    background: radial-gradient(ellipse at 90% 100%, var(--swatch-glow), transparent 75%), var(--swatch-paper);
+    transition: transform var(--ease);
+}
+.palette-choice:hover .palette-choice-preview { transform: translateY(-1px); }
+.palette-preview-sidebar { display: grid; align-content: start; gap: 7px; padding: 10px 7px; background: var(--swatch-sheet); }
+.palette-preview-sidebar i { height: 4px; border-radius: 4px; background: var(--swatch-muted); }
+.palette-preview-sidebar i:first-child { background: var(--swatch-accent); }
+.palette-preview-content { display: grid; place-items: center; }
+.palette-preview-icon {
+    display: grid;
+    place-items: center;
+    width: 2.3rem;
+    aspect-ratio: 1;
+    border: 1px solid var(--swatch-muted);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--swatch-sheet) 80%, var(--swatch-glow));
+    color: var(--swatch-accent);
+    font-size: 1.2rem;
+    line-height: 1;
+}
+.palette-choice[aria-pressed="true"] .palette-preview-icon {
+    transform: translateY(-2px) scale(1.1);
+    background: var(--swatch-sheet);
+    border-color: var(--swatch-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .palette-preview-icon {
+        transition: transform 360ms cubic-bezier(.22, 1, .36, 1), background-color 260ms ease, border-color 260ms ease;
+    }
+}
+
+.palette-choice-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 4px 3px; font-size: .85rem; font-weight: 650; }
+.palette-choice-label i { color: var(--red); }

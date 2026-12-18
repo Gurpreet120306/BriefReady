@@ -1,0 +1,30 @@
+.animated-error {
+    display: grid;
+    grid-template-rows: 1fr;
+    border-radius: 10px;
+    color: var(--danger-ink, light-dark(#9e242c, #ffb1b7));
+    background:
+        radial-gradient(ellipse at 8% 0%, color-mix(in srgb, currentColor 24%, transparent), transparent 80%),
+        var(--danger-fill, light-dark(#fae1e3, #552730));
+}
+.animated-error-inner { min-block-size: 0; overflow: clip; }
+.animated-error p {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: .875rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .animated-error { animation: error-banner-reveal 280ms cubic-bezier(.22,1,.36,1) both; }
+    .animated-error p { animation: error-message-reveal 240ms ease 35ms both; }
+    @keyframes error-banner-reveal {
+        from { grid-template-rows: 0fr; opacity: 0; }
+    }
+    @keyframes error-message-reveal {
+        from { opacity: 0; transform: translateY(-6px); }
+    }
+}

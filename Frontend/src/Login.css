@@ -1,6 +1,15 @@
 ﻿.login-page { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); min-height: var(--viewport-block-size); }
 .login-story, .login-panel { padding: clamp(10px, 2dvh, 28px) clamp(20px, 5vw, 72px); }
-.login-story { display: flex; flex-direction: column; gap: clamp(14px, 3dvh, 40px); border-right: 1px solid var(--line); background: linear-gradient(155deg, #ffd9b5, var(--rail) 78%); }
+.login-story {
+    --login-glow-primary: #ffc18dd9;
+    --login-glow-secondary: #ffd7a9d9;
+    --login-glow-drift: #edac8490;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(14px, 3dvh, 40px);
+    border-right: 1px solid var(--line);
+    background: linear-gradient(155deg, var(--login-glow-secondary), var(--rail) 78%), var(--rail);
+}
 @media (width > 780px) and (prefers-reduced-motion: no-preference) {
     .login-story {
         position: relative;
@@ -19,13 +28,13 @@
 
     .login-story::before {
         background:
-            radial-gradient(ellipse, #ffc18dd9, transparent 70%) 28% 24% / 76% 64% no-repeat,
-            radial-gradient(ellipse, #ffd7a9d9, transparent 72%) 72% 70% / 60% 56% no-repeat;
+            radial-gradient(ellipse, var(--login-glow-primary), transparent 70%) 28% 24% / 76% 64% no-repeat,
+            radial-gradient(ellipse, var(--login-glow-secondary), transparent 72%) 72% 70% / 60% 56% no-repeat;
         animation: login-story-flow 17s ease-in-out infinite;
     }
 
     .login-story::after {
-        background: radial-gradient(ellipse, #edac8490, transparent 70%) center / 58% 67% no-repeat;
+        background: radial-gradient(ellipse, var(--login-glow-drift), transparent 70%) center / 58% 67% no-repeat;
         animation: login-story-drift 23s ease-in-out -6s infinite;
     }
 

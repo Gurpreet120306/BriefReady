@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import HomeContents from "./HomeContents";
 import ProjectPicker from "./ProjectPicker";
 import SiteNav from "./SiteNav";
 import Brand from "./Brand";
@@ -61,13 +62,8 @@ function HomeHero({ example, onExampleChange, collected }) {
                     <div className="hero-actions">
                         <Link to="/dashboard?new=brief" className="hero-button hero-button-primary">Generate a brief <Icon name="arrow-right" /></Link>
                         <Link to="/projects" className="hero-button hero-button-outline">Your projects <Icon name="arrow-up-right" /></Link>
-                        <Link to="/login#try-as-guest" state={{ returnTo: "/dashboard?new=brief" }}
-                            className="hero-button hero-button-outline">Try as guest</Link>
                     </div>
-                    <div className="home-example-actions">
-                        <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />
-                        <Link className="text-link" to={examplePath(example)}>View completed example <Icon name="arrow-up-right" /></Link>
-                    </div>
+                    <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />
                 </div>
                 <div className="home-collage">
                     <div className="home-message" id="source-request" data-brief-source>
@@ -449,7 +445,7 @@ function HomeFaq() {
     const [openIndex, setOpenIndex] = useState(null);
 
     return (
-        <section className="home-faq page-width" id="faq" aria-labelledby="faq-title">
+        <section className="home-faq" id="faq" aria-labelledby="faq-title">
             <h2 id="faq-title">Frequently asked questions</h2>
             <div className="faq-copy">
                 {faqs.map(({ question, answer }, index) => {
@@ -476,62 +472,206 @@ function HomeFaq() {
     );
 }
 
-function HomeFeedback() {
-    const dialog = useRef(null);
+const feedbackPlaneDuration = 1150;
+const feedbackPaperDelay = feedbackPlaneDuration * .49;
+const feedbackPaperDescent = 1640;
+const feedbackPaperBounce = 260;
+const feedbackPaperUnfold = 740;
+const feedbackNoticeHold = 5000;
+const feedbackNoticeFade = 700;
+const feedbackAnimationDuration = feedbackPaperDelay + feedbackPaperDescent + feedbackPaperBounce + feedbackPaperUnfold;
 
-    function openDraft(event) {
+function HomeFeedback({ dialog }) {
+    const [phase, setPhase] = useState("idle");
+    const [error, setError] = useState("");
+    const [sent, setSent] = useState(false);
+    const request = useRef(null);
+    const flight = useRef(null);
+    const notice = useRef(null);
+    const busy = phase !== "idle";
+
+    useEffect(() => () => {
+        request.current?.abort();
+        window.clearTimeout(flight.current);
+        window.clearTimeout(notice.current);
+    }, []);
+
+    async function submitFeedback(event) {
         event.preventDefault();
+        if (request.current || flight.current !== null) return;
+        if (!import.meta.env.DEV) {
+            setError("Feedback submission is currently available in the local preview.");
+            return;
+        }
+
         const form = event.currentTarget;
         const message = new FormData(form).get("feedback").trim();
         if (!message) {
-            form.elements.feedback.setCustomValidity("Enter your feedback before opening an email draft.");
+            form.elements.feedback.setCustomValidity("Enter your feedback before sending.");
             form.elements.feedback.reportValidity();
             return;
         }
 
-        const subject = encodeURIComponent("BriefReady feedback");
-        window.location.href = `mailto:feedback@briefready.app?subject=${subject}&body=${encodeURIComponent(message)}`;
+        const controller = new AbortController();
+        request.current = controller;
+        setError("");
+        setSent(false);
+        window.clearTimeout(notice.current);
+        setPhase("sending");
+
+        try {
+            const response = await fetch("/api/feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message }),
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.ok !== true) {
+                throw new Error(response.status === 422 && typeof result?.detail === "string"
+                    ? result.detail : "Feedback couldn’t be sent. Please try again.");
+            }
+
+            function finish() {
+                flight.current = null;
+                dialog.current.close();
+                form.reset();
+                setPhase("idle");
+                setSent(true);
+                notice.current = window.setTimeout(() => setSent(false), feedbackNoticeHold + feedbackNoticeFade);
+            }
+
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                finish();
+            } else {
+                setPhase("folding");
+                flight.current = window.setTimeout(finish, feedbackAnimationDuration + 40);
+            }
+        } catch (failure) {
+            if (!controller.signal.aborted) {
+                setError(failure.name === "TimeoutError" ? "Sending timed out. Please try again."
+                    : failure.message || "Feedback couldn’t be sent. Please try again.");
+                setPhase("idle");
+            }
+        } finally {
+            request.current = null;
+        }
     }
 
     return (
         <>
-            <button className="home-feedback-trigger" type="button" aria-haspopup="dialog" aria-controls="home-feedback-dialog"
-                onClick={(event) => showDialogFrom(dialog.current, event.currentTarget)}>
-                Send feedback <Icon name="chat-left-text" />
-            </button>
-            <dialog ref={dialog} id="home-feedback-dialog" className="project-document-dialog home-feedback-dialog"
-                aria-labelledby="home-feedback-title" aria-describedby="home-feedback-description" {...dialogDismissal()}>
-                <form onSubmit={openDraft}>
+            <dialog ref={dialog} id="home-feedback-dialog" className="home-feedback-dialog"
+                aria-labelledby="home-feedback-title" aria-describedby="home-feedback-description"
+                data-phase={phase} style={{
+                    "--feedback-flight-duration": `${feedbackPlaneDuration}ms`,
+                    "--feedback-paper-delay": `${feedbackPaperDelay}ms`,
+                    "--feedback-paper-descent": `${feedbackPaperDescent}ms`,
+                    "--feedback-paper-bounce": `${feedbackPaperBounce}ms`,
+                    "--feedback-paper-unfold": `${feedbackPaperUnfold}ms`,
+                }} {...dialogDismissal(busy)}>
+                <form className="home-feedback-sheet" onSubmit={submitFeedback} aria-busy={busy}>
                     <h2 id="home-feedback-title">Send feedback</h2>
-                    <p id="home-feedback-description">Tell us what’s working or what could be better. We’ll open an email draft with your feedback.</p>
+                    <p id="home-feedback-description">Tell us what’s working or what could be better.</p>
                     <label htmlFor="home-feedback-message">Your feedback</label>
-                    <textarea id="home-feedback-message" name="feedback" rows={5} maxLength={1000} required
+                    <textarea id="home-feedback-message" name="feedback" rows={5} maxLength={1000} required readOnly={busy}
                         onChange={(event) => event.currentTarget.setCustomValidity("")} />
+                    {error && <p className="home-feedback-error" role="alert">{error}</p>}
                     <div className="brief-actions">
-                        <button className="button button-secondary" type="button" onClick={() => closePopup(dialog.current)}>Close</button>
-                        <button className="button button-primary" type="submit">Open email draft</button>
+                        <button type="button" className="button button-secondary" disabled={busy}
+                            onClick={() => closePopup(dialog.current)}>Close</button>
+                        <button type="submit" className="button button-primary" aria-disabled={busy}>
+                            {busy ? "Sending…" : "Send feedback"}
+                        </button>
                     </div>
                 </form>
+                {phase === "folding" && <div className="home-feedback-status" aria-hidden="true">
+                    <FeedbackReceipt falling />
+                </div>}
             </dialog>
+            <div className="home-feedback-status" role="status" aria-atomic="true" style={{
+                "--feedback-notice-hold": `${feedbackNoticeHold}ms`,
+                "--feedback-notice-fade": `${feedbackNoticeFade}ms`,
+            }}>
+                {sent && <FeedbackReceipt />}
+            </div>
         </>
+    );
+}
+
+function FeedbackReceipt({ falling = false }) {
+    return <div className={`home-feedback-notice${falling ? " home-feedback-notice-falling" : ""}`}>
+        <div className="home-feedback-note-paper">
+            <span className="home-feedback-note-message"><Icon name="check-circle" /> Thanks, your feedback was sent.</span>
+        </div>
+    </div>;
+}
+
+function HomeFooter({ onFeedback }) {
+    return (
+        <footer className="home-footer">
+            <div className="home-footer-panel">
+                <div className="home-footer-inner page-width">
+                    <div className="home-footer-columns">
+                        <div className="home-footer-brand">
+                            <Brand />
+                            <p>Turn ideas into actionable project briefs.</p>
+                            <img className="home-footer-illustration" src="/footer-desk.webp" alt="" width="768" height="512" loading="lazy" decoding="async" />
+                        </div>
+                        <nav className="home-footer-links" aria-label="Footer navigation">
+                            <div>
+                                <h2>Product</h2>
+                                <a href="#about">How it works</a>
+                                <Link to="/dashboard?new=brief">New brief</Link>
+                                <Link to="/projects">My Projects</Link>
+                            </div>
+                            <div>
+                                <h2>Resources</h2>
+                                <a href="#faq">FAQ</a>
+                                <button type="button" aria-haspopup="dialog" aria-controls="home-feedback-dialog" onClick={onFeedback}>Feedback</button>
+                            </div>
+                        </nav>
+                        <div className="home-footer-contact">
+                            <h2>Need a hand?</h2>
+                            <p>Get help with your account or workspace.</p>
+                            <a href="mailto:support@briefready.app" className="button button-primary">
+                                Contact support <Icon name="arrow-up-right" />
+                            </a>
+                        </div>
+                    </div>
+                    <div className="home-footer-bottom">
+                        <small>© 2026 BriefReady</small>
+                        <a href="#">Back to top <Icon name="arrow-up" /></a>
+                    </div>
+                </div>
+            </div>
+        </footer>
     );
 }
 
 export default function Home() {
     const mainRef = useRef(null);
+    const feedbackDialog = useRef(null);
     const [exampleSlug, setExampleSlug] = useState(exampleBriefs[0].slug);
     const collected = useCollectedCards(mainRef, exampleSlug);
     const example = exampleBriefs.find(({ slug }) => slug === exampleSlug) ?? exampleBriefs[0];
 
+    function openFeedback(event) {
+        showDialogFrom(feedbackDialog.current, event.currentTarget);
+    }
+
     return (
         <div className="site-page briefready-home">
-            <SiteNav />
+            <SiteNav onFeedback={openFeedback} />
+            <HomeContents />
             <main id="home" ref={mainRef}>
                 <BriefStory example={example} onExampleChange={setExampleSlug} collected={collected} />
                 <div className="home-flight-layer" aria-hidden="true" />
-                <HomeFaq />
+                <div className="home-support page-width" id="home-support">
+                    <HomeFaq />
+                </div>
             </main>
-            <footer className="site-footer page-width" id="feedback"><Brand /><HomeFeedback /><small>© 2026 BriefReady</small></footer>
+            <HomeFooter onFeedback={openFeedback} />
+            <HomeFeedback dialog={feedbackDialog} />
         </div>
     );
 }

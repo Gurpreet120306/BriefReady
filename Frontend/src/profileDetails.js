@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 const profileEvent = "briefready:profile-details";
-const blankProfile = { displayName: "", username: "", dateOfBirth: "", organization: "", bio: "", photo: "", contactEmail: "", phone: "", whatsapp: "" };
+const blankProfile = { displayName: "", username: "", dateOfBirth: "", organization: "", bio: "", photo: "", contactEmail: "", phone: "", whatsapp: "", title: "", timezone: "", workStart: "", workEnd: "" };
 const photoPattern = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function profileStorageKey(user) {
@@ -26,7 +26,7 @@ export function useProfileDetails(key) {
         } catch {
             return null;
         }
-    });
+    }, () => null);
 
     try {
         const saved = JSON.parse(snapshot);

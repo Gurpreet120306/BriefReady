@@ -7,6 +7,10 @@
 }
 
 [data-theme="dark"] .new-brief-page {
+    --composer-shadow: 0 10px 28px #110c0940;
+}
+
+:root[data-theme="dark"][data-palette="original"] .new-brief-page {
     --paper: #201813;
     --sheet: #2b201a;
     --line: #574035;
@@ -16,7 +20,6 @@
     --rose: #512b24;
     --composer-fill: #2c211b;
     --composer-edge: #765240;
-    --composer-shadow: 0 10px 28px #110c0940;
 }
 
 .workspace-new-brief {

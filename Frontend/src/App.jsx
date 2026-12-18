@@ -12,6 +12,7 @@ import Login from "./Login";
 import ForgotPassword from "./ForgotPassword";
 import GuestAccount from "./GuestAccount";
 import Profile from "./Profile";
+import Settings from "./Settings";
 import MyProjects from "./MyProjects";
 import RequireSession from "./RequireSession";
 import Register from "./Register";
@@ -103,6 +104,7 @@ export default function App() {
                             <Route path="/dashboard/:briefId" element={<Dashboard />} />
                             <Route path="/projects" element={<RequireSession><MyProjects /></RequireSession>} />
                             <Route path="/profile" element={<Profile />} />
+                            <Route path="/settings" element={<RequireSession><Settings /></RequireSession>} />
                         </Route>
                     </Routes>
                 </PageTransition>
