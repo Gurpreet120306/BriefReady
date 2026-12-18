@@ -109,7 +109,7 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
             {linkToProfile && (
                 <div ref={menu} id={menuId} popover="manual" className="account-profile-menu" aria-label="Account options">
                     <NavLink to="/profile" onClick={() => closePopup(menu.current)}>
-                        <i className="bi bi-gear" aria-hidden="true" /> Settings
+                        <i className="bi bi-gear" aria-hidden="true" /> Profile settings
                     </NavLink>
                     {showThemeToggle && <ThemeToggle />}
                     <button type="button" onClick={handleSignOut} disabled={pending}>

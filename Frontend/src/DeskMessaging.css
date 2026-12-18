@@ -35,6 +35,9 @@
 .desk-inbox-launcher > i, .desk-inbox-icon { color: var(--red); }
 .desk-inbox-launcher[hidden] { display: none; }
 .desk-inbox-launcher-group { display: flex; align-items: center; gap: 4px; }
+.desk-inbox-dock > :is(.desk-inbox-launcher-group, .desk-inbox-launcher) {
+    translate: 0 calc(-1 * var(--desk-launcher-lift, 0px));
+}
 .desk-inbox-unread-button {
     pointer-events: auto;
     min-width: 44px;

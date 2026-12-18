@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     X_REDIRECT_URI: str = ""
     OAUTH_SESSION_SECRET: str = ""
     DEV_FRONTEND_ORIGIN: str = ""
-    DEMO_PASSWORD_REVEAL: bool = True
+    DEMO_PASSWORD_REVEAL: bool = False
 
     OTP_SECRET: SecretStr | None = None
     BREVO_API_KEY: SecretStr | None = None

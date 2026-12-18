@@ -129,6 +129,12 @@ async def create_auth_indexes() -> None:
     await users.create_index("guest_expires_at", expireAfterSeconds=0)
     await users.create_index("password_reset.id", unique=True, sparse=True)
     await sessions.create_index("expires_at", expireAfterSeconds=0)
+    await users.update_many(
+        {"demo_account": {"$ne": True}, "$or": [
+            {"demo_password": {"$exists": True}}, {"password_reveal": {"$exists": True}},
+        ]},
+        {"$unset": {"demo_password": "", "password_reveal": ""}},
+    )
 
 
 def normalize_email(email: str) -> str:
@@ -191,9 +197,10 @@ def decrypt_demo_password(blob: bytes | None) -> str | None:
     return bytes(a ^ b for a, b in zip(ciphertext, stream)).decode("utf-8", errors="strict")
 
 
-def _demo_password_fields(password: str) -> dict:
-    encrypted = encrypt_demo_password(password)
-    return {"demo_password": encrypted} if encrypted is not None else {}
+def can_reveal_demo_password(user: dict) -> bool:
+    return bool(user.get("demo_account") is True and not user.get("is_guest")
+                and user.get("email") and user.get("password_hash") and user.get("demo_password")
+                and _demo_password_key() is not None)
 
 
 def public_user(user: dict) -> UserResponse:
@@ -208,12 +215,7 @@ def public_user(user: dict) -> UserResponse:
         username=user.get("username"),
         can_add_password=bool(user.get("google_subject") and not user.get("password_hash")),
         has_password=bool(user.get("password_hash")),
-        demo_password_reveal=bool(
-            _demo_password_key() is not None
-            and user.get("password_hash")
-            and user.get("demo_password")
-            and not user.get("is_guest")
-        ),
+        demo_password_reveal=can_reveal_demo_password(user),
     )
 
 
@@ -279,7 +281,6 @@ async def register(payload: RegisterInput, request: Request) -> RegisterResponse
             "provider": "email",
             "password_salt": salt,
             "password_hash": password_hash,
-            **_demo_password_fields(payload.password),
             "created_at": now,
             "email_verified_at": None,
             "signup_challenge": challenge_id,
@@ -406,12 +407,6 @@ async def login(
         raise HTTPException(
             status_code=403, detail="Choose the sign-in option for your account role."
         )
-
-    if not user.get("demo_password"):
-        demo_fields = _demo_password_fields(payload.password)
-        if demo_fields:
-            await users.update_one({"_id": user["_id"]}, {"$set": demo_fields})
-            user = {**user, **demo_fields}
 
     await create_session(user, request, response, remember=payload.remember)
     return public_user(user)
@@ -599,6 +594,7 @@ async def _issue_password_challenge(
 async def _consume_password_challenge(
     request: Request,
     payload: AddPasswordInput,
+    response: Response,
     field: str,
     eligibility_filter: dict,
     expired_detail: str,
@@ -627,15 +623,16 @@ async def _consume_password_challenge(
             "$set": {
                 "password_salt": salt,
                 "password_hash": password_hash,
-                **_demo_password_fields(payload.password),
             },
-            "$unset": {field: ""},
+            "$unset": {name: "" for name in (field, "password_reset", "password_reveal", "demo_password")},
+            "$inc": {"credential_version": 1},
         },
         return_document=ReturnDocument.AFTER,
     )
     if updated is None:
         raise HTTPException(409, expired_detail)
 
+    await create_session(updated, request, response)
     return public_user(updated)
 
 
@@ -726,7 +723,7 @@ async def resend_password_setup(payload: ResendCodeInput, request: Request) -> R
 
 @router.post("/password/setup/complete", response_model=UserResponse)
 async def complete_password_setup(
-    payload: AddPasswordInput, request: Request,
+    payload: AddPasswordInput, request: Request, response: Response,
 ) -> UserResponse:
     require_trusted_origin(request)
     user = await require_user(request)
@@ -736,6 +733,7 @@ async def complete_password_setup(
     return await _consume_password_challenge(
         request,
         payload,
+        response,
         "password_setup",
         {
             "_id": user["_id"],
@@ -788,7 +786,7 @@ async def resend_password_change(payload: ResendCodeInput, request: Request) -> 
 
 @router.post("/password/change/complete", response_model=UserResponse)
 async def complete_password_change(
-    payload: AddPasswordInput, request: Request,
+    payload: AddPasswordInput, request: Request, response: Response,
 ) -> UserResponse:
     require_trusted_origin(request)
     user = await require_user(request)
@@ -798,6 +796,7 @@ async def complete_password_change(
     return await _consume_password_challenge(
         request,
         payload,
+        response,
         "password_change",
         {
             "_id": user["_id"],
@@ -813,13 +812,7 @@ async def start_password_reveal(request: Request) -> RegisterResponse:
     require_trusted_origin(request)
     user = await require_user(request)
 
-    if (
-        _demo_password_key() is None
-        or not user.get("password_hash")
-        or not user.get("demo_password")
-        or user.get("is_guest")
-        or not user.get("email")
-    ):
+    if not can_reveal_demo_password(user):
         raise HTTPException(409, "Password reveal is unavailable for this account.")
 
     return await _issue_password_challenge(
@@ -830,6 +823,7 @@ async def start_password_reveal(request: Request) -> RegisterResponse:
             "_id": user["_id"],
             "email": user["email"],
             "password_hash": {"$exists": True, "$ne": None},
+            "demo_account": True,
             "demo_password": {"$exists": True, "$ne": None},
         },
         "reveal your demo password",
@@ -841,13 +835,7 @@ async def resend_password_reveal(payload: ResendCodeInput, request: Request) -> 
     require_trusted_origin(request)
     user = await require_user(request)
 
-    if (
-        _demo_password_key() is None
-        or not user.get("password_hash")
-        or not user.get("demo_password")
-        or user.get("is_guest")
-        or not user.get("email")
-    ):
+    if not can_reveal_demo_password(user):
         raise HTTPException(409, "Password reveal is unavailable for this account.")
 
     return await _resend_account_code(
@@ -858,6 +846,7 @@ async def resend_password_reveal(payload: ResendCodeInput, request: Request) -> 
             "_id": user["_id"],
             "email": user["email"],
             "password_hash": {"$exists": True, "$ne": None},
+            "demo_account": True,
             "demo_password": {"$exists": True, "$ne": None},
         },
         "reveal your demo password",
@@ -871,13 +860,7 @@ async def complete_password_reveal(
     require_trusted_origin(request)
     user = await require_user(request)
 
-    if (
-        _demo_password_key() is None
-        or not user.get("password_hash")
-        or not user.get("demo_password")
-        or user.get("is_guest")
-        or not user.get("email")
-    ):
+    if not can_reveal_demo_password(user):
         raise HTTPException(409, "Password reveal is unavailable for this account.")
 
     digest = signup_code_digest(payload.challenge_id, payload.code)
@@ -885,6 +868,7 @@ async def complete_password_reveal(
         "_id": user["_id"],
         "email": user["email"],
         "password_hash": {"$exists": True, "$ne": None},
+        "demo_account": True,
         "demo_password": {"$exists": True, "$ne": None},
         "password_reveal.id": payload.challenge_id,
         "password_reveal.session": session_key(request.cookies[COOKIE_NAME]),
@@ -1066,9 +1050,8 @@ async def complete_password_reset(payload: AddPasswordInput, request: Request) -
             "$set": {
                 "password_salt": salt,
                 "password_hash": password_hash,
-                **_demo_password_fields(payload.password),
             },
-            "$unset": {"password_reset": ""},
+            "$unset": {name: "" for name in ("password_reset", "password_change", "password_setup", "password_reveal", "demo_password")},
             "$inc": {"credential_version": 1},
         },
     )
@@ -1193,7 +1176,6 @@ async def complete_guest_upgrade(
                     "email_verified_at": now,
                     "password_hash": password_hash,
                     "password_salt": salt,
-                    **_demo_password_fields(payload.password),
                 },
                 "$unset": {"is_guest": "", "guest_expires_at": "", "guest_upgrade": ""},
                 "$inc": {"credential_version": 1},

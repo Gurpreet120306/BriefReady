@@ -1,6 +1,16 @@
 export const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 export const MAX_REQUEST_LENGTH = 20000;
 
+export async function saveBriefClarifications(brief, answers) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/workspace/${encodeURIComponent(brief.id)}/clarifications`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: brief.version, answers: answers.map(({ question, answer }) => ({ question, answer })) }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(typeof result?.detail === "string" ? result.detail : "Could not save the answers. Try again.");
+    return result;
+}
+
 export async function requestGeneratedBrief(projectRequest, signal, mode = "direct") {
     let response;
     try {

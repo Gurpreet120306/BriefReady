@@ -78,7 +78,9 @@ export default function AuthPage({ mode }) {
     const returnTo = state?.returnTo || pendingInvitation();
 
     function finishSignIn(startTour = false) {
-        const target = typeof returnTo === "string" && /^\/(?!\/)[^\\]*$/.test(returnTo) ? returnTo : "/";
+        const safePath = typeof returnTo === "string" && /^\/(?!\/)[^\\]*$/.test(returnTo)
+            && !Array.from(returnTo).some((character) => character.charCodeAt(0) <= 32);
+        const target = safePath ? returnTo : "/";
         pendingInvitation(true);
         navigate(target, { replace: true, state: startTour && target === "/" ? { startNewAccountTour: true } : null });
     }
@@ -313,14 +315,11 @@ export default function AuthPage({ mode }) {
                         {renderProvider(providers[0])}
                         <div className="auth-provider-row">
                             {providers.slice(1).map(renderProvider)}
-                            {!signup && (
-                                <button className="google-button auth-provider-icon" type="button"
-                                    onClick={continueAsGuest} disabled={pending}
-                                    aria-label="Continue as guest" title="Continue as guest">
-                                    <i className="bi bi-person-circle" aria-hidden="true" />
-                                </button>
-                            )}
                         </div>
+                        {!signup && <button className="google-button auth-guest" type="button" id="try-as-guest"
+                            onClick={continueAsGuest} disabled={pending}>
+                            <i className="bi bi-person-circle" aria-hidden="true" /> Try as guest
+                        </button>}
                     </div>
 
                     {signup && !role && (

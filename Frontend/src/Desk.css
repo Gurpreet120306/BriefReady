@@ -93,6 +93,21 @@
 .desk-panel h2, .desk-messages h2 { margin: 0 0 4px; font-size: clamp(1.45rem, 2.3vw, 2rem); line-height: 1.08; }
 .desk-panel h3 { margin: 18px 0 8px; font-size: 1.22rem; }
 .desk-empty { padding-block: 14px; color: var(--muted); font-size: .9rem; }
+.desk-attention { padding: 10px 12px; margin-block: 8px; }
+.desk-attention h2 { margin: 0; font-size: 1.15rem; }
+.desk-attention-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.desk-attention-toggle > i { margin-inline-start: auto; color: var(--red); }
+.desk-attention-list { list-style: none; padding: 0; margin: 8px 0 0; max-height: 16rem; overflow-y: auto; }
+.desk-attention-list li + li { border-top: 1px solid var(--line); }
+.desk-attention-list a { display: flex; align-items: center; gap: 10px; padding: 8px; color: var(--ink); text-decoration: none; }
+.desk-attention-list a:is(:hover, :focus-visible) { background: var(--rose); }
+.desk-attention-list a > i { color: var(--red); }
+.desk-attention-list a > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.desk-attention-list :is(small, time) { color: var(--muted); }
+.desk-scope-suggestions { padding: 14px; }
+.desk-scope-suggestions summary { cursor: pointer; font-weight: 650; }
+.desk-scope-suggestions fieldset { display: grid; gap: 6px; margin-block: 10px; }
+.desk-scope-suggestions label { display: flex; align-items: flex-start; gap: 6px; }
 .desk-rows { list-style: none; margin: 12px 0; padding: 0; }
 .desk-rows li { display: flex; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .desk-rows li > div { flex: 1; min-width: 0; }

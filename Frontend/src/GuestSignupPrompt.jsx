@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 export default function GuestSignupPrompt({
     title, children, triggerLabel = "Sign in", triggerClassName = "button button-primary",
-    triggerContent = triggerLabel, autoOpen = true,
+    triggerContent = triggerLabel, autoOpen = true, returnTo,
 }) {
     const dialog = useRef(null);
     const heading = useId();
@@ -22,7 +22,8 @@ export default function GuestSignupPrompt({
             <p>{children}</p>
             <div className="brief-actions">
                 <button type="button" className="button button-secondary" onClick={() => dialog.current?.close()}>Maybe later</button>
-                <Link className="button button-primary" to="/login" onClick={() => dialog.current?.close()}>Sign in</Link>
+                <Link className="button button-primary" to="/login" state={returnTo ? { returnTo } : undefined}
+                    onClick={() => dialog.current?.close()}>Sign in</Link>
             </div>
         </dialog>
     </>;

@@ -14,6 +14,7 @@ import httpx
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pymongo.errors import DuplicateKeyError
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, TypeAdapter, ValidationError, model_validator
 from app.routes.auth import require_user, require_trusted_origin, users
 from app.config import settings
@@ -21,11 +22,13 @@ from app.repositories.brief_repository import initialize, serialize_brief
 from app.services.analyzer import analyze_request, AnalysisError
 from app.services.ai_client import generate_ai_response
 from app.services.signup_email import deliver_email, email_delivery_configured, EmailDeliveryError
-from app.workspace import projects, state, key, now, uid, commit, snapshot, reconcile, shared_baseline
+from app.workspace import projects, state, key, now, uid, commit, snapshot, reconcile, shared_baseline, saved_clarifications
+from app.services.scope_rules import TIMING_TOPIC, timing_answer
 
 router = APIRouter(prefix="/workspace", tags=["Project workspace"])
 User = Annotated[dict, Depends(require_user)]
 trusted = [Depends(require_trusted_origin)]
+short_invitation_code = re.compile(r"(?:[a-z0-9]{9}|[a-z0-9]{3}(?:-[a-z0-9]{3}){2})", re.ASCII | re.IGNORECASE)
 
 
 async def load(pid, user, owner=False):
@@ -132,7 +135,13 @@ async def view(pid: str, user: User):
     result = {field: w[field] for field in fields}
     if owns_project:
         result.update(ui=w["ui"], answers=w["answers"], suggestions=w["suggestions"], fresh=fresh(w))
-    return {**result, "members": members, "shared_brief": baseline,
+    resolved_topics = {key(row["decision"]["topic"]) for row in w["resolutions"] if row.get("decision", {}).get("topic")}
+    resolved_quotes = {key(row["quote"]) for row in w["resolutions"] if row.get("quote")}
+    baseline = {**baseline,
+        "missing_decisions": [item for item in baseline.get("missing_decisions", []) if key(item["topic"]) not in resolved_topics],
+        "unclear_wording": [item for item in baseline.get("unclear_wording", []) if key(item["quote"]) not in resolved_quotes],
+    }
+    return {**result, "members": members, "shared_brief": baseline, "answers": saved_clarifications(doc),
             "history": [{k: h[k] for k in ("version", "edit", "author", "at")} for h in w["history"]],
             "brief": brief, "owner": str(doc["owner_id"])}
 
@@ -153,6 +162,77 @@ class Sync(Input):
     seq: int
     section: Literal["board","answers","revision"]
     value: dict
+
+
+class Clarification(Input):
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(min_length=1, max_length=20000)
+
+
+class ClarificationUpdate(Input):
+    version: int = Field(ge=1)
+    answers: list[Clarification] = Field(min_length=1, max_length=50)
+
+
+@router.put("/{pid}/clarifications", dependencies=trusted)
+async def save_clarifications(pid: str, body: ClarificationUpdate, user: User):
+    doc = await load(pid, user, True)
+    if sum(len(row.question) + len(row.answer) for row in body.answers) > 30000:
+        raise HTTPException(422, "Shorten the clarification answers before saving.")
+
+    w = state(doc)
+    def question_key(question):
+        return key(question).rstrip("?! .")
+
+    questions = {question_key(row["question"]): row for row in doc.get("client_questions", [])}
+    existing = {question_key(row["question"]): row for row in w["answers"]}
+    if all(existing.get(question_key(row.question), {}).get("answer") == row.answer for row in body.answers):
+        return serialize_brief(doc)
+    if doc["version"] != body.version:
+        raise HTTPException(409, "This brief changed. Reload it before saving answers.")
+    for response in body.answers:
+        identity = question_key(response.question)
+        question = questions.get(identity)
+        if not question:
+            raise HTTPException(422, "This question does not belong to the saved brief.")
+        previous = existing.get(identity)
+        if previous and previous["answer"] == response.answer:
+            continue
+        if previous and previous.get("resolved"):
+            raise HTTPException(409, "This decision already has a saved answer.")
+        topic = question["related_topic"]
+        timing = bool(TIMING_TOPIC.search(topic))
+        definite = not re.search(r"^(?:skip(?:ped)?|tbd|not sure|undecided|unknown|to be (?:decided|confirmed))[.!]?$", response.answer, re.I)
+        resolves = definite and (not timing or timing_answer(response.answer))
+        answer = dict(question=question["question"], topic=topic, answer=response.answer,
+                      author=str(user["_id"]), at=now(), resolved=bool(resolves))
+        existing[identity] = answer
+        if not resolves:
+            continue
+        decisions = doc.get("missing_decisions", [])
+        matched = [row for row in decisions if key(row["topic"]) == key(topic)]
+        if timing and not matched:
+            timing_decisions = [row for row in decisions if TIMING_TOPIC.search(row["topic"])]
+            if len(timing_decisions) == 1:
+                matched = timing_decisions
+        for row in matched:
+            decisions.remove(row)
+            w["resolutions"].append(dict(decision=row, question=identity, resolved_by=str(user["_id"]), at=now()))
+        if timing:
+            vague = doc.get("unclear_wording", [])
+            for row in vague[:]:
+                if re.search(r"\b(?:soon|asap|quickly)\b", row["quote"], re.I):
+                    vague.remove(row)
+                    w["resolutions"].append(dict(quote=row["quote"], question=identity,
+                                                 resolved_by=str(user["_id"]), at=now()))
+
+    w["answers"] = list(existing.values())
+    doc["version"] += 1
+    doc["updated_at"] = now()
+    snapshot(doc, user["_id"])
+    w["history"][-1]["answers"] = list(w["answers"])
+    await commit(doc, body.version)
+    return serialize_brief(doc)
 
 
 @router.put("/{pid}", dependencies=trusted)
@@ -185,12 +265,15 @@ async def sync(pid: str, body: Sync, user: User):
     if len(raw) > 500000:
         raise HTTPException(413)
     if section == "answers":
-        rows = []
+        canonical = {(key(row["question"]).rstrip("?! .")): row for row in w["answers"] if "resolved" in row}
+        rows = list(canonical.values())
         try:
             for k, answer in value.items():
                 q, topic = json.loads(k)
                 if not all(isinstance(x,str) for x in [q,topic,answer]):
                     raise ValueError()
+                if key(q).rstrip("?! .") in canonical:
+                    continue
                 old = next((r for r in w["answers"] if (r["question"],r["topic"],r["answer"]) == (q,topic,answer)), None)
                 rows.append(old or dict(question=q, topic=topic, answer=answer, author=str(user["_id"]), at=now()))
         except (ValueError, TypeError):
@@ -260,7 +343,7 @@ async def ideas(pid: str, body: Ideas, user: User):
 
 
 class Action(Input):
-    action: Literal["invite","remove","comment","propose","review","resolve","dismiss","progress","deliverable_review"]
+    action: Literal["invite","remove","comment","propose","review","resolve","dismiss","progress","deliverable_review","approval_request"]
     text: str = Field(default="",max_length=10000)
     target: str = Field(default="",max_length=1000)
     verdict: Literal["approved","rejected"] | None = None
@@ -279,21 +362,61 @@ def expired(invite):
     return invite["expires"].replace(tzinfo=timezone.utc) <= now()
 
 
+APPROVAL_PREFIX = "[Brief approval] "
+
+
+def approval_payload(text):
+    if text.startswith(APPROVAL_PREFIX):
+        try:
+            value = json.loads(text[len(APPROVAL_PREFIX):])
+            if isinstance(value, dict):
+                return value
+        except ValueError:
+            pass
+    return {}
+
+
 @router.post("/{pid}/actions",dependencies=trusted)
 async def action(pid: str, body: Action, user: User):
     op = body.action
-    if user.get("is_guest") and op in ("invite", "comment", "propose", "review", "deliverable_review"):
+    if user.get("is_guest") and op in ("invite", "comment", "propose", "review", "deliverable_review", "approval_request"):
         raise HTTPException(403, "Sign up to collaborate on projects.")
     doc = await load(pid,user,op not in ("comment","propose","review","progress"))
     w = state(doc)
+    actor = str(user["_id"])
+    if op == "approval_request":
+        for comment in w["comments"]:
+            if comment["author"] != actor:
+                continue
+            prior = approval_payload(comment["text"])
+            recipient = prior.get("recipient")
+            if (prior.get("kind") == "request" and prior.get("version") == body.version
+                    and isinstance(recipient, dict) and recipient.get("id") == body.target):
+                return {"message_id": comment["id"], "seq": w["seq"]}
     if doc["version"] != body.version:
         raise HTTPException(409,"Reload this brief.")
-    actor = str(user["_id"])
     row = dict(id=uid(), author=actor, version=body.version, edit=w["seq"], at=now(), text=body.text.strip())
     if op in ("comment","propose","resolve") and not row["text"]:
         raise HTTPException(422,"Text required.")
     result = {}
-    if op == "invite":
+    if op == "approval_request":
+        if body.target == actor or body.target not in w["members"] or not ObjectId.is_valid(body.target):
+            raise HTTPException(403, "Choose a current project member as reviewer.")
+        if len(body.text) > 500:
+            raise HTTPException(422, "Keep the reviewer note under 500 characters.")
+        recipient = await users.find_one({"_id": ObjectId(body.target)}, {"name": 1})
+        if recipient is None:
+            raise HTTPException(404, "Reviewer unavailable.")
+        summary = doc["professional_draft"].strip()
+        if not summary:
+            raise HTTPException(422, "Save a brief with content before requesting approval.")
+        sections = [summary, *(f'{answer["question"]} — {answer["answer"]}' for answer in saved_clarifications(doc))]
+        approval = dict(kind="request", title=doc["title"], version=doc["version"],
+                        recipient=dict(id=body.target, name=recipient.get("name", "")),
+                        note=body.text, snapshot="\n\n".join(sections))
+        w["comments"].append({**row, "text": APPROVAL_PREFIX + json.dumps(approval, ensure_ascii=False)})
+        result = {"message_id": row["id"]}
+    elif op == "invite":
         email = body.invite_email
         username = None
         target = body.target.removeprefix("@")
@@ -307,13 +430,21 @@ async def action(pid: str, body: Action, user: User):
                 username = target.casefold()
             else:
                 raise HTTPException(422, "Enter a valid email address or username.")
-        code = secrets.token_urlsafe(32)
         expiry = now()+timedelta(days=2)
         w["invites"] = [invite for invite in w["invites"] if not invite.get("redeemed_by") and not expired(invite)]
         if len(w["invites"]) >= 20:
             raise HTTPException(429, "There are too many outstanding invitations. Wait for one to expire.")
+        existing_hashes = {invite["hash"] for invite in w["invites"]}
+        while True:
+            code = "-".join(
+                "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(3))
+                for _ in range(3)
+            )
+            code_hash = digest(code.replace("-", ""))
+            if code_hash not in existing_hashes:
+                break
         role = "client" if user.get("role") == "developer" else "developer"
-        w["invites"].append(dict(hash=digest(code), expires=expiry, redeemed_by=None, role=role,
+        w["invites"].append(dict(hash=code_hash, expires=expiry, redeemed_by=None, role=role,
                                  email=email.lower() if email else None, username=username))
         result = dict(code=code,expires=expiry)
     elif op == "remove":
@@ -321,6 +452,23 @@ async def action(pid: str, body: Action, user: User):
             raise HTTPException(404)
         w["members"].remove(body.target)
     elif op == "comment":
+        if row["text"].startswith(APPROVAL_PREFIX):
+            decision = approval_payload(row["text"])
+            if (decision.get("kind") != "decision" or decision.get("status") not in ("approved", "changes-requested")
+                    or not isinstance(decision.get("feedback"), str)):
+                raise HTTPException(422, "Use the approval controls to send an approval update.")
+            request = next((approval_payload(item["text"]) for item in w["comments"]
+                            if item["id"] == decision.get("requestId")), {})
+            reviewer = request.get("recipient")
+            if (request.get("kind") != "request" or not isinstance(reviewer, dict)
+                    or (reviewer.get("id") != actor and (reviewer.get("id") or reviewer.get("email") != user.get("email")))):
+                raise HTTPException(403, "Only the assigned reviewer can respond.")
+            for item in w["comments"]:
+                if item["author"] != actor:
+                    continue
+                prior = approval_payload(item["text"])
+                if prior.get("kind") == "decision" and prior.get("requestId") == decision.get("requestId"):
+                    return {"message_id": item["id"], "seq": w["seq"]}
         w["comments"].append(row)
     elif op == "propose":
         if body.topic and body.topic not in {decision["topic"] for decision in (w.get("shared_brief") or shared_baseline(doc))["missing_decisions"]}:
@@ -408,7 +556,12 @@ async def action(pid: str, body: Action, user: User):
         board=json.loads(w["ui"].get("board","{}"))
         board.setdefault("dismissed",[]).append(key(suggestion["text"]))
         w["ui"]["board"]=json.dumps(board)
-    await commit(doc,body.version)
+    try:
+        await commit(doc,body.version)
+    except DuplicateKeyError:
+        if op != "invite":
+            raise
+        raise HTTPException(409, "Could not reserve the invitation code. Try again.") from None
     if op in ("progress", "deliverable_review") and user["_id"] == doc["owner_id"]:
         result["brief"] = serialize_brief(doc)
     return dict(**result,seq=w["seq"])
@@ -416,6 +569,22 @@ async def action(pid: str, body: Action, user: User):
 
 class Join(Input):
     code: str = Field(min_length=20, max_length=100)
+
+
+class ShortJoin(Input):
+    code: str = Field(min_length=9, max_length=11)
+
+
+@router.post("/join", dependencies=trusted)
+async def join_by_code(body: ShortJoin, user: User):
+    if user.get("is_guest"):
+        raise HTTPException(403, "Sign in to join shared projects.")
+    if not short_invitation_code.fullmatch(body.code):
+        raise HTTPException(422, "Enter a code like 5g0-eaj-ivr.")
+    code_hash = digest(body.code.lower().replace("-", ""))
+    doc = await projects.find_one({"workspace.invites.hash": code_hash})
+    await redeem_invitation(doc, code_hash, user)
+    return {"project_id": str(doc["_id"])}
 
 
 @router.post("/{pid}/join",dependencies=trusted)

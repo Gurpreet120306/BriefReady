@@ -13,10 +13,13 @@ function nextQuestion(brief, turns, technicalLevel) {
     ))?.question.trim();
 }
 
-export default function GuidedIntake({ initialBrief, projectRequest, technicalLevel, onOpenBrief, onBack }) {
+export default function GuidedIntake({ initialBrief, projectRequest, technicalLevel, onSaveAnswers, onOpenBrief, onBack }) {
     const [turns, setTurns] = useState([]);
     const [answer, setAnswer] = useState("");
     const [error, setError] = useState("");
+    const [saving, setSaving] = useState(false);
+    const saveLock = useRef(false);
+    const savedBrief = useRef(initialBrief);
     const questionLabel = useRef(null);
     const completedHeading = useRef(null);
     const question = nextQuestion(initialBrief, turns, technicalLevel);
@@ -26,18 +29,26 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
         (questionLabel.current || completedHeading.current)?.focus();
     }, [question]);
 
-    function openBrief(responses) {
+    async function persistAnswer(response, onSaved) {
+        if (saveLock.current) return;
+        saveLock.current = true;
+        setSaving(true);
+        setError("");
         try {
-            onOpenBrief(initialBrief, responses);
-        } catch {
-            setError("Could not save your answers in this browser.");
+            savedBrief.current = await onSaveAnswers(savedBrief.current, [response]);
+            onSaved();
+        } catch (failure) {
+            setError(failure.message || "Could not save your answers.");
+        } finally {
+            saveLock.current = false;
+            setSaving(false);
         }
     }
 
     function saveAnswer(openAfterward) {
         const text = answer.trim();
         if (!question || !text) {
-            if (openAfterward) openBrief(answered);
+            if (openAfterward && !saveLock.current) onOpenBrief(savedBrief.current);
             return;
         }
 
@@ -48,13 +59,15 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
             return;
         }
 
-        if (openAfterward) {
-            openBrief(responses);
-        } else {
+        void persistAnswer(nextTurns.at(-1), () => {
+            if (openAfterward) {
+                onOpenBrief(savedBrief.current);
+                return;
+            }
             setTurns(nextTurns);
             setAnswer("");
             setError("");
-        }
+        });
     }
 
     function skipQuestion() {
@@ -68,6 +81,7 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
                 <h2 id="guided-intake-title">AI-guided intake</h2>
                 {question && <span>Question {turns.length + 1} · Up to {INTAKE_QUESTION_LIMIT}</span>}
             </header>
+            <fieldset disabled={saving} className="guided-save-fields" aria-busy={saving}>
             {question ? (
                 <form onSubmit={(event) => { event.preventDefault(); saveAnswer(false); }}>
                     <label className="guided-question" htmlFor="guided-answer" ref={questionLabel} tabIndex={-1}>{question}</label>
@@ -89,10 +103,12 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
                 <>
                     <p className="guided-intake-note" tabIndex={-1} ref={completedHeading}>There are no more suggested questions. Your brief is ready to review.</p>
                     <div className="intake-actions">
-                        <button type="button" className="hero-button hero-button-primary" onClick={() => openBrief(answered)}>Open brief</button>
+                        <button type="button" className="hero-button hero-button-primary" onClick={() => onOpenBrief(savedBrief.current)}>Open brief</button>
                     </div>
                 </>
             )}
+            </fieldset>
+            {saving && <p role="status">Saving your answers…</p>}
             {error && <p className="create-error" role="alert">{error}</p>}
             {answered.length > 0 && (
                 <details className="guided-review">
@@ -104,7 +120,7 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
                     </dl>
                 </details>
             )}
-            <button type="button" className="example-fill" onClick={onBack}><i className="bi bi-arrow-left" aria-hidden="true" />Back to request</button>
+            <button type="button" className="example-fill" disabled={saving} onClick={onBack}><i className="bi bi-arrow-left" aria-hidden="true" />Back to request</button>
         </section>
     );
 }

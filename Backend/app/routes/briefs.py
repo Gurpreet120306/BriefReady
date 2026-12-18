@@ -296,7 +296,7 @@ async def update_brief_endpoint(
     )
 
     content.update(changes)
-    draft_only_edit = set(changes) == {"professional_draft"}
+    draft_only_edit = set(changes) <= {"title", "professional_draft"}
 
     try:
 
@@ -373,6 +373,21 @@ class ExportSource(BaseModel):
     summary: str = Field(max_length=40000)
     original: str = Field(max_length=20000)
     clarifications: str = Field(max_length=30000)
+
+
+def saved_export_context(saved):
+    sections = saved.original_request.split("\n\nClarifications supplied by the client\n\n")
+    answers = {}
+    for section in sections[1:]:
+        for entry in re.split(r"\n\n(?=[^\n]+\nAnswer: )", section):
+            question, separator, answer = entry.partition("\nAnswer: ")
+            if separator and question.strip() not in {"BriefReady intake preferences", "Current project brief", "Requested brief changes"}:
+                answers[question.strip()] = answer.strip()
+    answers.update({row.question: row.answer for row in saved.clarifications})
+    return {
+        "version": saved.version, "summary": saved.professional_draft or sections[0],
+        "original": sections[0], "clarifications": "\n".join(f"{question} — {answer}" for question, answer in answers.items()),
+    }
 
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=38)]
@@ -490,9 +505,7 @@ async def build_document(brief_id: str, source: ExportSource, user: CurrentUser)
         raise HTTPException(404, "Brief not found.")
     if saved.version != source.version:
         raise HTTPException(409, "This project changed. Reload before exporting.")
-    if not source.summary.strip():
-        raise HTTPException(422, "Add content to the editable brief before exporting.")
-    context = source.model_dump()
+    context = saved_export_context(saved)
     context["earlier_context"] = saved.model_dump(mode="json", include={
         "title", "confirmed_requirements", "deliverables", "missing_decisions", "unclear_wording"
     })
@@ -748,10 +761,9 @@ async def generate_srs(brief_id: str, source: ExportSource, user: CurrentUser):
         raise HTTPException(404, "Brief not found.")
     if saved.version != source.version:
         raise HTTPException(409, "Reload the latest project before generating an SRS.")
-    if not source.summary.strip():
-        raise HTTPException(422, "Save an editable brief first.")
-    passages = source_passages(source.summary)
-    for prefix, text in (("R", source.original), ("A", source.clarifications)):
+    context = saved_export_context(saved)
+    passages = source_passages(context["summary"])
+    for prefix, text in (("R", context["original"]), ("A", context["clarifications"])):
         passages.update({prefix + k[1:]: v for k, v in source_passages(text).items()})
     if not passages:
         raise HTTPException(422, "Add a project description before generating the SRS.")

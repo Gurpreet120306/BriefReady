@@ -55,6 +55,13 @@ class ClientQuestion(BaseSchema):
     question: str = Field(min_length=1)
     related_topic: str = Field(min_length=1)
 
+
+class SavedClarification(BaseSchema):
+    question: str
+    answer: str
+    topic: str = ""
+    resolved: bool | None = None
+
 class RecommendedIdea(BaseSchema):
     title: str = Field(min_length=1)
     reason: str = Field(min_length=1)
@@ -102,6 +109,7 @@ class BriefResponse(BriefContent):
     agreed_changes: list[dict[str, str]] = Field(default_factory=list)
     delivery_stages: dict[str, str] = Field(default_factory=dict)
     delivery_ids: list[str] = Field(default_factory=list)
+    clarifications: list[SavedClarification] = Field(default_factory=list)
 
 
 class ProjectSummary(BaseSchema):

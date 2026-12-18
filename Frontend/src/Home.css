@@ -446,3 +446,5 @@
 .briefready-home .site-nav .account-profile-link:hover .account-profile-avatar {
     box-shadow: 0 0 0 2px var(--line);
 }
+.home-example-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.home-example-actions > a { padding-block: 10px; }

@@ -2,13 +2,10 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
 import GuestSignupPrompt from "./GuestSignupPrompt";
-import { approvalMessage } from "./deskApproval";
 import { deskRequest, readDeskWorkspace, sameAccount } from "./deskApi";
-import { uploadDeskFile } from "./deskAttachments";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
-import { createPdf } from "./projectFileExports";
 
-export default function BriefApproval({ projectId, brief, summary, notify }) {
+export default function BriefApproval({ projectId, brief, notify }) {
     const { user } = useAuth();
     const dialog = useRef(null);
     const sending = useRef(false);
@@ -17,62 +14,51 @@ export default function BriefApproval({ projectId, brief, summary, notify }) {
     const [note, setNote] = useState("");
     const [pending, setPending] = useState("");
     const [error, setError] = useState("");
+    const [sentId, setSentId] = useState("");
+    const [loadFailed, setLoadFailed] = useState(false);
     const path = `workspace/${encodeURIComponent(projectId)}`;
     const deskUrl = `/dashboard/desk?project=${encodeURIComponent(projectId)}&view=messages`;
 
-    async function open(event) {
-        setSelected("");
-        setNote("");
+    async function loadReviewers() {
+        setLoadFailed(false);
         setError("");
         setReviewers([]);
         setPending("loading");
-        showDialogFrom(dialog.current, event.currentTarget);
         try {
             const workspace = readDeskWorkspace(await deskRequest(path));
             const people = [...workspace.clients, ...workspace.developers].filter((member) =>
-                (member.id || member.email) && !sameAccount(member, user));
+                member.id && !sameAccount(member, user));
             setReviewers(people.filter((member, index) =>
                 !people.slice(0, index).some((previous) => sameAccount(previous, member))));
         } catch (failure) {
+            setLoadFailed(true);
             setError(failure.message);
         } finally {
             setPending("");
         }
     }
 
+    function open(event) {
+        setSelected("");
+        setNote("");
+        setSentId("");
+        showDialogFrom(dialog.current, event.currentTarget);
+        void loadReviewers();
+    }
+
     async function send(event) {
         event.preventDefault();
-        const recipient = reviewers.find((member) => (member.id || member.email) === selected);
+        const recipient = reviewers.find((member) => member.id === selected);
         if (sending.current || !recipient) return;
         sending.current = true;
         setPending("sending");
         setError("");
         try {
-            const title = brief.title || "Project brief";
-            const request = {
-                kind: "request", title, version: Number(brief.version),
-                recipient: { id: recipient.id, email: recipient.email, name: recipient.name },
-                note: note.trim(),
-            };
-            const snapshot = summary?.trim();
-            if (!snapshot || !Number.isInteger(request.version) || request.version < 1) throw new Error("Save a brief with content before sending it for approval.");
-            let text = approvalMessage({ ...request, snapshot });
-            if (text.length > 9500) {
-                const label = `Brief for approval · Version ${brief.version}`;
-                const pdf = await createPdf({ title, label, sections: [["Brief", snapshot]] });
-                const attachment = await uploadDeskFile(projectId, new File([pdf], `brief-v${brief.version}-for-approval.pdf`, { type: "application/pdf" }));
-                text = approvalMessage({ ...request, attachment });
-            }
-
-            const workspace = readDeskWorkspace(await deskRequest(path));
-            if (![...workspace.clients, ...workspace.developers].some((member) => sameAccount(member, recipient))) {
-                throw new Error("The reviewer no longer has access to this project.");
-            }
-            const version = Number(workspace.version);
-            if (!Number.isInteger(version) || version < 1) throw new Error("The project version is unavailable. Try again.");
-            await deskRequest(`${path}/actions`, { method: "POST", body: { action: "comment", version, target: selected, text } });
-            closePopup(dialog.current);
-            notify(`Approval requested from ${recipient.name || recipient.email || "the selected reviewer"} in Desk.`);
+            const result = await deskRequest(`${path}/actions`, {
+                method: "POST", body: { action: "approval_request", version: brief.version, target: recipient.id, text: note.trim() },
+            });
+            setSentId(result.message_id);
+            notify(`Approval requested from ${recipient.name || "the selected reviewer"} in Desk.`);
         } catch (failure) {
             setError(failure.message);
         } finally {
@@ -96,6 +82,15 @@ export default function BriefApproval({ projectId, brief, summary, notify }) {
                 <h2 id="brief-approval-title">Send for approval</h2>
                 <p>Send a copy of version {brief.version} to a project member in Desk.</p>
                 {pending === "loading" && <p role="status">Loading reviewers…</p>}
+                {pending === "sending" && <p role="status">Sending approval request…</p>}
+                {sentId ? <>
+                    <p role="status">Approval request is in Desk Messages.</p>
+                    <div className="brief-actions">
+                        <button type="button" className="button button-secondary" onClick={() => closePopup(dialog.current)}>Close</button>
+                        <Link className="button button-primary" to={`${deskUrl}&message=${encodeURIComponent(sentId)}`}
+                            onClick={() => closePopup(dialog.current)}>Open request</Link>
+                    </div>
+                </> : <>
                 <label>Reviewer
                     <select value={selected} required disabled={Boolean(pending) || !reviewers.length}
                         onChange={(event) => { setSelected(event.target.value); setError(""); }}>
@@ -109,12 +104,14 @@ export default function BriefApproval({ projectId, brief, summary, notify }) {
                         onChange={(event) => setNote(event.target.value)} data-enter-newline />
                 </label>
                 {error && <p role="alert">{error}</p>}
+                {loadFailed && <button type="button" className="button button-secondary" onClick={loadReviewers}>Retry loading reviewers</button>}
                 <div className="brief-actions">
                     <button type="button" className="button button-secondary" disabled={Boolean(pending)} onClick={() => closePopup(dialog.current)}>Cancel</button>
                     <button type="submit" className="button button-primary" disabled={Boolean(pending) || !selected}>
-                        {pending === "sending" ? "Sending…" : "Request approval"}
+                        {pending === "sending" ? "Sending…" : error && !loadFailed ? "Retry request" : "Request approval"}
                     </button>
                 </div>
+                </>}
             </form>
         </dialog>
     </>;

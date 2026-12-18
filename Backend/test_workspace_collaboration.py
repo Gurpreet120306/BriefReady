@@ -10,7 +10,61 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.routes import workspace
+from app.routes import briefs
+from app.routes.briefs import saved_export_context
+from app.schemas.brief import BriefContent
+from app.services.scope_rules import review_new_draft
 from app.workspace import agreed_changes, now, state
+
+
+def test_pottery_intake_persists_answers_and_keeps_skipped_account_decision(monkeypatch):
+    import json
+    owner = ObjectId()
+    original = ("Visitors can see classes and reserve a seat. Staff can cancel classes. Launch soon."
+                "\n\nClarifications supplied by the client\n\nBriefReady intake preferences\nAnswer: nontechnical")
+    brief = review_new_draft(BriefContent.model_validate({
+        "title": "Pottery studio bookings",
+        "professional_draft": "Visitors can see classes and reserve a seat. Staff can manage classes.",
+        "confirmed_requirements": [
+            {"requirement": "Staff can cancel classes", "source_quote": "Staff can cancel classes."},
+            {"requirement": "Staff can manage classes", "source_quote": "Staff can cancel classes."},
+        ],
+        "missing_decisions": [
+            {"topic": "Booking payment", "description": "How do visitors pay?"},
+        ],
+        "client_questions": [
+            {"question": "How do visitors pay?", "related_topic": "Booking payment"},
+            {"question": "Do visitors need an account?", "related_topic": "Booking access"},
+        ],
+    }), original)
+    assert any(row.quote == "soon" for row in brief.unclear_wording)
+    assert "Launch timing" in [row.topic for row in brief.missing_decisions]
+    doc = {**brief.model_dump(), "_id": ObjectId(), "owner_id": owner, "version": 1,
+           "created_at": now(), "updated_at": now(), "original_request": original}
+    state(doc)["shared_brief"] = workspace.shared_baseline(doc)
+    monkeypatch.setattr(workspace, "load", AsyncMock(return_value=doc))
+    monkeypatch.setattr(workspace, "commit", AsyncMock())
+    monkeypatch.setattr(workspace, "users", SimpleNamespace(find=lambda *_: SimpleNamespace(
+        to_list=AsyncMock(return_value=[]))))
+    update = workspace.ClarificationUpdate(version=1, answers=[
+        {"question": "How do visitors pay?", "answer": "In-person payment only."},
+        {"question": "What is the target launch date?", "answer": "15 February 2027"},
+    ])
+    result = asyncio.run(workspace.save_clarifications(str(doc["_id"]), update, {"_id": owner}))
+    workspace.commit.assert_awaited_once_with(doc, 1)
+    assert result.version == 2 and not result.unclear_wording
+    assert [row.topic for row in result.missing_decisions] == ["Visitor accounts"]
+    assert [row["decision"]["topic"] for row in state(doc)["resolutions"] if "decision" in row] == ["Booking payment", "Launch timing"]
+    shared = asyncio.run(workspace.view(str(doc["_id"]), {"_id": ObjectId()}))
+    assert [row["topic"] for row in shared["shared_brief"]["missing_decisions"]] == ["Visitor accounts"]
+    assert not shared["shared_brief"]["unclear_wording"]
+    for answer in ("In-person payment only.", "15 February 2027"):
+        assert answer in json.dumps(shared["answers"])
+        assert answer in saved_export_context(result)["clarifications"]
+    assert [row.requirement for row in result.confirmed_requirements] == ["Staff can cancel classes"]
+    assert "Staff can cancel classes." in result.professional_draft
+    assert "manage classes" not in result.professional_draft
+    assert asyncio.run(workspace.save_clarifications(str(doc["_id"]), update, {"_id": owner})).version == 2
 
 
 def test_collaborators_review_each_others_changes(monkeypatch):
@@ -61,6 +115,32 @@ def test_join_binds_role_and_preserves_a_shared_baseline(monkeypatch):
     assert state(doc)["members"] == [str(member)]
     assert state(doc)["shared_brief"]["professional_draft"] == "Original scope"
     assert invitation["redeemed_by"] == str(member)
+
+
+def test_short_invitation_can_be_redeemed_without_a_project_id(monkeypatch):
+    owner, member = ObjectId(), ObjectId()
+    doc = {"_id": ObjectId(), "owner_id": owner, "version": 1, "title": "Project"}
+    projects = SimpleNamespace(find_one=AsyncMock(return_value=doc))
+    monkeypatch.setattr(workspace, "projects", projects)
+    monkeypatch.setattr(workspace, "load", AsyncMock(return_value=doc))
+    monkeypatch.setattr(workspace, "initialize", AsyncMock())
+    monkeypatch.setattr(workspace, "commit", AsyncMock())
+
+    result = asyncio.run(workspace.action(str(doc["_id"]), workspace.Action(
+        action="invite", version=1, invite_email="developer@example.com",
+    ), {"_id": owner, "role": "client"}))
+    code = result["code"]
+    assert [len(part) for part in code.split("-")] == [3, 3, 3]
+    normalized = code.replace("-", "")
+    body = workspace.ShortJoin(code=normalized.upper())
+    developer = {"_id": member, "role": "developer", "email": "developer@example.com"}
+
+    assert asyncio.run(workspace.join_by_code(body, developer)) == {"project_id": str(doc["_id"])}
+    projects.find_one.assert_awaited_once_with({"workspace.invites.hash": workspace.digest(normalized)})
+    assert state(doc)["members"] == [str(member)]
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(workspace.join_by_code(body, {**developer, "_id": ObjectId()}))
+    assert error.value.status_code == 404
 
 
 def test_workspace_members_see_the_shared_brief_instead_of_private_revisions(monkeypatch):
@@ -139,5 +219,51 @@ def test_progress_updates_the_shared_board_and_brief(monkeypatch):
         action="progress", target=target, stage="review", version=1,
     ), {"_id": member, "role": "developer"}))
     assert state(doc)["items"][0]["delivery"] == "review"
-    assert result["brief"].version == 2
-    assert list(result["brief"].delivery_stages.values()) == ["review"]
+    assert "brief" not in result
+    assert doc["version"] == 2
+    assert list(workspace.serialize_brief(doc).delivery_stages.values()) == ["review"]
+
+
+def test_approval_pins_saved_revision_and_retries_without_duplicate(monkeypatch):
+    owner, reviewer, other = ObjectId(), ObjectId(), ObjectId()
+    doc = {"_id": ObjectId(), "owner_id": owner, "version": 3, "title": "Brief", "professional_draft": "Saved scope"}
+    state(doc)["members"].extend([str(reviewer), str(other)])
+    monkeypatch.setattr(workspace, "load", AsyncMock(return_value=doc))
+    monkeypatch.setattr(workspace, "commit", AsyncMock())
+    monkeypatch.setattr(workspace, "users", SimpleNamespace(find_one=AsyncMock(return_value={"name": "Reviewer"})))
+    request = workspace.Action(action="approval_request", version=3, target=str(reviewer), text="Please check scope.")
+    first = asyncio.run(workspace.action(str(doc["_id"]), request, {"_id": owner}))
+    assert asyncio.run(workspace.action(str(doc["_id"]), request, {"_id": owner})) == first
+    assert len(state(doc)["comments"]) == 1
+    message = workspace.approval_payload(state(doc)["comments"][0]["text"])
+    assert message["version"] == 3 and message["snapshot"] == "Saved scope"
+    decision = workspace.Action(action="comment", version=3, text=workspace.APPROVAL_PREFIX +
+        '{"kind":"decision","requestId":"' + first["message_id"] + '","status":"approved","feedback":""}')
+    with pytest.raises(HTTPException) as failure:
+        asyncio.run(workspace.action(str(doc["_id"]), decision, {"_id": other}))
+    assert failure.value.status_code == 403
+    asyncio.run(workspace.action(str(doc["_id"]), decision, {"_id": reviewer}))
+    asyncio.run(workspace.action(str(doc["_id"]), decision, {"_id": reviewer}))
+    assert len(state(doc)["comments"]) == 2
+
+
+def test_non_owner_cannot_read_edit_or_export_the_private_brief(monkeypatch):
+    outsider = ObjectId()
+    project = str(ObjectId())
+    private_brief = AsyncMock(return_value=None)
+    monkeypatch.setattr(briefs, "get_brief", private_brief)
+    monkeypatch.setattr(briefs, "generate_ai_response", AsyncMock(side_effect=AssertionError("Unauthorized export reached AI")))
+    monkeypatch.setattr(briefs, "update_brief", AsyncMock(side_effect=AssertionError("Unauthorized write reached storage")))
+    from app.config import settings
+    monkeypatch.setattr(settings, "FRONTEND_ORIGIN", "http://testserver")
+    app = FastAPI()
+    app.include_router(briefs.router)
+    app.dependency_overrides[briefs.require_user] = lambda: {"_id": outsider}
+    with TestClient(app, headers={"Origin": "http://testserver"}) as browser:
+        path = f"/briefs/{project}"
+        assert browser.get(path).status_code == 404
+        assert browser.patch(path, json={"version": 1, "title": "Unauthorized"}).status_code == 404
+        source = {"version": 1, "summary": "Fake", "original": "Fake", "clarifications": ""}
+        for endpoint in ("build-document", "srs"):
+            assert browser.post(f"{path}/{endpoint}", json=source).status_code == 404
+    assert all(call.args == (project, outsider) for call in private_brief.await_args_list)

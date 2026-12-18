@@ -7,7 +7,7 @@ import { WorkflowStatusMenu } from "./DeliverableMenus";
 import ProjectDocuments from "./ProjectDocuments";
 import { BOARD_STAGES, nextDeveloperStage } from "./boardState";
 import { prioritizeClientQuestions } from "./clientQuestions";
-import { splitBriefRequest } from "./briefClarifications";
+import { mergeClarifications, splitBriefRequest } from "./briefClarifications";
 import { questionsForIntake } from "./intakePreferences";
 import "./DeliverableBoard.css";
 
@@ -43,14 +43,14 @@ export function InvitationDetails({ code }) {
     </div>;
 }
 
-export function ProjectInvitation({ projectId, role, invite, disabled }) {
+export function ProjectInvitation({ role, invite, disabled }) {
     const [email, setEmail] = useState("");
     const [code, setCode] = useState("");
     return <section className="desk-collaboration-section" id="desk-invite" tabIndex={-1}>
         <h3>Invite a {role === "developer" ? "client" : "developer"}</h3>
         <form className="desk-invite" onSubmit={(event) => {
             event.preventDefault();
-            invite(email.trim(), ({ code: token }) => setCode(token ? `${projectId}.${token}` : ""));
+            invite(email.trim(), ({ code: token }) => setCode(token || ""));
         }}>
             <label htmlFor="desk-invite-email">Restrict to an email address (optional)</label>
             <div><input id="desk-invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={disabled} />
@@ -127,22 +127,23 @@ export default function SharedProject({ projectId, workspace, user, pending, can
     const memberName = (id) => workspace.members.find((member) => member.id === id)?.name || "Project member";
     const baseline = workspace.sharedBrief ?? workspace.brief;
     const { originalRequest, priorAnswers, technicalLevel } = splitBriefRequest(baseline?.original_request ?? "");
+    const answers = mergeClarifications(priorAnswers, workspace.answers);
     const approved = workspace.changes.filter(({ status }) => status === "approved");
     const settledTopics = new Set(approved.map((change) => change.topic).filter(Boolean));
     const openDecisions = (baseline?.missing_decisions ?? []).filter((decision) => !settledTopics.has(decision.topic));
     const brief = { ...baseline, agreed_changes: approved, missing_decisions: openDecisions };
     const questions = prioritizeClientQuestions(
         questionsForIntake(baseline?.client_questions, technicalLevel).filter((question) => !settledTopics.has(question.related_topic)),
-        [...priorAnswers, ...workspace.answers],
+        answers,
     );
     const canUpdate = canPost && (owner === actor || user.role === "developer");
     return <article className="dash-card desk-panel desk-collaboration">
         <header className="desk-shared-heading">
             <div><h2>Shared project</h2><p>Review the brief, track progress, and agree on proposed changes.</p></div>
             <div className="brief-export-dock">
-                <ProjectDocuments brief={brief} originalRequest={originalRequest} answers={priorAnswers} summary={baseline?.professional_draft} shared />
+                <ProjectDocuments projectId={projectId} brief={brief} originalRequest={originalRequest} answers={answers} summary={baseline?.professional_draft} shared />
                 {(owner === actor || user.role === "developer") && <BriefEmail projectId={projectId} brief={brief}
-                    originalRequest={originalRequest} answers={priorAnswers} summary={baseline?.professional_draft} />}
+                    originalRequest={originalRequest} answers={answers} summary={baseline?.professional_draft} />}
             </div>
         </header>
         {owner === actor && <Link to={`?project=${encodeURIComponent(projectId)}#desk-invite`}>
@@ -151,6 +152,10 @@ export default function SharedProject({ projectId, workspace, user, pending, can
         <section className="desk-collaboration-section">
             <h3>{baseline?.title || "Project brief"}</h3>
             <p className="desk-shared-brief">{baseline?.professional_draft || originalRequest || "No brief summary is available."}</p>
+            {answers.length > 0 && <>
+                <h4>Answered clarifications</h4>
+                <dl>{answers.map(({ question, answer }) => <div key={question}><dt>{question}</dt><dd>{answer}</dd></div>)}</dl>
+            </>}
             {baseline?.confirmed_requirements?.length > 0 && <>
                 <h4>Confirmed scope</h4>
                 <ul>{baseline.confirmed_requirements.map(({ requirement }, index) => <li key={index}>{requirement}</li>)}</ul>

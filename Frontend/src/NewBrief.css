@@ -293,3 +293,4 @@
     .new-brief-composer textarea { font-size: 1rem; }
     .new-brief-tool { min-height: 40px; padding-inline: 5px; font-size: .75rem; }
 }
+.guided-save-fields { border: 0; padding: 0; margin: 0; min-width: 0; }

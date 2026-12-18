@@ -61,8 +61,13 @@ function HomeHero({ example, onExampleChange, collected }) {
                     <div className="hero-actions">
                         <Link to="/dashboard?new=brief" className="hero-button hero-button-primary">Generate a brief <Icon name="arrow-right" /></Link>
                         <Link to="/projects" className="hero-button hero-button-outline">Your projects <Icon name="arrow-up-right" /></Link>
+                        <Link to="/login#try-as-guest" state={{ returnTo: "/dashboard?new=brief" }}
+                            className="hero-button hero-button-outline">Try as guest</Link>
                     </div>
-                    <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />
+                    <div className="home-example-actions">
+                        <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />
+                        <Link className="text-link" to={examplePath(example)}>View completed example <Icon name="arrow-up-right" /></Link>
+                    </div>
                 </div>
                 <div className="home-collage">
                     <div className="home-message" id="source-request" data-brief-source>
@@ -391,7 +396,7 @@ function ProjectBrief({ example, chapters, collected }) {
                             <a href="#brief-document" onClick={jumpToBrief}>Read from top</a>
                             <Link to={examplePath(example)}>Open full example <Icon name="arrow-up-right" /></Link>
                         </>
-                    ) : <a href="#brief-document" onClick={jumpToBrief}>Skip to completed brief <Icon name="arrow-down" /></a>}
+                    ) : null}
                 </footer>
             </article>
         </div>

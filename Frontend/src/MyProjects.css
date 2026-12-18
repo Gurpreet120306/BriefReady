@@ -90,7 +90,7 @@
 .library-project-pin { inset-inline-end: 58px; }
 .library-project-archive { inset-inline-start: 8px; inset-inline-end: auto; }
 .library-project-archive:is(:hover, :focus-visible) { color: var(--red); background: var(--rose); }
-.library-project-pin[aria-pressed="true"] { color: var(--red); background: var(--rose); }
+.library-project-pin[data-pinned="true"] { display: flex; justify-content: center; gap: 4px; width: auto; min-width: 34px; padding-inline: 6px; color: var(--red); background: var(--rose); }
 .library-project-code { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; color: var(--muted); }
 .library-project-code code { color: inherit; white-space: nowrap; }
 .library-copy-code {
@@ -118,6 +118,8 @@
 .library-project-row .library-project-heading { align-items: baseline; justify-content: flex-start; flex-wrap: wrap; }
 .library-project-row .library-project-arrow { position: static; }
 .library-list .library-project-archive { inset-inline-start: auto; inset-inline-end: 108px; }
+.library-list li:has(.library-project-pin[data-pinned="true"]) .library-project-archive { inset-inline-end: 128px; }
+.library-list li:has(.library-project-pin[data-pinned="true"]) .library-project-row { padding-inline-end: 170px; }
 .library-archive-view .library-list .library-project-archive { inset-inline-end: 58px; }
 .library-archive-view .library-project-row { padding-inline-end: 110px; }
 .library-list :is(.library-project-pin, .library-project-archive, .library-project-remove) { inset-block-start: 50%; transform: translateY(-50%); }

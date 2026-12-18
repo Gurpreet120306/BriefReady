@@ -68,7 +68,7 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
             // Yield for the pending button to render before committing the local revision.
             await new Promise((resolve) => window.setTimeout(resolve, 250));
             if (controller.signal.aborted) return;
-            onApply(revision, projectRequest);
+            await onApply(revision, projectRequest);
             reset();
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure.message);

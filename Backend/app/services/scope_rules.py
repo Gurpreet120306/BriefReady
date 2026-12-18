@@ -15,6 +15,9 @@ document fields. In fixed-size arrays use this text instead of inventing extra i
 Keep future possibilities and exclusions out of current deliverables. Never resolve
 a conflict by picking one side. Describe both alternatives and ask for a decision.
 Distinguish confirmed facts, unclear wording, missing decisions, proposals and exclusions.
+Treat each operation separately. Permission to cancel a class does not establish permission
+to create, edit, schedule, or generally administer classes. Booking payment arrangements do
+not establish project fees or billing milestones. A target date is not a guaranteed deadline.
 Use "Proposed — Requires client approval" for suggestions in narrative text. Leave
 structured idea titles concise for the UI. Never invent a quotation or cite a question
 as an answer. Do not convert a preference, previous AI draft or proposal into a fact.
@@ -23,7 +26,8 @@ as an answer. Do not convert a preference, previous AI draft or proposal into a 
 QUESTIONS = """
 Flag subjective words including modern, simple, quickly, ASAP, soon, affordable,
 user-friendly, scalable, professional and fast. Explain the missing observable criterion.
-Use one precise question per unresolved topic. Prioritize launch scope and deliverables,
+Use one precise question per unresolved topic. Match its related_topic exactly to its missing decision.
+Prioritize launch scope and deliverables,
 conflicts, core behavior, constraints and timing, relevant budget, content ownership,
 acceptance criteria, technical tradeoffs and finally optional styling. Skip answered topics.
 Respect intake preferences and the existing seven-question guided limit. Nontechnical
@@ -34,6 +38,33 @@ or submitted answers, including negation. Exclusions belong in the draft, not th
 """
 
 VAGUE = re.compile(r"\b(?:modern|simple|quickly|asap|soon|affordable|user[- ]friendly|scalable|professional|fast)\b", re.I)
+TIMING_TOPIC = re.compile(r"\b(?:launch|deadline|timeline|timing|delivery date|go.live)\b", re.I)
+MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+
+
+def timing_answer(text):
+    if re.search(r"\b(?:not set|not decided|not sure|undecided|unknown|no (?:date|deadline))\b", text, re.I):
+        return False
+    return bool(re.search(
+        rf"\b(?:\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d{{1,2}}|"
+        r"\d+\s+(?:business\s+)?(?:days|weeks|months))\b", text, re.I,
+    ))
+
+
+CLASS_ADMIN = re.compile(r"\b(?:manage|administer|schedule|create|edit)\s+(?:the\s+)?classes\b|\bclass\s+(?:management|administration|administrators?)\b", re.I)
+CLASS_CANCELLATION = re.compile(r"\bcancel(?:ling|lation)?\b[^.\n]{0,30}\bclasses\b", re.I)
+INTAKE_TOPICS = (
+    ("Visitor accounts", re.compile(r"\b(?:accounts?|guest checkout|guest booking|sign[ -]?in|log[ -]?in|registration)\b", re.I)),
+    ("Booking payment", re.compile(r"\b(?:payments?|pay(?:ing)?|checkout)\b", re.I)),
+    ("Launch timing", TIMING_TOPIC),
+)
+
+
+def intake_topic(topic, detail):
+    for label, pattern in INTAKE_TOPICS:
+        if pattern.search(topic) or (label == "Visitor accounts" and pattern.search(detail)):
+            return label
+    return topic
 
 
 def review_new_draft(brief, request):
@@ -47,9 +78,19 @@ def review_new_draft(brief, request):
     def supported(quote):
         return bool(quote and any(quote in text for text in sources))
 
+    cancellation_only = any(CLASS_CANCELLATION.search(text) for text in sources) and not any(
+        CLASS_ADMIN.search(text) for text in sources
+    )
     brief.confirmed_requirements = [
         r for r in brief.confirmed_requirements if supported(r.source_quote)
+        and not (cancellation_only and CLASS_ADMIN.search(r.requirement))
     ]
+    if cancellation_only:
+        brief.deliverables = [item for item in brief.deliverables if not CLASS_ADMIN.search(item.title)]
+        brief.recommended_ideas = [idea for idea in brief.recommended_ideas
+                                   if not CLASS_ADMIN.search(idea.title + " " + idea.reason)]
+        if CLASS_ADMIN.search(brief.professional_draft):
+            brief.professional_draft = parts[0].strip()
     for item in brief.deliverables:
         if item.status == "confirmed" and not supported(item.source_quote):
             item.status = "needs_clarification"
@@ -65,6 +106,14 @@ def review_new_draft(brief, request):
                 quote=word, reason="Which concrete example or measurable condition defines this term?"
             ))
             seen.add(word.casefold())
+    if re.search(r"\b(?:soon|asap|quickly)\b", parts[0], re.I) and TIMING_TOPIC.search(parts[0]) and not any(
+        timing_answer(answer) for answer in sources[1:]
+    ):
+        topic = next((item.topic for item in brief.missing_decisions if TIMING_TOPIC.search(item.topic)), "Launch timing")
+        if not any(item.topic == topic for item in brief.missing_decisions):
+            brief.missing_decisions.append(MissingDecision(topic=topic, description="Confirm the target launch date."))
+        if not any(TIMING_TOPIC.search(item.related_topic) for item in brief.client_questions):
+            brief.client_questions.insert(0, ClientQuestion(question="What is the target launch date?", related_topic=topic))
     # Guard straightforward conflicts without inferring a winning alternative.
     if len(sources) == 1:
         text = sources[0]
@@ -91,10 +140,24 @@ def review_new_draft(brief, request):
                 brief.missing_decisions.append(MissingDecision(topic=topic, description=question))
             if not any(affected(q.question+" "+q.related_topic) for q in brief.client_questions):
                 brief.client_questions.insert(0, ClientQuestion(question=question, related_topic=topic))
+    guided = "BriefReady intake preferences\nAnswer:" in request
     unique = {}
     for row in brief.client_questions:
-        unique.setdefault(" ".join(row.question.casefold().split()).rstrip("?.!"), row)
+        if guided:
+            row.related_topic = intake_topic(row.related_topic, row.question)
+        identity = row.related_topic if guided else row.question
+        unique.setdefault(" ".join(identity.casefold().split()).rstrip("?.!"), row)
     brief.client_questions = list(unique.values())
-    if "BriefReady intake preferences\nAnswer:" in request:
+    if guided:
         brief.client_questions = brief.client_questions[:7]
+    decisions = {}
+    for row in brief.missing_decisions:
+        if guided:
+            row.topic = intake_topic(row.topic, row.description)
+        decisions.setdefault(" ".join(row.topic.casefold().split()), row)
+    for row in brief.client_questions:
+        decisions.setdefault(" ".join(row.related_topic.casefold().split()), MissingDecision(
+            topic=row.related_topic, description=row.question,
+        ))
+    brief.missing_decisions = list(decisions.values())
     return brief

@@ -33,12 +33,20 @@ def agreed_changes(doc):
     ]
 
 
+def saved_clarifications(doc):
+    return [
+        {**{field: row.get(field, "") for field in ("question", "answer", "topic")}, "resolved": row.get("resolved")}
+        for row in state(doc)["answers"] if row.get("answer", "").strip()
+    ]
+
+
 def shared_baseline(doc):
     return {
         field: deepcopy(doc.get(field, default))
         for field, default in (
             ("title", ""), ("professional_draft", ""), ("confirmed_requirements", []),
-            ("client_questions", []), ("missing_decisions", []), ("original_request", ""),
+            ("client_questions", []), ("missing_decisions", []), ("unclear_wording", []),
+            ("deliverables", []), ("original_request", ""), ("version", 1),
         )
     }
 

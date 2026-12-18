@@ -13,7 +13,7 @@ function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
 }
 
-export default function DeskConversation({ projectId, user, liveDesk, title, active = true, targetMessageId, readOnlyTarget }) {
+export default function DeskConversation({ projectId, user, liveDesk, title, active = true, targetMessageId, readOnlyTarget, jumpToTarget }) {
     const other = useDeskLive(!active || projectId === liveDesk.projectId ? null : projectId, String(user.id ?? user.email ?? ""));
     const { workspace, error, refresh, checkedAt } = projectId === liveDesk.projectId ? liveDesk : other;
     const [draft, setDraft] = useState("");
@@ -91,7 +91,7 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
             <small>Shared with this project’s members.</small>
         </div>
         {(error || failure) && <p className="desk-error" role="alert">{failure || error}</p>}
-        <DeskMessages projectId={projectId} targetMessageId={targetMessageId} messages={messages.filter(({ text }) => text !== presenceHeartbeat)}
+        <DeskMessages projectId={projectId} targetMessageId={targetMessageId} jumpToTarget={jumpToTarget} messages={messages.filter(({ text }) => text !== presenceHeartbeat)}
             user={user} ready={Boolean(workspace)} active={active} firstUnreadId={unread.firstId} refresh={refresh} />
         <form className="desk-compose" onSubmit={send}>
             <label htmlFor="desk-message">Message</label>
@@ -160,7 +160,7 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
     </>;
 }
 
-function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId, targetMessageId, refresh }) {
+function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId, targetMessageId, refresh, jumpToTarget }) {
     const log = useRef(null);
     const nearBottom = useRef(true);
     const opened = useRef(false);
@@ -182,7 +182,12 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
         if (targetMessageId && scrolledTarget.current !== targetMessageId) {
             const target = Array.from(panel.children).find((row) => row.dataset.messageId === targetMessageId);
             if (target) {
-                panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+                if (jumpToTarget) {
+                    target.scrollIntoView({ block: "center" });
+                    target.focus({ preventScroll: true });
+                } else {
+                    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+                }
                 opened.current = true;
                 scrolledTarget.current = targetMessageId;
                 lastDisplayed.current = latestId;
@@ -202,7 +207,7 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
             panel.scrollTop = panel.scrollHeight;
         }
         lastDisplayed.current = latestId;
-    }, [active, firstUnreadId, latestId, latestIsOwn, ready, targetMessageId]);
+    }, [active, firstUnreadId, latestId, latestIsOwn, ready, targetMessageId, jumpToTarget]);
 
     return (
         <div className="desk-message-log" role="log" aria-label="Project conversation" tabIndex={0} ref={log}
@@ -212,7 +217,8 @@ function DeskMessages({ projectId, messages, user, ready, active, firstUnreadId,
             }}>
             {messages.length ? messages.map((message) => (
                 <div className={`desk-message${sameAccount(message.author, user) ? " desk-message-own" : ""}`}
-                    key={message.id} data-message-id={message.id} data-jump-target={message.id === targetMessageId || undefined}>
+                    key={message.id} data-message-id={message.id} data-jump-target={message.id === targetMessageId || undefined}
+                    tabIndex={jumpToTarget && message.id === targetMessageId ? -1 : undefined}>
                     <div><strong>{sameAccount(message.author, user) ? "You" : message.author.name || message.author.email || "Project member"}</strong><MessageTime value={message.time} /></div>
                     <DeskMessageContent projectId={projectId} message={message} messages={messages} user={user} refresh={refresh} />
                 </div>

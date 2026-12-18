@@ -98,6 +98,46 @@ export default function Layout() {
     const params = new URLSearchParams(search);
     const liveProjectId = inDesk ? params.get("project") : activeBriefId || lastProjectId;
     const fullMessages = inDesk && hash !== "#desk-invite" && (["messages", "direct"].includes(params.get("view")) || hash === "#desk-messages");
+    useEffect(() => {
+        if (!accountId || fullMessages) return;
+        const mobile = window.matchMedia("(max-width: 700px)");
+        let frame;
+        function positionLauncher() {
+            const dock = document.querySelector(".desk-inbox-dock");
+            const launcher = dock?.querySelector(".desk-inbox-launcher-group, .desk-inbox-launcher");
+            if (!dock || !launcher) return;
+            dock.style.removeProperty("--desk-launcher-lift");
+            if (!mobile.matches) return;
+            const rect = launcher.getBoundingClientRect();
+            const overlaps = [...document.querySelectorAll(".brief-export-dock")].map((actions) => actions.getBoundingClientRect())
+                .filter((actions) => actions.width && actions.height && actions.left < rect.right && actions.right > rect.left
+                    && actions.top < rect.bottom + 8 && actions.bottom > rect.top - 8);
+            if (overlaps.length) {
+                const offset = rect.bottom - Math.min(...overlaps.map(({ top }) => top)) + 8;
+                const zoom = rect.height / launcher.offsetHeight || 1;
+                dock.style.setProperty("--desk-launcher-lift", `${Math.max(0, Math.min(offset, rect.top - 8)) / zoom}px`);
+            }
+        }
+        function schedule() {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(positionLauncher);
+        }
+        const content = document.querySelector(".app-content");
+        const observer = new ResizeObserver(schedule);
+        if (content) observer.observe(content);
+        const dock = document.querySelector(".desk-inbox-dock");
+        if (dock) observer.observe(dock);
+        window.addEventListener("scroll", schedule, { capture: true, passive: true });
+        window.addEventListener("resize", schedule);
+        schedule();
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+            window.removeEventListener("scroll", schedule, true);
+            window.removeEventListener("resize", schedule);
+            dock?.style.removeProperty("--desk-launcher-lift");
+        };
+    }, [accountId, fullMessages, pathname, search]);
     const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
     const outletContext = useMemo(() => ({
         recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,

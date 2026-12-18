@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
 import { INTAKE_QUESTION_LIMIT, questionsForIntake } from "./intakePreferences";
@@ -17,7 +17,7 @@ function readAnswers(storageKey) {
     }
 }
 
-export default function ClarificationQuestions({ briefId, exampleStorageKey, items, technicalLevel, originalRequest, priorAnswers, onRevise }) {
+export default function ClarificationQuestions({ briefId, exampleStorageKey, items, technicalLevel, originalRequest, priorAnswers, onRevise, focusedQuestion }) {
     const storageKey = `briefready-clarification-answers-${briefId || exampleStorageKey}`;
     const [answers, setAnswers] = useState(() => readAnswers(storageKey));
     const [drafts, setDrafts] = useState({});
@@ -28,6 +28,7 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
     const [storageError, setStorageError] = useState(false);
     const [revisionError, setRevisionError] = useState("");
     const [revising, setRevising] = useState(false);
+    const focusedField = useRef(null);
 
     const priorQuestionKeys = new Set(priorAnswers.map(({ question }) => questionKey(question)));
     const recordedQuestions = priorAnswers.filter(({ question }) => !REVISION_CONTEXT.has(questionKey(question)));
@@ -39,16 +40,23 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
     const answered = editableQuestions.filter(([key]) => answers[key]);
     const shortlist = unansweredItems.filter((item) => !answers[JSON.stringify([item.question, item.related_topic])]);
     const history = [
-        ...answered,
+        ...answered.filter(([, item]) => item.question !== focusedQuestion),
         ...recordedQuestions.map(({ question, answer }) => [`answered:${questionKey(question)}`, { question, recordedAnswer: answer }]),
     ];
     const generated = new Set(generatedKeys);
-    const visibleQuestions = editableQuestions.filter(([key]) => generated.has(key) && !answers[key]);
+    const visibleQuestions = editableQuestions.filter(([key, item]) =>
+        item.question === focusedQuestion || (generated.has(key) && !answers[key]));
     const nextBatch = editableQuestions.filter(([key]) => !generated.has(key) && !answers[key]).slice(0, QUESTIONS_PER_BATCH);
     const questionCount = editableQuestions.length + recordedQuestions.length;
     const hasChanges = editableQuestions.some(([key]) => (
         drafts[key] !== undefined && drafts[key].trim() !== (answers[key] || "")
     ));
+
+    useEffect(() => {
+        if (!focusedQuestion || !focusedField.current) return;
+        focusedField.current.open = true;
+        focusedField.current.querySelector("textarea")?.focus();
+    }, [focusedQuestion]);
 
     function generateQuestions() {
         if (!nextBatch.length) return;
@@ -94,9 +102,9 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
 
         try {
             setRevising(true);
-            setStatus("Turning your answers into brief instructions…");
+            setStatus(briefId ? "Saving answers to the project…" : "Turning your answers into brief instructions…");
             await onRevise(responses);
-            setStatus("Brief updated in this browser.");
+            setStatus(briefId ? "Answers saved to the project." : "Brief updated in this browser.");
         } catch (error) {
             setStatus("");
             setRevisionError(error.message || "Could not update the brief. Please retry.");
@@ -107,7 +115,8 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
 
     function renderQuestion([key, item]) {
         return (
-            <details className="clarification-field" key={key}>
+            <details className="clarification-field" key={key}
+                ref={item.question === focusedQuestion && item.recordedAnswer === undefined ? focusedField : null}>
                 <summary>
                     <span>{item.question}</span>
                     <span className="clarification-toggle" aria-hidden="true">

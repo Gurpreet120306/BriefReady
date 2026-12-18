@@ -320,11 +320,12 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                     <li key={project.id} data-project-id={project.id}>
                         <ProjectCard project={project} grid={grid} code={makeProjectCode(String(project.id))} copyCode={copyProjectCode} />
                         {!archiveView && <button type="button" className="library-project-pin"
-                            aria-label={`Pin ${project.title || "Untitled project"}`}
-                            aria-pressed={pins.has(String(project.id))}
+                            data-pinned={pins.has(String(project.id))}
+                            aria-label={`${pins.has(String(project.id)) ? "Unpin" : "Pin"} ${project.title || "Untitled project"}`}
                             title={pins.has(String(project.id)) ? "Unpin project" : "Pin project"}
                             onClick={(event) => togglePin(event, project)}>
                             <i className={`bi bi-pin-angle${pins.has(String(project.id)) ? "-fill" : ""}`} aria-hidden="true" />
+                            {pins.has(String(project.id)) && <span>Unpin</span>}
                         </button>}
                         <button type="button" className="library-project-archive"
                             aria-label={`${archiveView ? "Restore" : "Archive"} ${project.title || "Untitled project"}`}
@@ -420,6 +421,10 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                     <i className="bi bi-folder2-open" aria-hidden="true" />
                     <h2>{archiveView && !search ? "No archived projects" : library.projects.length ? "No matching projects" : "No projects yet"}</h2>
                     <p>{archiveView && !search ? "Archived projects can be restored here." : library.projects.length ? "Try another search or status filter." : "Create a brief to start your first project."}</p>
+                    {(search || filter !== "all") && <button className="button button-secondary" type="button" onClick={() => {
+                        setQuery("");
+                        changeFilter(setFilter, "all");
+                    }}>Clear filters</button>}
                     {!archiveView && !library.projects.length && <Link className="library-new" to="/dashboard?new=brief">Create a brief</Link>}
                 </div>
             )}

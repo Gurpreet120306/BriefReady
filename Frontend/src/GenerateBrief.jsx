@@ -1,4 +1,3 @@
-import { saveBriefRevision } from "./briefRevision";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AnimatedBook from "./AnimatedBook";
@@ -6,7 +5,7 @@ import DailyCrossword from "./DailyCrossword";
 import GuidedIntake from "./GuidedIntake";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import { useAuth } from "./authContext";
-import { MAX_REQUEST_LENGTH, requestGeneratedBrief } from "./briefApi";
+import { MAX_REQUEST_LENGTH, requestGeneratedBrief, saveBriefClarifications } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
 import TechnicalityPicker from "./TechnicalityPicker";
@@ -171,16 +170,8 @@ export default function GenerateBrief() {
                             initialBrief={guide.brief}
                             projectRequest={guide.request}
                             technicalLevel={technicalLevel}
-                            onOpenBrief={(brief, responses) => {
-                                if (responses.length) {
-                                    const answers = responses.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n");
-                                    saveBriefRevision(brief.id, {
-                                        request: formatBriefRequest(guide.request, responses, technicalLevel),
-                                        answersText: `Clarifications\n\n${answers}`,
-                                    });
-                                }
-                                openBrief(brief);
-                            }}
+                            onSaveAnswers={saveBriefClarifications}
+                            onOpenBrief={openBrief}
                             onBack={() => {
                                 setGuide(null);
                                 requestAnimationFrame(() => requestField.current?.focus());
@@ -234,7 +225,7 @@ export default function GenerateBrief() {
                                 {pending ? <button type="button" className="button button-secondary" onClick={cancelGeneration}>Cancel generation</button>
                                     : <>
                                         {guestId ? <GuestSignupPrompt title="Unlock guided briefs"
-                                            triggerLabel="Start guided brief" autoOpen={false}>
+                                            triggerLabel="Guided brief · Sign in" autoOpen={false} returnTo="/dashboard?new=brief">
                                             Sign in to use guided briefs. You can still create briefs with Generate now.
                                         </GuestSignupPrompt> : <>
                                             <button type="submit" value="guided" className="button button-primary" aria-describedby="guided-path-help">Start guided brief</button>

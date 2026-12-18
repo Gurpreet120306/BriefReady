@@ -155,8 +155,6 @@ function ProfileDetails({ user, storageKey }) {
         : localProfile;
     const hasBrowserProfile = Boolean(accountId && serverProfile?.version === 0
         && Object.values(localProfile).some(Boolean));
-    const hasEdits = draft !== null || birthDateDraft !== null
-        || differentWhatsApp !== null || hasBrowserProfile;
     const details = { ...saved, ...draft };
     const [savedYear, savedMonth, savedDay] = (details.dateOfBirth || "").split("-").map(Number);
     const birthDate = birthDateDraft ?? {
@@ -171,6 +169,14 @@ function ProfileDetails({ user, storageKey }) {
         setStatus("");
     }
     const showWhatsApp = differentWhatsApp ?? Boolean(details.whatsapp);
+    const birthDateValue = [birthDate.year, birthDate.month, birthDate.day];
+    const editedDate = birthDateValue.some(Boolean)
+        ? birthDateValue.map((part) => String(part).padStart(2, "0")).join("-") : "";
+    const hasEdits = hasBrowserProfile || (birthDateDraft !== null && editedDate !== (saved.dateOfBirth || ""))
+        || (showWhatsApp ? details.whatsapp.trim() : "") !== (saved.whatsapp || "").trim()
+        || (showWhatsApp && !details.whatsapp.trim() && differentWhatsApp === true)
+        || Object.entries(draft ?? {}).some(([field, value]) =>
+            field !== "whatsapp" && value.trim() !== (saved[field] || "").trim());
     const name = details.displayName || user?.name || "Guest profile";
 
     function clearFieldError(field) {

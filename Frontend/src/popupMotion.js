@@ -42,7 +42,12 @@ export function closePopup(popup) {
 
     function finish() {
         if (isOpen(popup)) {
-            if (popup instanceof HTMLDialogElement) popup.close();
+            if (popup instanceof HTMLDialogElement) {
+                popup.close();
+                if (motion?.trigger?.isConnected && (document.activeElement === document.body || popup.contains(document.activeElement))) {
+                    motion.trigger.focus({ preventScroll: true });
+                }
+            }
             else popup.hidePopover();
         }
         motions.delete(popup);

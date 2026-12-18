@@ -8,6 +8,12 @@ export function questionKey(question) {
     return question.trim().replace(/\s+/g, " ").replace(/[?!.]+$/, "").toLowerCase();
 }
 
+export function mergeClarifications(...lists) {
+    return [...new Map(lists.flat().filter(({ question, answer }) =>
+        answer.trim() && !["requested brief changes", "current project brief"].includes(questionKey(question))
+    ).map((row) => [questionKey(row.question), row])).values()];
+}
+
 export function formatBriefRequest(originalRequest, answers, technicalLevel) {
     const experience = Object.hasOwn(technicalExperience, technicalLevel) ? technicalExperience[technicalLevel] : null;
     const entries = experience ? [{

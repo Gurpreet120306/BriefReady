@@ -20,18 +20,23 @@ export function generateProjectDocument(type, brief, originalRequest, answers, s
         ...deliverables.filter(({ status }) => status === "confirmed").map(({ title }) => title),
     ].filter(Boolean))];
     const suggested = deliverables.filter(({ status }) => status !== "confirmed").map(({ title }) => title);
+    const proposals = [...new Set([...suggested, ...(brief.recommended_ideas || []).map(({ title }) => title)])];
     const decisions = openDecisions(brief);
+    const proposedTerms = "Any unconfirmed project payment terms and meeting schedules are proposed and require agreement.";
 
     const sections = type === "srs" ? [
         ["Purpose and scope", originalRequest || "No original request was saved."],
         ["Confirmed requirements", confirmed.map((requirement, index) => `REQ-${String(index + 1).padStart(2, "0")}: ${requirement}`)],
-        ["Proposed scope", suggested],
+        ["Proposed scope", proposals],
+        ["Proposed terms and meetings", proposedTerms],
         ["Answered clarifications", clarificationText(answers)],
         ["Open decisions", decisions],
     ] : [
+        ["Client request", originalRequest || "No original request was saved."],
         ["Project summary", summary || originalRequest || "No project summary was saved."],
         ["Confirmed scope", confirmed],
-        ["Suggested deliverables", suggested],
+        ["Proposed scope", proposals],
+        ["Proposed terms and meetings", proposedTerms],
         ["Answered clarifications", clarificationText(answers)],
         ["Open decisions", decisions],
     ];
@@ -41,6 +46,7 @@ export function generateProjectDocument(type, brief, originalRequest, answers, s
     const label = type === "srs" ? "Software Requirements Specification" : "Project brief";
     const slug = (brief.title || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
     const title = brief.title || "Project";
+    if (brief.version) sections.unshift(["Brief revision", String(brief.version)]);
     const content = [`# ${title}`, label, ...sections.map(([heading, body]) => (
         `## ${heading}\n\n${Array.isArray(body) ? items(body) : body}`
     ))].join("\n\n");

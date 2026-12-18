@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 from fastapi import HTTPException
-from app.workspace import state, snapshot, reconcile, commit, agreed_changes
+from app.workspace import state, snapshot, reconcile, commit, agreed_changes, saved_clarifications
 
 from app.database import briefs_collection
 from app.schemas.brief import BriefContent, BriefResponse, Deliverable, ProjectPage, ProjectSummary
@@ -16,6 +16,7 @@ def serialize_brief(document: dict, professional_draft: str = "") -> BriefRespon
     document = document.copy()
     document["id"] = str(document.pop("_id"))
     document["agreed_changes"] = agreed_changes(document)
+    document["clarifications"] = saved_clarifications(document)
     cards = json.loads(state(document)["ui"].get("board", "{}")).get("cards", {})
     document["delivery_stages"] = {
         key: card["stage"] for key, card in cards.items()
@@ -36,6 +37,7 @@ async def create_project_indexes() -> None:
     ])
     await briefs_collection.create_index("workspace.invites.email", sparse=True)
     await briefs_collection.create_index("workspace.invites.username", sparse=True)
+    await briefs_collection.create_index("workspace.invites.hash", unique=True, sparse=True)
 
 
 async def create_brief(
