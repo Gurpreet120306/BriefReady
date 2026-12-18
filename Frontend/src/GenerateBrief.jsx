@@ -2,6 +2,7 @@ import { saveBriefRevision } from "./briefRevision";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AnimatedBook from "./AnimatedBook";
+import DailyCrossword from "./DailyCrossword";
 import GuidedIntake from "./GuidedIntake";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import { useAuth } from "./authContext";
@@ -19,6 +20,7 @@ export default function GenerateBrief() {
     const navigate = useNavigate();
     const { user } = useAuth();
     const guestId = user?.is_guest ? user.id : null;
+    const [crosswordOrigin, setCrosswordOrigin] = useState(null);
     const [projectRequest, setProjectRequest] = useState("");
     const [selectedTechnicalLevel, setSelectedTechnicalLevel] = useState("");
     const technicalLevel = selectedTechnicalLevel || "nontechnical";
@@ -188,7 +190,7 @@ export default function GenerateBrief() {
                 </div>
             </div> : <div className="new-brief-main">
                 <header className="new-brief-heading">
-                    <AnimatedBook ref={book} composerActive={composerHovered || composerFocused} locked={pending} />
+                    <AnimatedBook ref={book} composerActive={composerHovered || composerFocused} locked={pending} onUnlock={setCrosswordOrigin} />
                     <h1>What are we building today?</h1>
                     <p className="new-brief-intro">Turn your idea into a clear project brief.</p>
                 </header>
@@ -273,6 +275,7 @@ export default function GenerateBrief() {
                     <p className="new-brief-footnote">Remove sensitive details before submitting.</p>
                 </form>
             </div>}
+            {crosswordOrigin && <DailyCrossword origin={crosswordOrigin} onClose={() => setCrosswordOrigin(null)} />}
         </div>
     );
 }

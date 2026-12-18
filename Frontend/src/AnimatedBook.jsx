@@ -65,7 +65,7 @@ function TurningPage({ direction = "left", duration, delay, pages, shuffle = fal
     </g>;
 }
 
-export default function AnimatedBook({ ref, composerActive, locked, timing = defaultTiming, zone = .18 }) {
+export default function AnimatedBook({ ref, composerActive, locked, onUnlock, timing = defaultTiming, zone = .18 }) {
     const [iconOpen, setIconOpen] = useState(false);
     const [clickedOpen, setClickedOpen] = useState(false);
     const [centered, setCentered] = useState(false);
@@ -76,6 +76,7 @@ export default function AnimatedBook({ ref, composerActive, locked, timing = def
     const queuedTurn = useRef(null);
     const gesture = useRef(null);
     const nextTurn = useRef(0);
+    const bookClicks = useRef(0);
     const openingTime = timing.opening ?? defaultTiming.opening;
     const open = !locked && (composerActive || iconOpen || clickedOpen || Boolean(turn));
 
@@ -167,8 +168,13 @@ export default function AnimatedBook({ ref, composerActive, locked, timing = def
         } else turnPages(direction);
     }
 
-    function clickBook() {
+    function clickBook(event) {
         if (locked) return;
+        if (onUnlock && ++bookClicks.current === 5) {
+            bookClicks.current = 0;
+            onUnlock(event.currentTarget);
+            return;
+        }
         setClickedOpen(true);
         if (open) setLinePulse((current) => current + 1);
     }
