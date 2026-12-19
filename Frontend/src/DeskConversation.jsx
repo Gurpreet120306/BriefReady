@@ -117,8 +117,8 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
                     setMention(null);
                 }
             }} aria-describedby="desk-mention-hint"
-                placeholder="Write an update or type @ to mention someone…" rows={3} maxLength={attachment ? 9000 : 10000} disabled={!canSend || pending} data-enter-newline />
-            <span id="desk-mention-hint" className="visually-hidden">Type @ to mention a teammate. Press Down Arrow to access suggestions.</span>
+                placeholder="Write an update or type @ to mention someone…" rows={3} maxLength={attachment ? 9000 : 10000} disabled={!canSend || pending} enterKeyHint="send" />
+            <span id="desk-mention-hint" className="visually-hidden">Enter sends. Shift+Enter adds a new line. Type @ and press Down Arrow to choose a teammate.</span>
             {suggestions.length > 0 && <div ref={mentionOptions} className="desk-mention-options" role="group" aria-label="Mention a teammate"
                 onKeyDown={(event) => {
                     if (event.key !== "Escape") return;

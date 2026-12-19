@@ -1,6 +1,8 @@
 import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { deskRequest } from "./deskApi";
+import { useConversationUnread } from "./deskUnread";
+import { directReceiptMessage } from "./useMessagingInbox";
 import { MemberAvatar, MessageTime, Status } from "./DeskPeople";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import "./DirectMessaging.css";
@@ -37,24 +39,25 @@ function mergeMessages(existing, incoming) {
         || a.id.localeCompare(b.id));
 }
 
-export default function DirectMessaging({ user, peerId, onBack, onOpenPeer, selectedPeerId, inboxNavigation, docked = false, active = true }) {
+export default function DirectMessaging({ user, peerId, selectedContact, onBack, onOpenPeer, selectedPeerId, inboxNavigation, docked = false, active = true }) {
     if (user.is_guest) {
         return <GuestSignupPrompt title="Sign in to use direct messages">
             Sign in to message developers.
         </GuestSignupPrompt>;
     }
+    const peer = { ...selectedContact, id: peerId };
     if (!docked) {
         return <div className="message-workspace message-workspace-direct" data-thread={Boolean(peerId)}>
             <DirectInbox user={user} onOpenPeer={onOpenPeer} selectedId={peerId} inboxNavigation={inboxNavigation} />
             {peerId && inboxNavigation && <div className="message-mobile-tabs">{inboxNavigation}</div>}
-            {peerId ? <DirectThread key={peerId} peer={{ id: peerId }} user={user} onBack={onBack} active={active} />
+            {peerId ? <DirectThread key={peerId} peer={peer} user={user} onBack={onBack} active={active} />
                 : <div className="message-workspace-empty"><i className="bi bi-chat-dots" aria-hidden="true" />
                     <h3>Choose a conversation</h3><p>Open a chat or find someone by username.</p>
                 </div>}
         </div>;
     }
     if (peerId) {
-        return <DirectThread key={peerId} peer={{ id: peerId }} user={user} onBack={onBack} docked={docked} active={active} />;
+        return <DirectThread key={peerId} peer={peer} user={user} onBack={onBack} docked={docked} active={active} />;
     }
     return <DirectInbox user={user} onOpenPeer={onOpenPeer} docked={docked} selectedId={selectedPeerId} />;
 }
@@ -114,13 +117,12 @@ function DirectInbox({ user, onOpenPeer, docked, selectedId, inboxNavigation }) 
     return <div className={docked ? "direct-messages direct-inbox-docked" : "direct-messages message-inbox"}>
         {!docked && (inboxNavigation || <h3 className="message-pane-title">Inbox</h3>)}
         <div className={docked ? "direct-inbox-tools" : undefined}>
-            <form className={docked ? "desk-compose direct-search-form" : "desk-compose message-recipient-form"}
-                onSubmit={findRecipient}>
-                <label htmlFor={recipientId} className="visually-hidden">
-                    {docked ? `Search ${targetRole} by username` : `Message a ${targetRole}`}
-                </label>
-                <input id={recipientId} value={handle}
-                    placeholder={docked ? `${targetRole === "client" ? "Client" : "Developer"} @username` : "@username"}
+            <form className={docked ? "desk-compose direct-search-form" : "workspace-search-field message-recipient-form"}
+                role="search" aria-label="Find a contact" onSubmit={findRecipient}>
+                <label htmlFor={recipientId} className="visually-hidden">Search {targetRole} by username</label>
+                {!docked && <i className="bi bi-search" aria-hidden="true" />}
+                <input id={recipientId} value={handle} type={docked ? "text" : "search"}
+                    placeholder={docked ? `${targetRole === "client" ? "Client" : "Developer"} @username` : "Search by username"}
                     maxLength={31} required autoComplete="off" autoCapitalize="none" spellCheck={false}
                     disabled={lookingUp} onChange={(event) => {
                         setHandle(event.target.value);
@@ -231,7 +233,12 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
         }
     }
 
-    const contact = latest?.peer ?? peer;
+    useConversationUnread(`direct:${peer.id}`, user, history.map(directReceiptMessage), active);
+    const contact = {
+        ...peer,
+        ...Object.fromEntries(Object.entries(latest?.peer ?? {}).filter(([, value]) => value != null && value !== "")),
+    };
+    const phone = contact.phone || contact.phone_number || contact.mobile;
 
     return <><div className={docked ? "direct-messages direct-thread-docked" : "direct-messages message-thread"}>
         {onBack && <div className={docked ? "brief-actions" : "message-back"}>
@@ -265,7 +272,7 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
         <form className="desk-compose" onSubmit={send}>
             <label htmlFor={messageField}>Message</label>
             <textarea id={messageField} value={draft} maxLength={4000} rows={3} disabled={sending || !latest}
-                placeholder="Write a message…" data-enter-newline onChange={(event) => {
+                placeholder="Write a message…" enterKeyHint="send" onChange={(event) => {
                     request.current = null;
                     setDraft(event.target.value);
                 }} />
@@ -281,8 +288,14 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
             <strong>{contact.name || "BriefReady member"}</strong>
             {contact.username && <span>@{contact.username}</span>}
         </div>
-        {typeof contact.online === "boolean" && <Status status={contact.online ? "online" : "offline"} />}
-        {contact.role && <p className="message-contact-role">{contact.role}</p>}
+        <dl className="message-contact-details">
+            {contact.email && <div><dt>Email</dt><dd><a href={`mailto:${contact.email}`}>{contact.email}</a></dd></div>}
+            {phone && <div><dt>Phone</dt><dd>{phone}</dd></div>}
+            {contact.role && <div><dt>Role</dt><dd className="message-contact-role">{contact.role}</dd></div>}
+            {typeof contact.online === "boolean" && <div><dt>Availability</dt>
+                <dd><Status status={contact.online ? "online" : "offline"} /></dd>
+            </div>}
+        </dl>
     </aside>}
     </>;
 }

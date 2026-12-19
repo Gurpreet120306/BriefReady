@@ -8,7 +8,7 @@ import LoadingBook from "../LoadingBook";
 import { useWorkspaceBriefIntent } from "../useWorkspaceBriefIntent";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle, activeBriefId, lastProjectId, newBriefOpen }) {
+export default function Sidebar({ collapsed, onToggle, activeBriefId, lastProjectId, newBriefOpen, unreadMessages }) {
     const { user } = useAuth();
     const sidebar = useRef(null);
     const previousPositions = useRef(null);
@@ -75,9 +75,12 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, lastProjec
                     >
                         <i className="bi bi-people" aria-hidden="true" /><span>Desk</span>
                     </NavLink>
-                    {user && <NavLink to="/messages" aria-label="Messages"
-                        className={({ isActive }) => "sidebar-link" + (isActive ? " active" : "")}>
+                    {user && <NavLink to="/messages" aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : "Messages"}
+                        className={({ isActive }) => `sidebar-link sidebar-messages-link${isActive ? " active" : ""}`}>
                         <i className="bi bi-chat-left-text" aria-hidden="true" /><span>Messages</span>
+                        {unreadMessages > 0 && <small className="sidebar-message-count" aria-hidden="true">
+                            {unreadMessages > 99 ? "99+" : unreadMessages}
+                        </small>}
                     </NavLink>}
                     {user && (
                         <NavLink

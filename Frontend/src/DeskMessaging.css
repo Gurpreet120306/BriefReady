@@ -16,8 +16,8 @@
 
 @media (max-width: 700px) {
     .desk-inbox-dock {
-        --inbox-reserved: var(--workspace-bottom-nav);
-        --inbox-bottom: calc(var(--inbox-reserved) + var(--inbox-gutter));
+        --inbox-reserved: calc(var(--workspace-top-nav) + var(--workspace-bottom-nav));
+        --inbox-bottom: calc(var(--workspace-bottom-nav) + var(--inbox-gutter));
     }
 }
 

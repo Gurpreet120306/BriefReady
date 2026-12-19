@@ -139,8 +139,6 @@
 .desk-proposal-list { display: grid; gap: 8px; padding: 0; list-style: none; }
 .desk-proposal-list > li { display: grid; gap: 6px; padding: 10px; background: var(--paper); border-radius: var(--control-radius); }
 
-#desk-invite { scroll-margin-block: 80px; }
-.desk-invite input[aria-invalid="true"] { border-color: var(--red); }
 .desk-invite-error { margin: 0; color: var(--red); font-size: .85rem; }
 
 
@@ -272,3 +270,54 @@
 .desk-invite-heading h2 { margin: 0; font-size: clamp(1.32rem, 3.4vw, 1.8rem); }
 .desk-invite-heading .desk-invitations { margin: 0; }
 .desk-invite-client .desk-invite { margin-block-start: 10px; }
+
+.desk-view-toolbar:has(.desk-developer-invite) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px 14px;
+}
+.desk-developer-invite {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    flex: 1 1 17rem;
+    max-inline-size: 24rem;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+}
+.desk-developer-invite .workspace-search-field { align-self: stretch; }
+.desk-developer-invite .workspace-search-field:has([aria-invalid="true"]) { border-color: var(--red); }
+.desk-developer-invite .button { min-block-size: 44px; }
+.desk-developer-invite .desk-invite-error { grid-column: 1 / -1; }
+.desk-developer-list {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.desk-developer-list > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--field);
+}
+.desk-developer-identity { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.desk-developer-identity small { color: var(--muted); }
+.desk-developer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.desk-developer-actions .button { gap: 6px; min-block-size: 40px; }
+.desk-developer-actions > .desk-developer-chat { display: none; }
+.desk-panel-body > .desk-developer-empty { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 700px) {
+    .desk-page .desk-view-toolbar:has(.desk-developer-invite) { display: grid; }
+    .desk-developer-invite { max-inline-size: none; margin: 0; }
+    .desk-developer-list > li { grid-template-columns: auto minmax(0, 1fr); }
+    .desk-developer-actions { grid-column: 2; }
+    .desk-developer-actions > .desk-developer-chat { display: inline-flex; min-block-size: 44px; }
+    .desk-developer-actions > .desk-developer-chat-page { display: none; }
+}

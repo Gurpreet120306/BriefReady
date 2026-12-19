@@ -188,7 +188,19 @@
 
 .home-demo-heading p { margin: 10px 0 0; color: var(--muted); }
 .home-intro-copy:has(.home-example-picker[data-open="true"]) { position: relative; z-index: 9; }
-.home-intro-copy .home-example-picker { margin-top: 20px; }
+.home-example-rotation {
+    width: min(100%, 23rem);
+    margin-block-start: 20px;
+}
+.home-example-rotation .home-example-picker { width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+    .home-example-change { animation: home-example-enter 340ms cubic-bezier(.2, .75, .25, 1) both; }
+    .home-document-heading .home-example-change { display: inline-block; }
+}
+@keyframes home-example-enter {
+    from { opacity: .2; translate: 0 5px; }
+    to { opacity: 1; translate: 0 0; }
+}
 
 .home-source-mark { color: var(--red); }
 .briefready-home [data-brief-source] { scroll-margin-top: 108px; }

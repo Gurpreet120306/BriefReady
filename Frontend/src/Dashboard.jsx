@@ -22,7 +22,7 @@ import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import { deskRequest } from "./deskApi";
 import RequireSession from "./RequireSession";
 import { mergeClarifications, questionKey, splitBriefRequest } from "./briefClarifications";
-import { briefReadiness } from "./briefReadiness";
+import { briefReadiness, readinessBenchmark } from "./briefReadiness";
 import { useBriefId } from "./briefHistory";
 import { exampleBriefs } from "./exampleBriefs";
 import "./Dashboard.css";
@@ -499,7 +499,9 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const newSuggestions = recommendations.filter(([key]) => !scopeTitles.has(key) && available("Add", key)).map(([, { title }]) => title);
     const removable = scopeItems.filter(title => available("Remove", title));
     const editable = removable.filter(title => available("Edit", title));
-    const { confirmedCount, missingCount, unclearCount, score: readiness } = briefReadiness(data);
+    const { missingCount, unclearCount } = briefReadiness(data);
+    const { score: readiness, components: readinessComponents } = readinessBenchmark(data, priorAnswers, originalRequest);
+    const readinessLabel = readiness.toLocaleString();
     const openCount = missingCount + unclearCount;
     const decisionSummary = openCount
         ? `${missingCount} missing · ${unclearCount} unclear`
@@ -1006,13 +1008,21 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 icon="bi-bar-chart"
                 expanded={expandedTile === "readiness"}
                 onToggle={toggleOverviewTile}
-                accessibleLabel={`Readiness score, ${readiness}% scope confirmed`}
-                detail={`${readiness}% scope confirmed`}
+                accessibleLabel={`Readiness score, ${readinessLabel} benchmark points`}
+                detail="Benchmark points"
                 panel={(
                     <div className="dash-card dashboard-readiness-panel">
-                        <p className="dashboard-readiness-explanation">
-                            The score compares confirmed requirements with all recorded requirements, missing details, and unclear wording.
-                        </p>
+                        <section aria-labelledby="dashboard-readiness-components">
+                            <h3 id="dashboard-readiness-components">Benchmark points by component</h3>
+                            <p className="dashboard-readiness-explanation">
+                                Earn points by confirming scope, resolving decisions, and answering client questions.
+                            </p>
+                            <dl className="dashboard-readiness-breakdown" aria-labelledby="dashboard-readiness-components">
+                                {readinessComponents.map(({ label, points }) => (
+                                    <div key={label}><dt>{label}</dt><dd>{points.toLocaleString()}</dd></div>
+                                ))}
+                            </dl>
+                        </section>
                         <section aria-labelledby="dashboard-readiness-areas">
                             <h3 id="dashboard-readiness-areas">Confirmed scope by area</h3>
                             <ul className="dashboard-readiness-areas">
@@ -1030,32 +1040,18 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                                 ))}
                             </ul>
                         </section>
-                        <dl className="dashboard-readiness-breakdown">
-                            <div><dt>Confirmed requirements</dt><dd>{confirmedCount}</dd></div>
-                            <div><dt>Missing details</dt><dd>{missingCount}</dd></div>
-                            <div><dt>Unclear wording</dt><dd>{unclearCount}</dd></div>
-                        </dl>
-                        {openCount > 0 && <ul aria-label="Readiness gaps">
-                            {[...(data.missing_decisions || []), ...(data.unclear_wording || [])].map((gap, index) => (
-                                <li key={index}>{gap.topic ?? gap.quote} · {decisionAction(gap)}</li>
-                            ))}
-                        </ul>}
+                        {openCount > 0 && <section aria-labelledby="dashboard-readiness-gaps">
+                            <h3 id="dashboard-readiness-gaps">Readiness gaps</h3>
+                            <ul className="dashboard-readiness-gaps">
+                                {[...(data.missing_decisions || []), ...(data.unclear_wording || [])].map((gap, index) => (
+                                    <li key={index}>{gap.topic ?? gap.quote} · {decisionAction(gap)}</li>
+                                ))}
+                            </ul>
+                        </section>}
                     </div>
                 )}
             >
-                {expandedTile === "readiness" ? (
-                    <span className="dashboard-readiness-overall" aria-hidden="true">
-                        <span className="dashboard-readiness-track">
-                            <span style={{ width: `${readiness}%` }} />
-                        </span>
-                        <strong>{readiness}%</strong>
-                    </span>
-                ) : (
-                    <span className="dashboard-readiness-ring"
-                        style={{ "--brief-readiness-value": `${readiness}%` }} aria-hidden="true">
-                        {readiness}%
-                    </span>
-                )}
+                <strong className="dashboard-readiness-points" aria-hidden="true">{readinessLabel}</strong>
             </OverviewTile>
         ),
     };

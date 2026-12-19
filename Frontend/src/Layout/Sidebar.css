@@ -72,3 +72,30 @@
     .sidebar-link { font-size: .75rem; gap: 4px; padding-inline: 6px; }
     .app-sidebar .sidebar-brand { font-size: 1.15rem; }
 }
+
+.sidebar-messages-link { position: relative; }
+.sidebar-message-count {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-inline-size: 1.25rem;
+    min-block-size: 1.25rem;
+    margin-inline-start: auto;
+    padding-inline: .25rem;
+    border-radius: 999px;
+    background: var(--rose);
+    color: var(--red);
+    font: 700 .65rem/1 var(--body-font);
+}
+.left-sidebar-collapsed .sidebar-message-count {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+}
+@media (max-width: 700px) {
+    .sidebar-message-count {
+        position: absolute;
+        inset-block-start: 2px;
+        inset-inline-end: 2px;
+    }
+}

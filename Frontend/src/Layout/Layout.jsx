@@ -4,6 +4,7 @@ import { useAuth } from "../authContext";
 import { getBriefHistoryKey, readBriefHistory, useBriefId } from "../briefHistory";
 import { createPortal } from "react-dom";
 import DeskMessaging from "../DeskMessaging";
+import { useMessagingInbox } from "../useMessagingInbox";
 import GuestSignupPrompt from "../GuestSignupPrompt";
 import DeskOnlineNotice from "../DeskOnlineNotice";
 import { useAvailability } from "../availabilityPreference";
@@ -17,6 +18,10 @@ import "./Layout.css";
 export default function Layout() {
     const { pathname, search } = useLocation();
     const newBriefMain = useRef(null);
+    const messagingPopup = useRef(null);
+    const openDirectChat = useCallback((peer, trigger) => {
+        messagingPopup.current?.openDirectChat(peer, trigger);
+    }, []);
     const newBriefOpen = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
 
     useLayoutEffect(() => {
@@ -143,9 +148,11 @@ export default function Layout() {
         };
     }, [accountId, fullMessages, pathname, search]);
     const liveDesk = useDeskLive(!newBriefOpen && (inDesk || (fullMessages && params.get("view") !== "direct") || (!fullMessages && user?.role === "developer")) ? liveProjectId : null, accountId);
+    const messagingInbox = useMessagingInbox(user, liveDesk);
+    const { total: unreadProjects, directUnread: unreadDirect } = messagingInbox;
     const outletContext = useMemo(() => ({
-        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
-    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk]);
+        recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk, unreadProjects, unreadDirect, openDirectChat,
+    }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk, unreadProjects, unreadDirect, openDirectChat]);
 
     return (
         <div className={`app-shell${leftCollapsed ? " left-sidebar-collapsed" : ""}`}>
@@ -155,6 +162,7 @@ export default function Layout() {
                 activeBriefId={activeBriefId}
                 lastProjectId={lastProjectId}
                 newBriefOpen={newBriefOpen}
+                unreadMessages={unreadProjects + unreadDirect}
             />
             <div className="app-content">
                 {showOnlineNotices && !newBriefOpen && user?.role === "developer" && liveProjectId && (
@@ -174,7 +182,8 @@ export default function Layout() {
                         triggerContent={<><i className="bi bi-chat-left-text" aria-hidden="true" /> Messages</>}>
                         Sign in to message developers and collaborate on your projects.
                     </GuestSignupPrompt>
-                </aside> : <DeskMessaging key={accountId} user={user} liveDesk={liveDesk} />,
+                </aside> : <DeskMessaging key={accountId} user={user} liveDesk={liveDesk}
+                    inbox={messagingInbox} popupRef={messagingPopup} />,
                 document.body,
             )}
         </div>

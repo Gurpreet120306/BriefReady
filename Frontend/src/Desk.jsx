@@ -393,6 +393,7 @@ function ScopeDeliverableSuggestions({ brief, pending, onAdd }) {
 }
 
 function DeskProject({ projectId, user, view, reviewId, deliverableId, recentProjects, liveDesk, invitations }) {
+    const { openDirectChat } = useOutletContext();
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
@@ -403,7 +404,8 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
     function returnToViews() {
         if (!window.matchMedia("(max-width: 700px)").matches) return;
         const marker = viewStart.current;
-        if (marker?.getBoundingClientRect().top < 0) {
+        const headerBottom = document.querySelector(".app-sidebar")?.getBoundingClientRect().bottom ?? 0;
+        if (marker?.getBoundingClientRect().top < headerBottom) {
             requestAnimationFrame(() => marker.scrollIntoView({ block: "start" }));
         }
     }
@@ -543,6 +545,7 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
         }, "Progress updated.");
     }
 
+    const canShowDeveloperInvite = view === "developers" && !isCollaborator && (user.role === "client" || user.is_guest);
     const canInviteClient = view === "developers" && user.role === "developer" && workspace?.owner === actor;
     const waitingForInviteLayout = view === "developers" && user.role === "developer" && !workspace && !sharedError;
 
@@ -574,6 +577,27 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
                         </Link>
                     ))}
                 </nav>
+                {canShowDeveloperInvite && (user.is_guest ? <GuestSignupPrompt title="Sign in to invite developers"
+                    autoOpen={false} triggerLabel="Invite a developer">
+                    Sign in to invite developers to this project.
+                </GuestSignupPrompt> : <form className="desk-developer-invite" role="search"
+                    aria-label="Find a developer to invite" onSubmit={inviteDeveloper}>
+                    <label className="workspace-search-field" htmlFor="desk-invite">
+                        <Icon name="search" />
+                        <span className="visually-hidden">Invite a developer by email or username</span>
+                        <input id="desk-invite" type="text" value={invite} inputMode="search"
+                            autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={254}
+                            placeholder="Email address or username" required disabled={!canPost || pending === "invite"}
+                            aria-invalid={inviteError ? true : undefined}
+                            aria-describedby={inviteError ? "desk-invite-error" : undefined}
+                            onChange={(event) => {
+                                setInvite(event.target.value);
+                                setInviteError("");
+                            }} />
+                    </label>
+                    <button className="button button-secondary" disabled={!canPost || Boolean(pending)} type="submit">Invite</button>
+                    {inviteError && <p id="desk-invite-error" className="desk-invite-error" role="alert">{inviteError}</p>}
+                </form>)}
             </div>
             {!canInviteClient && !waitingForInviteLayout && invitations}
             {error && <p className="desk-error" role="alert">{error}</p>}
@@ -585,61 +609,55 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
                         <h2 id="desk-connected-developers">Connected developers</h2>
                         {!workspace && !sharedError && <LoadingBook>Loading developers…</LoadingBook>}
                         {workspace && (workspace.developers.length ? (
-                            <ul className="desk-rows">
+                            <ul className="desk-developer-list">
                                 {workspace.developers.map((developer) => (
                                     <li key={developer.id || developer.username || developer.name}>
                                         <MemberAvatar member={developer} />
-                                        <div>
+                                        <div className="desk-developer-identity">
                                             <strong>{developer.name || developer.username || "Developer"}</strong>
                                             {developer.username && <small>@{developer.username}</small>}
+                                        </div>
+                                        <div className="desk-developer-actions">
+                                            <Status status={availabilityFor(messages, developer, now)} />
                                             {developer.id && (user.is_guest ? <GuestSignupPrompt
                                                 title="Sign in to message developers" autoOpen={false}
                                                 triggerLabel={`Message ${developer.name || developer.username || "developer"}`}
                                                 triggerContent="Message" triggerClassName="button button-secondary">
                                                 Sign in to message this developer.
                                             </GuestSignupPrompt> :
-                                                <Link className="button button-secondary"
-                                                    aria-label={`Message ${developer.name || developer.username || "developer"}`}
-                                                    to={`/messages?project=${encodeURIComponent(projectId)}&view=direct&peer=${encodeURIComponent(developer.id)}`}>
-                                                    Message
-                                                </Link>
+                                                <>
+                                                    <button type="button" className="button button-secondary desk-developer-chat"
+                                                        aria-label={`Message ${developer.name || developer.username || "developer"}`}
+                                                        onClick={(event) => openDirectChat(developer, event.currentTarget)}>
+                                                        <Icon name="chat-left-text" />
+                                                        Message
+                                                    </button>
+                                                    <Link className="button button-secondary desk-developer-chat-page"
+                                                        aria-label={`Message ${developer.name || developer.username || "developer"}`}
+                                                        to={`/messages?project=${encodeURIComponent(projectId)}&view=direct&peer=${encodeURIComponent(developer.id)}`}
+                                                        state={{ messageContact: developer }}>
+                                                        <Icon name="chat-left-text" />
+                                                        Message
+                                                    </Link>
+                                                </>
                                             )}
                                         </div>
-                                        <Status status={availabilityFor(messages, developer, now)} />
                                     </li>
                                 ))}
                             </ul>
-                        ) : <p className="desk-empty">No developers have joined this project yet.</p>)}
+                        ) : <p className="desk-developer-empty">
+                            <span className="desk-avatar"><Icon name="people" /></span>
+                            <span>No developers have joined this project yet.</span>
+                        </p>)}
                     </div>
                 </section>
             </div>}
             {canInviteClient && <ProjectInvitation
                 role={user.role} actions={invitations} disabled={!canPost || Boolean(pending)}
                 invite={(email, onSuccess) => post("invite", { action: "invite", invite_email: email || null }, onSuccess, "Invitation ready to share.")} />}
-            {view === "developers" && !isCollaborator && (user.role === "client" || user.is_guest) && <div className="desk-layout">
-                <section className="desk-panel-body" aria-label="Project invitations">
-                    {user.is_guest && <GuestSignupPrompt title="Sign in to invite developers"
-                        autoOpen={false} triggerLabel="Invite a developer">
-                        Sign in to invite developers to this project.
-                    </GuestSignupPrompt>}
-                    {user.role === "client" && !user.is_guest && <form className="desk-invite" onSubmit={inviteDeveloper}>
-                        <label htmlFor="desk-invite">Invite a developer by email or username</label>
-                        <div>
-                            <input id="desk-invite" type="text" value={invite}
-                                autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={254}
-                                placeholder="Email address or username" required disabled={!canPost || pending === "invite"}
-                                aria-invalid={inviteError ? true : undefined}
-                                aria-describedby={inviteError ? "desk-invite-error" : undefined}
-                                onChange={(event) => {
-                                    setInvite(event.target.value);
-                                    setInviteError("");
-                                }} />
-                            <button className="button button-secondary" disabled={!canPost || Boolean(pending)} type="submit">Invite</button>
-                        </div>
-                        {inviteError && <p id="desk-invite-error" className="desk-invite-error" role="alert">{inviteError}</p>}
-                    </form>}
-                    {developerInviteCode && <InvitationDetails key={developerInviteCode} code={developerInviteCode} />}
-
+            {canShowDeveloperInvite && developerInviteCode && <div className="desk-layout">
+                <section aria-label="Project invitation">
+                    <InvitationDetails key={developerInviteCode} code={developerInviteCode} />
                 </section>
             </div>}
             {view === "history" && <div className="desk-layout">

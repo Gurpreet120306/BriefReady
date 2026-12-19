@@ -55,6 +55,33 @@ function Icon({ name }) {
 }
 
 function HomeHero({ example, onExampleChange, collected }) {
+    const chooser = useRef(null);
+
+    useEffect(() => {
+        if (exampleBriefs.length < 2) return;
+        const picker = chooser.current;
+        const canHover = window.matchMedia("(hover: hover)");
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let timer;
+        const observer = new IntersectionObserver(([entry]) => {
+            window.clearInterval(timer);
+            if (!entry.isIntersecting) return;
+            timer = window.setInterval(() => {
+                if (document.hidden || reduceMotion.matches || picker.matches(":focus-within") || picker.querySelector('[data-open="true"]')
+                    || (canHover.matches && picker.matches(":hover"))) return;
+                onExampleChange((current) => {
+                    const index = exampleBriefs.findIndex(({ slug }) => slug === current);
+                    return exampleBriefs[(index + 1) % exampleBriefs.length].slug;
+                });
+            }, 8000);
+        }, { threshold: 0.25 });
+        observer.observe(picker);
+        return () => {
+            observer.disconnect();
+            window.clearInterval(timer);
+        };
+    }, [onExampleChange]);
+
     return (
         <section className="home-intro">
             <div className="home-intro-inner">
@@ -63,14 +90,16 @@ function HomeHero({ example, onExampleChange, collected }) {
                     <p>Turn a client request into a project brief. See what’s confirmed and what you still need to ask.</p>
                     <div className="hero-actions">
                         <Link to="/dashboard?new=brief" className="hero-button hero-button-primary">Generate a brief <Icon name="arrow-right" /></Link>
-                        <Link to="/projects" className="hero-button hero-button-outline">Your projects <Icon name="arrow-up-right" /></Link>
+                        <Link to="/projects" className="hero-button hero-button-outline">My projects <Icon name="arrow-up-right" /></Link>
                     </div>
-                    <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} />
+                    <div className="home-example-rotation" ref={chooser}>
+                        <ProjectPicker label="Try an example" options={exampleBriefs} value={example.slug} onChange={onExampleChange} animateValue />
+                    </div>
                 </div>
                 <div className="home-collage">
                     <div className="home-message" id="source-request" data-brief-source>
                         <span className="field-label"><Icon name="chat-left-quote" /> Client message{collected && <span className="home-source-mark"> · Added to brief</span>}</span>
-                        <p>“{example.original_request}”</p>
+                        <p key={example.slug} className="home-example-change">“{example.original_request}”</p>
                     </div>
                     <div className="home-margin-note" aria-hidden="true">
                         <Icon name="arrow-up-left" />
@@ -358,7 +387,7 @@ function ProjectBrief({ example, chapters, collected }) {
             <article className="home-document" aria-labelledby="example-title">
                 <header className="home-document-heading">
                     <span className="field-label"><Icon name="file-earmark-text" /> Project brief</span>
-                    <h2 id="example-title">{example.title}</h2>
+                    <h2 id="example-title"><span key={example.slug} className="home-example-change">{example.title}</span></h2>
                     <div className="home-document-progress">
                         <progress value={count} max={total} aria-label="Cards added to brief" />
                         <span role="status">{complete ? "Brief assembled" : `${count} of ${total} added`}</span>

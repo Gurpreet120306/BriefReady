@@ -1,5 +1,5 @@
 import LoadingBook from "./LoadingBook";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import DeskConversation from "./DeskConversation";
 import DirectMessaging from "./DirectMessaging";
@@ -7,12 +7,9 @@ import { MemberAvatar } from "./DeskPeople";
 import DeskUnreadCount from "./DeskUnreadCount";
 import { approvalStatus, readApprovalMessage } from "./deskApproval";
 import { readDeskAttachment } from "./deskAttachments";
-import { deskRequest, isPresenceMessage, listDeskProjects, readDeskWorkspace } from "./deskApi";
-import { deskUnreadSummary, readDeskReceipt, subscribeDeskReceipts } from "./deskUnread";
 import "./DeskMessaging.css";
 
 const sideBySideQuery = "(min-width: 960px)";
-const emptyInbox = { entries: [], ready: false, error: "" };
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const shortTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
@@ -50,54 +47,9 @@ function projectInitials(title) {
     return title.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join("").toUpperCase();
 }
 
-function useMessagingInbox() {
-    const [inbox, setInbox] = useState(emptyInbox);
-    useEffect(() => {
-        const controller = new AbortController();
-        const { signal } = controller;
-        let timer;
-        let loading = false;
-
-        async function load() {
-            if (loading || document.hidden || signal.aborted) return;
-            window.clearTimeout(timer);
-            loading = true;
-            try {
-                const projects = await listDeskProjects(signal);
-                const entries = [];
-                for (let index = 0; index < projects.length && !signal.aborted; index += 6) {
-                    const batch = projects.slice(index, index + 6);
-                    const snapshots = await Promise.allSettled(batch.map(({ id }) =>
-                        deskRequest(`workspace/${encodeURIComponent(id)}`, { signal })));
-                    batch.forEach((project, offset) => {
-                        const result = snapshots[offset];
-                        const workspace = result.status === "fulfilled" ? readDeskWorkspace(result.value) : null;
-                        const messages = workspace?.messages.filter(({ text }) => !isPresenceMessage(text)) ?? [];
-                        entries.push({ project, workspace, messages, unavailable: !workspace, checkedAt: Date.now() });
-                    });
-                }
-                if (!signal.aborted) setInbox({ entries, ready: true, error: "" });
-            } catch {
-                if (!signal.aborted) setInbox((previous) => ({ ...previous, ready: true, error: "Could not load your conversations." }));
-            } finally {
-                loading = false;
-                if (!signal.aborted) timer = window.setTimeout(load, 20000);
-            }
-        }
-
-        void load();
-        document.addEventListener("visibilitychange", load);
-        return () => {
-            controller.abort();
-            window.clearTimeout(timer);
-            document.removeEventListener("visibilitychange", load);
-        };
-    }, []);
-    return inbox;
-}
-
-export default function DeskMessaging({ user, liveDesk }) {
+export default function DeskMessaging({ user, liveDesk, inbox, popupRef }) {
     const [open, setOpen] = useState(false);
+    const [deskTrigger, setDeskTrigger] = useState(null);
     const [choosingUpdate, setChoosingUpdate] = useState(false);
     const [direct, setDirect] = useState(false);
     const [selected, setSelected] = useState(null);
@@ -119,22 +71,8 @@ export default function DeskMessaging({ user, liveDesk }) {
     const conversation = direct ? directPeer : selected;
     const visibleThread = open && threadOpen && Boolean(conversation);
     const visibleInbox = open && (wide || !visibleThread);
-    const inbox = useMessagingInbox();
-    const receiptSnapshot = useSyncExternalStore(subscribeDeskReceipts, () => JSON.stringify(
-        inbox.entries.map(({ project }) => readDeskReceipt(String(project.id), user)),
-    ));
-    const receipts = JSON.parse(receiptSnapshot);
+    const { entries, total } = inbox;
     const query = search.trim().toLowerCase();
-    const entries = inbox.entries.map((entry, index) => {
-        const { project } = entry;
-        const live = liveDesk.projectId === String(project.id) && liveDesk.checkedAt >= entry.checkedAt
-            ? liveDesk.workspace : null;
-        const messages = live?.messages.filter(({ text }) => !isPresenceMessage(text)) ?? entry.messages;
-        const latest = messages.at(-1);
-        const unread = deskUnreadSummary(messages, user, receipts[index]);
-        return { ...entry, workspace: live ?? entry.workspace, messages, latest, unread };
-    }).sort((a, b) => (Date.parse(b.latest?.time || b.project.updated_at) || 0)
-        - (Date.parse(a.latest?.time || a.project.updated_at) || 0));
     const filtered = entries.filter(({ project, workspace, messages, unread }) => {
         if (filter === "unread" && !unread.count) return false;
         if (!query) return true;
@@ -143,10 +81,21 @@ export default function DeskMessaging({ user, liveDesk }) {
                 .some(({ name, email }) => `${name} ${email}`.toLowerCase().includes(query))
             || messages.some((message) => previewText(message).toLowerCase().includes(query));
     });
-    const total = entries.reduce((count, entry) => count + entry.unread.count, 0);
     const deliverableUpdates = entries.flatMap(({ project, unread }) =>
         unread.deliverableUpdates.map((message) => ({ project, message })))
         .sort((a, b) => Date.parse(b.message.time) - Date.parse(a.message.time));
+
+    useImperativeHandle(popupRef, () => ({
+        openDirectChat(peer, trigger) {
+            rowTrigger.current = null;
+            setDeskTrigger(trigger);
+            setChoosingUpdate(false);
+            setDirectPeer(peer);
+            setDirect(true);
+            setThreadOpen(true);
+            setOpen(true);
+        },
+    }), []);
 
     useEffect(() => {
         if (!open) return;
@@ -165,17 +114,27 @@ export default function DeskMessaging({ user, liveDesk }) {
             if (!event.composedPath().includes(dock.current)) {
                 setChoosingUpdate(false);
                 setOpen(false);
+                if (deskTrigger) {
+                    setThreadOpen(false);
+                    setDeskTrigger(null);
+                }
             }
         }
 
         document.addEventListener("click", dismissOutside, true);
         return () => document.removeEventListener("click", dismissOutside, true);
-    }, [open]);
+    }, [open, deskTrigger]);
 
     function close() {
         setChoosingUpdate(false);
         setOpen(false);
-        requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }));
+        if (deskTrigger) {
+            setThreadOpen(false);
+            setDeskTrigger(null);
+        }
+        requestAnimationFrame(() => {
+            (deskTrigger?.isConnected ? deskTrigger : launcher.current)?.focus({ preventScroll: true });
+        });
     }
 
     function selectConversation(event, project) {
@@ -216,6 +175,10 @@ export default function DeskMessaging({ user, liveDesk }) {
     }
 
     function closeThread() {
+        if (deskTrigger) {
+            close();
+            return;
+        }
         if (!direct && readingUpdate && deliverableUpdates.length) setChoosingUpdate(true);
         setThreadOpen(false);
     }
@@ -329,7 +292,7 @@ export default function DeskMessaging({ user, liveDesk }) {
                     <header className="desk-inbox-header">
                         {wide ? (direct ? <MemberAvatar member={directPeer} />
                             : <span className="desk-inbox-initials" aria-hidden="true">{projectInitials(threadTitle)}</span>)
-                            : <button type="button" className="desk-inbox-icon" aria-label="Back to conversations"
+                            : <button type="button" className="desk-inbox-icon" aria-label={deskTrigger ? "Back to Desk" : "Back to conversations"}
                                 onClick={closeThread}><Icon name="arrow-left" /></button>}
                         <h2 ref={threadHeading} tabIndex={-1}>{threadTitle}</h2>
                         <Link to={threadPageLink} className="desk-inbox-icon" title="Open conversation on Messages page"
@@ -338,7 +301,7 @@ export default function DeskMessaging({ user, liveDesk }) {
                             onClick={closeThread}><Icon name="x-lg" /></button>}
                     </header>
                     <div key={direct ? directPeer.id : selectedId} className="desk-inbox-thread">
-                        {direct ? <DirectMessaging user={user} peerId={directPeer.id} docked active={visibleThread} />
+                        {direct ? <DirectMessaging user={user} peerId={directPeer.id} selectedContact={directPeer} docked active={visibleThread} />
                             : <DeskConversation projectId={selectedId} user={user} liveDesk={liveDesk}
                                 title={selected.title} active={visibleThread} targetMessageId={targetMessageId} readOnlyTarget={readingUpdate} />}
                     </div>

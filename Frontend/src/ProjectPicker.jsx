@@ -6,7 +6,7 @@ function Icon({ name }) {
 }
 
 export default function ProjectPicker({
-    label, options, value, onChange, footer, compact = false, icon = "file-earmark-text", triggerText, disabled = false,
+    label, options, value, onChange, footer, compact = false, icon = "file-earmark-text", triggerText, disabled = false, animateValue = false,
 }) {
     const id = useId();
     const trigger = useRef(null);
@@ -121,7 +121,8 @@ export default function ProjectPicker({
                     }
                 }}>
                 {icon && <Icon name={icon} />}
-                <span id={`${id}-value`} hidden={triggerText === ""}>
+                <span key={animateValue ? value : undefined} id={`${id}-value`} hidden={triggerText === ""}
+                    className={animateValue ? "home-example-change" : undefined}>
                     {triggerText ?? (options.find(({ slug }) => slug === value)?.title || "Choose a project")}
                 </span>
                 <Icon name="chevron-down" />
