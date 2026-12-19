@@ -63,17 +63,12 @@
     .left-sidebar-collapsed .sidebar-new-brief span { display: none; }
 }
 @media (max-width: 700px) {
-    .app-sidebar { position: static; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; height: auto; overflow: visible; padding: 10px 14px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
-    .sidebar-nav { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; gap: 4px; }
-    .sidebar-primary { display: flex; flex-wrap: wrap; }
     .sidebar-account { display: flex; align-items: center; gap: 5px; margin-top: 0; padding: 0; border: 0; }
     .sidebar-account-link + .sidebar-account-link { margin-block-start: 0; }
     .sidebar-toggle { display: none; }
     .sidebar-link { padding: 0 8px; }
-    .sidebar-primary .sidebar-new-brief { padding: 0 8px; }
 }
 @media (max-width: 390px) {
     .sidebar-link { font-size: .75rem; gap: 4px; padding-inline: 6px; }
-    .sidebar-primary .sidebar-new-brief { font-size: .75rem; gap: 4px; padding-inline: 6px; }
     .app-sidebar .sidebar-brand { font-size: 1.15rem; }
 }

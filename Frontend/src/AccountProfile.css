@@ -186,11 +186,6 @@
     }
 }
 
-@media (max-width: 700px) {
-    .app-sidebar .account-profile-chevron { rotate: 180deg; }
-    .app-sidebar .sidebar-profile:has(.account-profile-menu:popover-open) .account-profile-chevron { rotate: 0deg; }
-}
-
 .account-theme-track {
     display: inline-flex;
     flex: none;

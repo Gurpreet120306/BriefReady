@@ -17,7 +17,6 @@ messages = database["direct_messages"]
 User = Annotated[dict, Depends(require_user)]
 trusted = [Depends(require_trusted_origin)]
 account_fields = {"name": 1, "username": 1, "role": 1, "is_guest": 1, "messages_active_until": 1}
-available_account = {"is_guest": {"$ne": True}, "deactivated_at": {"$exists": False}}
 page_size = 30
 
 
@@ -57,7 +56,7 @@ async def other_account(user: dict, peer_id: str) -> dict:
     if not ObjectId.is_valid(peer_id):
         raise HTTPException(404, "Account unavailable.")
     peer = await users.find_one(
-        {"_id": ObjectId(peer_id), "role": role, **available_account}, account_fields,
+        {"_id": ObjectId(peer_id), "role": role, "is_guest": {"$ne": True}}, account_fields,
     )
     if not peer:
         raise HTTPException(404, "Account unavailable.")
@@ -84,7 +83,7 @@ async def find_recipient(user: User, response: Response, username: Annotated[str
     response.headers["Cache-Control"] = "private, no-store"
     key = username.strip().removeprefix("@").casefold()
     peer = await users.find_one(
-        {"username_key": key, "role": role, **available_account}, account_fields,
+        {"username_key": key, "role": role, "is_guest": {"$ne": True}}, account_fields,
     )
     if not peer:
         raise HTTPException(404, f"No {role} account found with that username.")
@@ -109,7 +108,7 @@ async def inbox(user: User, response: Response, page: Annotated[int, Query(ge=1)
     peers = [next(member for member in row["participants"] if member != actor) for row in rows[:page_size]]
     accounts = {
         account["_id"]: account async for account in users.find(
-            {"_id": {"$in": peers}, "role": role, **available_account}, account_fields,
+            {"_id": {"$in": peers}, "role": role, "is_guest": {"$ne": True}}, account_fields,
         )
     }
     return {

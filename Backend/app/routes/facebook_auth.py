@@ -107,5 +107,5 @@ async def facebook_callback(request: Request, state: str | None = None):
         raise HTTPException(403, "This account already has a different role.")
 
     response = redirect_to_page("/")
-    await create_session(user, request, response, reactivate=True)
+    await create_session(user, request, response)
     return response

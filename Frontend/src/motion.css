@@ -24,11 +24,11 @@
     }
 
     @media (hover: hover) and (pointer: fine) {
-        :is(.library-project, .desk-conversations button) {
+        .library-project {
             translate: 0 0;
             transition: translate 240ms var(--motion-rebound), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
         }
-        :is(.library-project, .desk-conversations button):hover {
+        .library-project:hover {
             translate: 0 -2px;
             box-shadow: var(--paper-shadow);
         }

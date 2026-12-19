@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,47 +16,22 @@ router = APIRouter(
 CurrentUser = Annotated[dict, Depends(require_user)]
 
 
-class AccountAction(BaseModel):
+class AccountDeletion(BaseModel):
     account_id: str
-
-
-class AccountDeletion(AccountAction):
     confirmation: Literal["DELETE"]
-
-
-def active_account(account_id: str, user: dict) -> dict:
-    if user.get("is_guest"):
-        raise HTTPException(403, "Sign in to manage your account.")
-    if account_id != str(user["_id"]):
-        raise HTTPException(409, "Account changed. Reload before continuing.")
-    return {
-        "_id": user["_id"],
-        "deactivated_at": {"$exists": False},
-        "credential_version": user.get("credential_version", {"$exists": False}),
-    }
-
-
-@router.post("/deactivate", status_code=204)
-async def deactivate_account(body: AccountAction, user: CurrentUser):
-    account = active_account(body.account_id, user)
-    try:
-        result = await users.update_one(account, {
-            "$set": {"deactivated_at": datetime.now(timezone.utc)},
-            "$unset": {"messages_active_until": "", "password_reset": "", "password_setup": "",
-                       "password_change": "", "password_reveal": ""},
-            "$inc": {"credential_version": 1},
-        })
-    except PyMongoError:
-        raise HTTPException(503, "Could not deactivate your account. Please try again.") from None
-    if not result.matched_count:
-        raise HTTPException(409, "Account changed. Sign in again.")
-    return clear_session_cookie()
 
 
 @router.post("/delete", status_code=204)
 async def delete_account(body: AccountDeletion, user: CurrentUser):
-    account = active_account(body.account_id, user)
+    if user.get("is_guest"):
+        raise HTTPException(403, "Sign in to manage your account.")
     owner = user["_id"]
+    if body.account_id != str(owner):
+        raise HTTPException(409, "Account changed. Reload before continuing.")
+    account = {
+        "_id": owner,
+        "credential_version": user.get("credential_version", {"$exists": False}),
+    }
     actor = str(owner)
     invitation_targets = [{"redeemed_by": actor}]
     for field in ("email", "username"):

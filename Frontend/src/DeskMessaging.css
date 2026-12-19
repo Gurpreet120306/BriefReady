@@ -2,14 +2,23 @@
     --inbox-gutter: clamp(8px, 2vw, 24px);
     --inbox-width: 22rem;
     --inbox-panel-gap: 10px;
+    --inbox-bottom: max(var(--inbox-gutter), env(safe-area-inset-bottom, 0px));
+    --inbox-reserved: 0px;
     position: fixed;
     z-index: 15;
     inset-inline-end: max(var(--inbox-gutter), env(safe-area-inset-right, 0px));
-    inset-block-end: max(var(--inbox-gutter), env(safe-area-inset-bottom, 0px));
+    inset-block-end: var(--inbox-bottom);
     display: grid;
     justify-items: end;
     width: min(var(--inbox-width), calc(100% - 2 * var(--inbox-gutter)));
     pointer-events: none;
+}
+
+@media (max-width: 700px) {
+    .desk-inbox-dock {
+        --inbox-reserved: var(--workspace-bottom-nav);
+        --inbox-bottom: calc(var(--inbox-reserved) + var(--inbox-gutter));
+    }
 }
 
 .desk-inbox-launcher, .desk-inbox {
@@ -56,7 +65,7 @@
     inset: auto 0 0;
     display: flex;
     flex-direction: column;
-    height: min(33rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter)));
+    height: min(33rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter) - var(--inbox-reserved)));
     min-width: 0;
     overflow: hidden;
     border-radius: 16px 16px 10px 10px;
@@ -69,7 +78,7 @@
     transition: opacity 160ms ease, transform 200ms ease, visibility 0s linear 200ms;
 }
 
-.desk-inbox-chat { height: min(35rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter))); transform: translateY(8px); }
+.desk-inbox-chat { height: min(35rem, calc(100dvh / var(--site-scale, 1) - 2 * var(--inbox-gutter) - var(--inbox-reserved))); transform: translateY(8px); }
 .desk-inbox-chat .desk-inbox-header { grid-template-columns: auto minmax(0, 1fr) auto; }
 
 @media (min-width: 960px) {

@@ -458,6 +458,16 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     background: transparent;
     font-size: .83rem;
 }
+[data-theme="dark"] :is(
+    .dashboard-suggestion-options,
+    .dashboard-suggestion-options button,
+    .dashboard-readiness-panel,
+    .dashboard-readiness-panel .text-link,
+    .dashboard-readiness-area-label > span + span,
+    .dashboard-readiness-breakdown :is(dt, dd)
+) {
+    color: #fff;
+}
 .dashboard-suggestion-options button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .dashboard-suggestion-options button:is(:hover, [aria-pressed="true"]), .request-chips button {
     background: var(--rose);

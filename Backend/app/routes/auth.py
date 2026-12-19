@@ -19,6 +19,17 @@ from app.database import database
 from app.services.signup_email import EmailDeliveryError, email_delivery_configured, send_signup_code
 
 
+REGISTRATION_FIELD_ERRORS = {
+    "first_name": "Enter a first name between 1 and 50 characters.",
+    "last_name": "Enter a last name between 1 and 50 characters.",
+    "date_of_birth": "Select a valid date of birth in the past.",
+    "username": "Use 3 to 30 letters, numbers, or underscores for your username.",
+    "email": "Enter a valid email address.",
+    "password": "Use a password between 8 and 128 characters.",
+    "role": "Choose Client or Developer.",
+}
+
+
 class AuthRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
@@ -26,10 +37,15 @@ class AuthRoute(APIRoute):
         async def handle(request: Request):
             try:
                 return await handler(request)
-            except RequestValidationError:
-                raise HTTPException(
-                    422, "Check the details you entered and try again."
-                ) from None
+            except RequestValidationError as error:
+                detail = "Check the details you entered and try again."
+                if self.name == "register":
+                    for issue in error.errors():
+                        location = issue["loc"]
+                        if len(location) == 2 and location[0] == "body" and location[1] in REGISTRATION_FIELD_ERRORS:
+                            detail = REGISTRATION_FIELD_ERRORS[location[1]]
+                            break
+                raise HTTPException(422, detail) from None
 
         return handle
 
@@ -408,24 +424,13 @@ async def login(
             status_code=403, detail="Choose the sign-in option for your account role."
         )
 
-    await create_session(user, request, response, remember=payload.remember, reactivate=True)
+    await create_session(user, request, response, remember=payload.remember)
     return public_user(user)
 
 
 async def create_session(
-    user: dict, request: Request, response: Response, remember: bool = False, *, reactivate: bool = False
+    user: dict, request: Request, response: Response, remember: bool = False
 ) -> None:
-    if "deactivated_at" in user:
-        if not reactivate:
-            raise HTTPException(401, "Sign in to reactivate your account.")
-        restored = await users.update_one(
-            {"_id": user["_id"], "deactivated_at": user["deactivated_at"],
-             "credential_version": user["credential_version"]},
-            {"$unset": {"deactivated_at": ""}},
-        )
-        if not restored.matched_count:
-            raise HTTPException(409, "The account changed. Sign in again.")
-
     previous_token = request.cookies.get(COOKIE_NAME)
     if previous_token:
         await sessions.delete_one({"_id": session_key(previous_token)})
@@ -499,8 +504,6 @@ async def session_user(request: Request) -> dict | None:
 
         if session:
             user = await users.find_one({"_id": session["user_id"]})
-            if user and "deactivated_at" in user:
-                return None
             if user and user.get("is_guest"):
                 if "guest_expires_at" in user:
                     now = datetime.now(timezone.utc)

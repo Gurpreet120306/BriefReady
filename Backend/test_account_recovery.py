@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
 from bson import ObjectId
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -78,3 +79,24 @@ def test_genuine_account_cannot_reveal_legacy_demo_password(monkeypatch):
                "password_hash": b"hash", "demo_password": b"legacy"}
     assert not auth.public_user(account).demo_password_reveal
     assert auth.public_user({**account, "demo_account": True}).demo_password_reveal
+
+
+@pytest.mark.parametrize(("field", "value", "detail"), [
+    ("username", "Maya Singh", "Use 3 to 30 letters, numbers, or underscores for your username."),
+    ("first_name", "   ", "Enter a first name between 1 and 50 characters."),
+    ("date_of_birth", "2999-01-01", "Select a valid date of birth in the past."),
+    ("password", "secret", "Use a password between 8 and 128 characters."),
+])
+def test_signup_validation_names_the_field_without_echoing_input(monkeypatch, field, value, detail):
+    monkeypatch.setattr(auth.settings, "FRONTEND_ORIGIN", "http://testserver")
+    app = FastAPI()
+    app.include_router(auth.router)
+    payload = {
+        "first_name": "Maya", "last_name": "Singh", "username": "maya_singh",
+        "date_of_birth": "1995-01-01", "email": "maya@example.com",
+        "password": "Example test password", "role": "client",
+    }
+    payload[field] = value
+    response = TestClient(app).post("/auth/register", json=payload, headers={"Origin": "http://testserver"})
+    assert response.status_code == 422
+    assert response.json() == {"detail": detail}

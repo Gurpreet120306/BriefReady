@@ -127,5 +127,5 @@ async def google_callback(
         )
 
     response = redirect_to_page("/")
-    await create_session(user, request, response, reactivate=True)
+    await create_session(user, request, response)
     return response

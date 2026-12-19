@@ -8,13 +8,12 @@ import DeskConversation from "./DeskConversation";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import DirectMessaging from "./DirectMessaging";
 import DeskUnreadCount from "./DeskUnreadCount";
-import { ClientIdentity, MemberAvatar, MessageTime, Status } from "./DeskPeople";
+import { MemberAvatar, MessageTime, Status } from "./DeskPeople";
 import { markDeskMessageRead, useConversationUnread } from "./deskUnread";
 import ProjectPicker from "./ProjectPicker";
 import SharedProject, { InvitationDetails, ProjectInvitation, SharedProgress } from "./SharedProject";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
-import { useDeskLive } from "./useDeskLive";
 import { resolveProjectCode } from "./projectCode";
 import { normalizedTitle } from "./boardState";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
@@ -35,17 +34,6 @@ const shortInvitationCode = /^(?:[a-z0-9]{9}|[a-z0-9]{3}(?:-[a-z0-9]{3}){2})$/i;
 
 function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
-}
-
-function ConversationChoice({ id, title, user, liveDesk }) {
-    const other = useDeskLive(id === liveDesk.projectId ? null : id, String(user.id ?? user.email ?? ""), 12000);
-    const source = id === liveDesk.projectId ? liveDesk : other;
-    const unread = useConversationUnread(id, user, source.workspace?.messages);
-    return <Link className="desk-conversation-choice" to={`?project=${encodeURIComponent(id)}&view=messages`}>
-        <ClientIdentity workspace={source.workspace} checkedAt={source.checkedAt} />
-        <small>{title || "Untitled project"}</small>
-        <DeskUnreadCount {...unread} />
-    </Link>;
 }
 
 export default function Desk() {
@@ -227,7 +215,7 @@ export default function Desk() {
             ) : projectId ? (
                 <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
                     view={view} reviewId={params.get("review")} deliverableId={params.get("deliverable")} messageId={params.get("message")}
-                    recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} invitations={invitations} />
+                    recentProjects={recentProjects} liveDesk={liveDesk} invitations={invitations} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <LoadingBook>Loading projects…</LoadingBook> : <>
@@ -419,7 +407,7 @@ function ScopeDeliverableSuggestions({ brief, pending, onAdd }) {
     </details>;
 }
 
-function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverableId, messageId, recentProjects, liveDesk, projects, invitations }) {
+function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverableId, messageId, recentProjects, liveDesk, invitations }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
@@ -736,15 +724,8 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
             {messagesView && <div className="desk-layout desk-messages-view">
                 <section className="dash-card desk-messages" id="desk-messages" aria-labelledby="desk-messages-title">
                     <header><span className="desk-avatar"><Icon name="chat-left-text" /></span>
-                        <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div>
+                        <div><h2 id="desk-messages-title">Messages</h2></div>
                         <Link className="button button-secondary" to={`?project=${encodeURIComponent(projectId)}&view=direct`}>Direct messages</Link>
-                        <a className="desk-mobile-conversation-link" href="#desk-conversation-list"
-                            onClick={(event) => {
-                                event.preventDefault();
-                                const list = document.getElementById("desk-conversation-list");
-                                list?.focus({ preventScroll: true });
-                                list?.scrollIntoView({ block: "start" });
-                            }}>Conversations</a>
                     </header>
                     {user.is_guest ? <GuestSignupPrompt title="Sign in to update availability" autoOpen={false}
                         triggerLabel="Update availability" triggerClassName="button button-secondary">
@@ -764,14 +745,6 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                         Sign in to message developers about this project.
                     </GuestSignupPrompt> : <DeskConversation projectId={projectId} user={user} liveDesk={liveDesk} title={title}
                         targetMessageId={messageId} readOnlyTarget={Boolean(messageId)} jumpToTarget={Boolean(messageId)} />}
-                    <section id="desk-conversation-list" tabIndex={-1} className="desk-conversations" aria-label="Project conversations">
-                        <span className="field-label">Active conversation</span>
-                        <strong>{title || "Current project"}</strong>
-                        <span className="field-label">Other conversations</span>
-                        {projects.filter(({ id }) => String(id) !== projectId).map(({ id, title }) => (
-                            <ConversationChoice key={id} id={String(id)} title={title} user={user} liveDesk={liveDesk} />
-                        ))}
-                    </section>
                 </section>
             </div>}
         </>

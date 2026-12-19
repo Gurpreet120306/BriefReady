@@ -14,30 +14,24 @@ export default function Settings() {
     const { user, setUser } = useAuth();
     const navigate = useNavigate();
     const accountDialog = useRef(null);
-    const [action, setAction] = useState("deactivate");
     const [confirmation, setConfirmation] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
-    const deleting = action === "delete";
 
-    function openAccountDialog(event, nextAction) {
-        setAction(nextAction);
+    function openDeleteDialog(event) {
         setConfirmation("");
         setError("");
         showDialogFrom(accountDialog.current, event.currentTarget);
     }
 
-    async function confirmAccountAction(event) {
+    async function deleteAccount(event) {
         event.preventDefault();
-        if (pending || (deleting && confirmation !== "DELETE")) return;
+        if (pending || confirmation !== "DELETE") return;
         setPending(true);
         setError("");
         try {
-            await authRequest(`/account/${action}`, {
-                account_id: user.id,
-                ...(deleting ? { confirmation } : {}),
-            });
-            navigate("/login", { replace: true, state: { accountAction: action } });
+            await authRequest("/account/delete", { account_id: user.id, confirmation });
+            navigate("/login", { replace: true, state: { accountAction: "delete" } });
             setUser(null);
         } catch (failure) {
             setError(failure instanceof TypeError ? "Could not connect. Try again." : failure.message);
@@ -83,34 +77,28 @@ export default function Settings() {
                     className="button button-secondary">{user.can_add_password ? "Add password" : "Manage password"}</Link>
             </div>}
             <div className="settings-account-row">
-                <div><strong>Deactivate account</strong><p>Sign out everywhere. Sign in again to restore your account.</p></div>
-                <button type="button" className="button button-secondary" aria-haspopup="dialog"
-                    onClick={(event) => openAccountDialog(event, "deactivate")}>Deactivate</button>
-            </div>
-            <div className="settings-account-row">
                 <div><strong>Delete account</strong><p>Permanently remove your account and projects you own.</p></div>
                 <DeleteButton className="settings-delete-trigger" label="Delete account" aria-haspopup="dialog"
-                    onClick={(event) => openAccountDialog(event, "delete")} />
+                    onClick={openDeleteDialog} />
             </div>
         </section>
         <dialog ref={accountDialog} className="brief-share-dialog" aria-labelledby="settings-account-action-title"
             aria-describedby="settings-account-action-description" {...dialogDismissal(pending)}>
-            <h2 id="settings-account-action-title">{deleting ? "Delete account permanently?" : "Deactivate account?"}</h2>
-            <p id="settings-account-action-description">{deleting
-                ? "This removes your profile, direct conversations, and projects you own, including collaborators’ access to those projects. Contributions to projects owned by others may remain."
-                : "You’ll be signed out on all devices. Your projects and data stay saved. Sign in again to reactivate your account."}</p>
-            <form className="settings-account-confirmation" onSubmit={confirmAccountAction} aria-busy={pending}>
-                {deleting && <label htmlFor="settings-delete-confirmation">Type DELETE to confirm
+            <h2 id="settings-account-action-title">Delete account permanently?</h2>
+            <p id="settings-account-action-description">
+                This removes your profile, direct conversations, and projects you own, including collaborators’ access to those projects. Contributions to projects owned by others may remain.
+            </p>
+            <form className="settings-account-confirmation" onSubmit={deleteAccount} aria-busy={pending}>
+                <label htmlFor="settings-delete-confirmation">Type DELETE to confirm
                     <input id="settings-delete-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)}
                         autoComplete="off" spellCheck={false} disabled={pending} required />
-                </label>}
+                </label>
                 {error && <p role="alert">{error}</p>}
                 <div className="brief-actions">
                     <button type="button" className="button button-secondary" disabled={pending}
                         onClick={() => closePopup(accountDialog.current)}>Cancel</button>
-                    <button type="submit" className={deleting ? "button settings-delete-confirm" : "button button-primary"}
-                        disabled={pending || (deleting && confirmation !== "DELETE")}>
-                        {pending && <BookFlipIcon />}{deleting ? (pending ? "Deleting…" : "Delete account") : (pending ? "Deactivating…" : "Deactivate")}
+                    <button type="submit" className="button settings-delete-confirm" disabled={pending || confirmation !== "DELETE"}>
+                        {pending && <BookFlipIcon />}{pending ? "Deleting…" : "Delete account"}
                     </button>
                 </div>
             </form>
