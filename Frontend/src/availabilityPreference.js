@@ -23,6 +23,7 @@ function subscribe(listener) {
 
 function readAvailability(accountId) {
     if (!accountId) return "available";
+    if (sessionModes.has(accountId)) return sessionModes.get(accountId);
     try {
         const mode = localStorage.getItem(keyFor(accountId));
         return availabilityModes.some(({ id }) => id === mode) ? mode : "available";
@@ -39,6 +40,7 @@ export function saveAvailability(accountId, mode) {
     if (!accountId || !availabilityModes.some(({ id }) => id === mode)) return;
     try {
         localStorage.setItem(keyFor(accountId), mode);
+        sessionModes.delete(accountId);
     } catch {
         sessionModes.set(accountId, mode);
     }

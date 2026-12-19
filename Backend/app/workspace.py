@@ -85,10 +85,10 @@ def reconcile(doc):
         item = dict(id=match["id"] if match else uid(), title=title,
                     scope="confirmed" if d["status"] == "confirmed" else "suggested",
                     delivery="done" if d.get("completed") else stage if stage in ("progress", "review") else "todo",
-                    subtasks=card.get("subtasks", []))
+                    subtasks=card.get("subtasks", []), priority=d.get("priority"))
         if match and "review_feedback" in match:
             item["review_feedback"] = match["review_feedback"]
-        item["updated_at"] = match["updated_at"] if match and all(match[k] == v for k,v in item.items()) else now()
+        item["updated_at"] = match["updated_at"] if match and all(match.get(k) == v for k,v in item.items()) else now()
         items.append(item)
     w["items"] = items
     for idea in doc.get("recommended_ideas", []):

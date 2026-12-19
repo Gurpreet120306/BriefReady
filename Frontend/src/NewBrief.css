@@ -306,6 +306,12 @@
 }
 
 @media (max-width: 760px) {
+    .workspace-new-brief:has(> .new-brief-page) {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
+        justify-content: center;
+    }
     .workspace-new-brief { padding-block: clamp(20px, 5vh, 36px) 24px; }
     .new-brief-main h1 { font-size: clamp(2.05rem, 7vw, 3.375rem); }
     .new-brief-intro { margin-bottom: 30px; font-size: .875rem; }

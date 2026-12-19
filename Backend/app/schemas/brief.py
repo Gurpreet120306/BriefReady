@@ -48,6 +48,7 @@ class Deliverable(BaseSchema):
     ]
     source_quote: str | None = None
     completed: bool = False
+    priority: Literal["urgent", "high", "medium", "low"] | None = None
 
 
 # Questions for the client

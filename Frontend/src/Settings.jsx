@@ -64,6 +64,7 @@ export default function Settings() {
                 <p>Focus shows client online alerts only in Desk. Do not disturb hides those alerts.</p>
             </div>
             <AvailabilityPicker accountId={user?.id ?? user?.email} />
+            <small>This setting controls client online alerts in this browser. Set project availability in Desk Messages.</small>
         </section>
         <section className="settings-card" aria-labelledby="settings-account">
             <h2 id="settings-account">Account</h2>
