@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
@@ -202,7 +203,7 @@ export default function Desk() {
                     recentProjects={recentProjects} liveDesk={liveDesk} invitations={invitations} />
             ) : (
                 <section className="dash-card desk-panel">
-                    {projects === null && !error ? <p role="status">Loading projects…</p> : <>
+                    {projects === null && !error ? <LoadingBook>Loading projects…</LoadingBook> : <>
                         <h2>Open a project to use Desk</h2>
                         <p>Desk keeps developers and deliverables together for each project.</p>
                         <Link className="button button-secondary" to="/messages?view=direct">Direct messages</Link>
@@ -582,7 +583,7 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
                 <section className="dash-card desk-panel" aria-labelledby="desk-connected-developers">
                     <div className="desk-panel-body">
                         <h2 id="desk-connected-developers">Connected developers</h2>
-                        {!workspace && !sharedError && <p role="status">Loading developers…</p>}
+                        {!workspace && !sharedError && <LoadingBook>Loading developers…</LoadingBook>}
                         {workspace && (workspace.developers.length ? (
                             <ul className="desk-rows">
                                 {workspace.developers.map((developer) => (
@@ -673,13 +674,13 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
                         </section>
                     )}
                 {!isCollaborator && briefError && <p className="desk-error" role="alert">{briefError}</p>}
-                {!isCollaborator && !brief && !briefError && <p role="status">Loading deliverables…</p>}
+                {!isCollaborator && !brief && !briefError && <LoadingBook>Loading deliverables…</LoadingBook>}
                 {view === "todo" && !isCollaborator && brief && user.role === "client" && !user.is_guest &&
                     <ScopeDeliverableSuggestions brief={brief} pending={Boolean(pending || briefError)} onAdd={persistDeliverables} />}
                 {!isCollaborator && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState} workflow
                     saving={pending === "todo"} readOnly={!brief.version || Boolean(briefError || (pending && pending !== "todo"))}
                     canChangeProgress={user.role === "developer"}
-                    canManageItems={user.role === "client" && !user.is_guest}
+                    canManageItems={user.role === "client" && !user.is_guest} guest={user.is_guest}
                     waitsForClientReview focusedItemId={view === "todo" && user.role === "developer" ? deliverableId : null}
                     onStageChange={canPost && brief.delivery_ids?.length === deliverables.length ? persistBoardStage : undefined}
                     saveInFlight={busy} persistDeliverables={persistDeliverables} showNotice={showChecklistNotice} />}
@@ -691,7 +692,6 @@ function DeskProject({ projectId, user, view, reviewId, deliverableId, recentPro
                         onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
                 </div>}
             </div>
-
         </>
     );
 }

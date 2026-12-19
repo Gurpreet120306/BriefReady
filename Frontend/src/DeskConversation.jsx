@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -165,7 +166,7 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
             </div>
             </div>
             {!fullPage && <button type="submit" className="button button-primary" disabled={!canSend || pending || (!draft.trim() && !attachment)}>
-                <Icon name="send" /> {pending ? "Sending…" : "Send message"}
+                {pending ? <BookFlipIcon /> : <Icon name="send" />} {pending ? "Sending…" : "Send message"}
             </button>}
         </form>
     </>;

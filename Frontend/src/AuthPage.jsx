@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -134,7 +135,18 @@ export default function AuthPage({ mode }) {
             }
 
             if (signup) {
+                const firstName = fields.get("first_name").trim();
+                const lastName = fields.get("last_name").trim();
+                const username = fields.get("username").trim();
                 const dateOfBirth = readBirthDate(fields);
+                if (!firstName || !lastName) {
+                    setError(!firstName ? "Enter your first name." : "Enter your last name.");
+                    return;
+                }
+                if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) {
+                    setError("Use 3 to 30 letters, numbers, or underscores for your username.");
+                    return;
+                }
                 if (!dateOfBirth) {
                     setError("Select a valid date of birth in the past.");
                     return;
@@ -142,13 +154,13 @@ export default function AuthPage({ mode }) {
 
                 const address = fields.get("email").trim();
                 const result = await authRequest("/register", {
-                    first_name: fields.get("first_name").trim(),
-                    last_name: fields.get("last_name").trim(),
-                    username: fields.get("username").trim(),
+                    first_name: firstName,
+                    last_name: lastName,
+                    username,
                     date_of_birth: dateOfBirth,
                     email: address,
                     password: fields.get("password"),
-                    role,
+                    role: fields.get("role"),
                 });
 
                 if (!result?.challenge_id) {
@@ -202,6 +214,8 @@ export default function AuthPage({ mode }) {
         >
             <form className="login-form register-form" onSubmit={submit}>
                 {error && <AnimatedError key={error} message={error} />}
+                {!signup && state?.accountAction === "delete" &&
+                    <p role="status">Your account was deleted.</p>}
                 <small className="field-hint">Fields marked with * are required.</small>
                 {verifying ? (
                     <Field
@@ -221,7 +235,9 @@ export default function AuthPage({ mode }) {
                                     <Field label="First name" name="first_name" placeholder="e.g. Maya" autoComplete="given-name" maxLength={50} />
                                     <Field label="Last name" name="last_name" placeholder="e.g. Singh" autoComplete="family-name" maxLength={50} />
                                 </div>
-                                <Field label="Username" name="username" placeholder="e.g. maya_singh" autoComplete="username" minLength={3} maxLength={30} />
+                                <Field label="Username" name="username" placeholder="e.g. maya_singh" autoComplete="username"
+                                    minLength={3} maxLength={30} aria-describedby="signup-username-hint" />
+                                <small className="field-hint" id="signup-username-hint">Use 3 to 30 letters, numbers, or underscores.</small>
                                 <BirthDatePicker id="signup-dob" value={birthDate} onChange={setBirthDate}
                                     hint="You’ll use this date if you need to reset your password." required />
                             </>
@@ -297,7 +313,7 @@ export default function AuthPage({ mode }) {
                 )}
 
                 <button className="sign-in-button" type="submit" disabled={pending}>
-                    {pending ? "Please wait…" : verifying ? "Verify email" : signup ? "Sign up" : "Sign in"}
+                    {pending && <BookFlipIcon />}{pending ? "Please wait…" : verifying ? "Verify email" : signup ? "Sign up" : "Sign in"}
                 </button>
 
                 {!signup && !verifying && (

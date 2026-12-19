@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -6,10 +7,11 @@ import DailyCrossword from "./DailyCrossword";
 import GuidedIntake from "./GuidedIntake";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import { useAuth } from "./authContext";
-import { MAX_REQUEST_LENGTH, requestGeneratedBrief, saveBriefClarifications } from "./briefApi";
+import { MAX_REQUEST_LENGTH, prepareWorkspaceBrief, requestGeneratedBrief, saveBriefClarifications } from "./briefApi";
 import { shuffleExamples } from "./exampleBriefs";
 import { formatBriefRequest } from "./briefClarifications";
 import TechnicalityPicker from "./TechnicalityPicker";
+import ProjectPicker from "./ProjectPicker";
 import "./Site.css";
 import "./NewBrief.css";
 
@@ -50,8 +52,7 @@ export default function GenerateBrief() {
         };
     }, []);
 
-    function fillExample() {
-        const next = (exampleIndex + 1) % examples.length;
+    function fillExample(next = (exampleIndex + 1) % examples.length) {
         setExampleIndex(next);
         setProjectRequest(examples[next].original_request);
         setError("");
@@ -97,7 +98,8 @@ export default function GenerateBrief() {
     }
 
     function openBrief(brief) {
-        navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`, { state: { brief } });
+        prepareWorkspaceBrief(user?.id, brief.id, brief);
+        navigate(`/dashboard?id=${encodeURIComponent(brief.id)}`);
     }
 
     function cancelGeneration(event) {
@@ -212,15 +214,25 @@ export default function GenerateBrief() {
                                     <i className="bi bi-paperclip" aria-hidden="true" />
                                     <span className="expand-button-label" aria-hidden="true">Attach files</span>
                                 </button>
-                                <button type="button" className="new-brief-tool"
-                                    onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("left"); }}
-                                    onClick={() => {
-                                        book.current?.turnPages("left");
-                                        fillExample();
-                                    }} disabled={pending}>
-                                    <i className="bi bi-stars" aria-hidden="true" />
-                                    {exampleIndex < 0 ? "Use an example" : "Another example"}
-                                </button>
+                                <div className="new-brief-example-tools">
+                                    <button type="button" className="new-brief-tool"
+                                        onPointerEnter={(event) => { if (event.pointerType === "mouse") book.current?.turnPages("left"); }}
+                                        onClick={() => {
+                                            book.current?.turnPages("left");
+                                            fillExample();
+                                        }} disabled={pending}>
+                                        <i className="bi bi-stars" aria-hidden="true" />
+                                        {exampleIndex < 0 ? "Use an example" : "Another example"}
+                                    </button>
+                                    <div className="new-brief-example-picker">
+                                        <ProjectPicker compact label="Choose an example" icon={null} triggerText="" disabled={pending}
+                                            options={examples} value={examples[exampleIndex]?.slug}
+                                            onChange={(slug) => {
+                                                book.current?.turnPages("left");
+                                                fillExample(examples.findIndex((example) => example.slug === slug));
+                                            }} />
+                                    </div>
+                                </div>
                             </div>
                             <div className="new-brief-paths">
                                 {pending ? <button type="button" className="button button-secondary" onClick={cancelGeneration}>Cancel generation</button>
@@ -261,7 +273,7 @@ export default function GenerateBrief() {
                     </div>
                     {attachmentError && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{attachmentError}</div>}
                     {error && <div className="create-error" role="alert"><i className="bi bi-exclamation-circle" aria-hidden="true" />{error}</div>}
-                    {pending && <p className="intake-progress" role="status"><span className="button-spinner" aria-hidden="true" />Preparing your brief…</p>}
+                    {pending && <LoadingBook inline className="intake-progress">Preparing your brief…</LoadingBook>}
                     {generationStatus && <p className="intake-progress" role="status">{generationStatus}</p>}
                     <p className="new-brief-footnote">Remove sensitive details before submitting.</p>
                 </form>

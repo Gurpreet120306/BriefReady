@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import { useRef, useState } from "react";
 import { useAuth } from "./authContext";
 import { deskRequest } from "./deskApi";
@@ -117,7 +118,7 @@ export default function BriefEmail({ projectId, brief, originalRequest, answers,
                     {draft && <button type="button" className="button button-secondary" disabled={pending}
                         onClick={() => { setDraft(null); setError(""); }}>Edit contacts</button>}
                     {!status && <button type="submit" className="button button-primary" disabled={pending}>
-                        {pending ? "Sending…" : draft ? "Send email" : "Review email"}
+                        {pending && <BookFlipIcon />}{pending ? "Sending…" : draft ? "Send email" : "Review email"}
                     </button>}
                 </div>
             </form>

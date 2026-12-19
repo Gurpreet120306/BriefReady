@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "./authContext";
@@ -82,8 +83,8 @@ export default function BriefApproval({ projectId, brief, notify }) {
             <form onSubmit={send}>
                 <h2 id="brief-approval-title">Send for approval</h2>
                 <p>Send a copy of version {brief.version} to a project member in Desk.</p>
-                {pending === "loading" && <p role="status">Loading reviewers…</p>}
-                {pending === "sending" && <p role="status">Sending approval request…</p>}
+                {pending === "loading" && <LoadingBook>Loading reviewers…</LoadingBook>}
+                {pending === "sending" && <LoadingBook>Sending approval request…</LoadingBook>}
                 {sentId ? <>
                     <p role="status">Approval request is in Desk Messages.</p>
                     <div className="brief-actions">

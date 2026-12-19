@@ -1,3 +1,4 @@
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import BirthDatePicker from "./BirthDatePicker";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -393,7 +394,7 @@ function ProfileDetails({ user, storageKey }) {
                     setLoadAttempt((attempt) => attempt + 1);
                 }}>Retry</button>
             </section>
-        ) : <p role="status">Loading your profile…</p>;
+        ) : <LoadingBook>Loading your profile…</LoadingBook>;
     }
 
 
@@ -440,7 +441,7 @@ function ProfileDetails({ user, storageKey }) {
                                 {!accountUsername && !user?.is_guest && (
                                     <button type="button" className="button button-secondary" onClick={claimUsername}
                                         disabled={claimingUsername || !usernameDraft.trim()}>
-                                        {claimingUsername ? "Saving username…" : "Claim username"}
+                                        {claimingUsername && <BookFlipIcon />}{claimingUsername ? "Saving username…" : "Claim username"}
                                     </button>
                                 )}
                             </div> : <label className="profile-full-field" htmlFor="profile-username">Username
@@ -596,7 +597,7 @@ function ProfileDetails({ user, storageKey }) {
                     {updatedLabel && <p>Last updated {updatedLabel}</p>}
                     <div className="profile-save-actions">
                         <button className="button button-secondary" type="button" disabled={!hasEdits || readingPhoto} onClick={resetDraft}>Cancel</button>
-                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving || saveConflict}>{saving ? "Saving…" : "Save changes"}</button>
+                        <button className="button button-primary" type="submit" disabled={!hasEdits || readingPhoto || saving || saveConflict}>{saving && <BookFlipIcon />}{saving ? "Saving…" : "Save changes"}</button>
                     </div>
                 </footer>
                 <div className="profile-form-feedback">
@@ -605,7 +606,7 @@ function ProfileDetails({ user, storageKey }) {
                     {error && <p className="profile-message profile-error" role="alert">{error}</p>}
                     {saveConflict && <button type="button" className="button button-secondary profile-reload"
                         disabled={reloadingProfile} onClick={reloadLatestProfile}>
-                        {reloadingProfile ? "Loading…" : "Reload latest profile"}
+                        {reloadingProfile ? <><BookFlipIcon />Loading…</> : "Reload latest profile"}
                     </button>}
                 </div>
             </form>
@@ -655,7 +656,7 @@ export default function Profile() {
                     <i className="bi bi-compass" aria-hidden="true" /> Guided tour
                 </button>}
             </header>
-            {user === undefined ? <p role="status">Checking session…</p>
+            {user === undefined ? <LoadingBook>Checking your session…</LoadingBook>
                 : <ProfileDetails key={storageKey} user={user} storageKey={storageKey} />}
         </main>
     );

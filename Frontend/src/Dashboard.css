@@ -1,4 +1,5 @@
 .dashboard-page { overflow-wrap: anywhere; }
+.dashboard-page .workspace-brief-loading { min-block-size: clamp(9rem, 42vh, 22rem); }
 .workspace-bar { display: flex; align-items: center; gap: 9px; min-height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .workspace-bar a { color: var(--red); font-weight: 650; }
 .workspace-bar i { font-size: .7rem; }
@@ -139,6 +140,7 @@
     background: var(--red);
 }
 .dashboard-readiness-panel { display: grid; gap: 20px; }
+.dashboard-readiness-explanation { margin: 0; }
 .dashboard-readiness-panel h3 { margin: 0 0 12px; font: 600 1.1rem/1.2 var(--heading-font); }
 .dashboard-readiness-areas {
     display: grid;
@@ -190,6 +192,7 @@
 .request-card-heading .button { min-height: 36px; margin-inline-start: auto; }
 .original-request-dialog .original-request-actions { margin-top: 12px; }
 .original-request-notice { color: var(--muted); font-size: .875rem; }
+
 .workspace-card-scroll {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -454,6 +457,16 @@ progress { display: block; width: 100%; accent-color: var(--red); }
 .dashboard-suggestion-options button {
     background: transparent;
     font-size: .83rem;
+}
+[data-theme="dark"] :is(
+    .dashboard-suggestion-options,
+    .dashboard-suggestion-options button,
+    .dashboard-readiness-panel,
+    .dashboard-readiness-panel .text-link,
+    .dashboard-readiness-area-label > span + span,
+    .dashboard-readiness-breakdown :is(dt, dd)
+) {
+    color: #fff;
 }
 .dashboard-suggestion-options button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .dashboard-suggestion-options button:is(:hover, [aria-pressed="true"]), .request-chips button {

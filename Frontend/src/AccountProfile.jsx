@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AvailabilityPicker from "./AvailabilityPicker";
 import { availabilityModes, useAvailability } from "./availabilityPreference";
 import ThemeToggle, { ThemeChoices } from "./ThemeToggle";
@@ -131,16 +132,16 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
                     <NavLink to="/profile" onClick={() => closePopup(menu.current)}>
                         <i className="bi bi-person" aria-hidden="true" /> Profile
                     </NavLink>
-                    {!user.is_guest && <NavLink to="/settings" onClick={() => closePopup(menu.current)}>
+                    <NavLink to="/settings" onClick={() => closePopup(menu.current)}>
                         <i className="bi bi-gear" aria-hidden="true" /> Settings
-                    </NavLink>}
+                    </NavLink>
                     {showThemeToggle && <ThemeToggle />}
                     {showProfileViewer && <Link to="/#faq" onClick={() => closePopup(menu.current)}>
                         <i className="bi bi-question-circle" aria-hidden="true" /> Help center
                     </Link>}
                     <div className={showProfileViewer ? "account-viewer-sign-out" : undefined}>
                         <button type="button" onClick={handleSignOut} disabled={pending}>
-                            <i className="bi bi-box-arrow-right" aria-hidden="true" /> {pending ? "Signing out…" : showProfileViewer ? "Sign out" : "Log out"}
+                            {pending ? <BookFlipIcon /> : <i className="bi bi-box-arrow-right" aria-hidden="true" />} {pending ? "Signing out…" : showProfileViewer ? "Sign out" : "Log out"}
                         </button>
                     </div>
                     {error && <p className="account-profile-error" role="alert">{error}</p>}

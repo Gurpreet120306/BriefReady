@@ -19,6 +19,17 @@ from app.database import database
 from app.services.signup_email import EmailDeliveryError, email_delivery_configured, send_signup_code
 
 
+REGISTRATION_FIELD_ERRORS = {
+    "first_name": "Enter a first name between 1 and 50 characters.",
+    "last_name": "Enter a last name between 1 and 50 characters.",
+    "date_of_birth": "Select a valid date of birth in the past.",
+    "username": "Use 3 to 30 letters, numbers, or underscores for your username.",
+    "email": "Enter a valid email address.",
+    "password": "Use a password between 8 and 128 characters.",
+    "role": "Choose Client or Developer.",
+}
+
+
 class AuthRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
@@ -26,10 +37,15 @@ class AuthRoute(APIRoute):
         async def handle(request: Request):
             try:
                 return await handler(request)
-            except RequestValidationError:
-                raise HTTPException(
-                    422, "Check the details you entered and try again."
-                ) from None
+            except RequestValidationError as error:
+                detail = "Check the details you entered and try again."
+                if self.name == "register":
+                    for issue in error.errors():
+                        location = issue["loc"]
+                        if len(location) == 2 and location[0] == "body" and location[1] in REGISTRATION_FIELD_ERRORS:
+                            detail = REGISTRATION_FIELD_ERRORS[location[1]]
+                            break
+                raise HTTPException(422, detail) from None
 
         return handle
 
@@ -532,7 +548,11 @@ async def logout(request: Request) -> Response:
     if token:
         await sessions.delete_one({"_id": session_key(token)})
 
-    response = Response(status_code=204)
+    return clear_session_cookie()
+
+
+def clear_session_cookie() -> Response:
+    response = Response(status_code=204, headers={"Cache-Control": "no-store"})
     response.delete_cookie(
         key=COOKIE_NAME,
         path="/",

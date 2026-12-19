@@ -203,11 +203,8 @@
 
 .desk-code-form { display: grid; gap: 6px; padding: 8px; margin-top: 5px; border-top: 1px solid var(--line); }
 .desk-code-form p { margin: 0; color: var(--red); }
-.desk-code-form label, .desk-conversations small, .desk-compose small { color: var(--muted); font-size: .85rem; }
+.desk-code-form label, .desk-compose small { color: var(--muted); font-size: .85rem; }
 .desk-code-form input { min-width: 0; min-height: 42px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--field); }
-.desk-conversations { display: grid; gap: 5px; margin-top: 14px; padding: 10px; background: var(--paper); border-radius: var(--control-radius); }
-.desk-conversation-choice { text-align: left; min-height: 42px; padding: 5px 8px; background: var(--sheet); color: var(--red); border: 1px solid var(--line); border-radius: var(--control-radius); }
-.desk-conversation-choice:hover { background: var(--rose); }
 .desk-conversation-heading { margin-top: 12px; }
 .desk-conversation-heading small { display: block; color: var(--muted); }
 .desk-header:has(.home-example-picker[data-open="true"]) { position: relative; z-index: 9; }
@@ -217,7 +214,6 @@
 .desk-client-identity { display: flex; align-items: center; gap: 9px; padding-block: 6px; }
 .desk-client-identity > span:last-child { display: grid; gap: 3px; }
 .desk-status-online > span { background: #328147; }
-.desk-conversation-choice small { display: block; margin-left: 46px; }
 .desk-profile-link { border: 0; padding: 0; background: none; color: var(--red); font-weight: 700; text-align: left; }
 .desk-profile-link:hover { text-decoration: underline; }
 .desk-profile-dialog { width: min(420px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: var(--surface-radius); background: var(--sheet); color: var(--ink); padding: 20px; }
@@ -235,11 +231,9 @@
 .desk-attachment-controls select { min-height: 38px; padding: 4px 7px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--sheet); color: var(--red); font-size: .85rem; }
 .desk-attachment-chip { flex-basis: 100%; font-size: .85rem; overflow-wrap: anywhere; }
 
-.desk-page .desk-mobile-views, .desk-view-start, .desk-mobile-conversation-link { display: none; }
+.desk-page .desk-mobile-views, .desk-view-start { display: none; }
 
-.desk-conversation-choice { position: relative; display: block; padding-inline-end: 48px; }
 .desk-unread-count { color: var(--red); background: var(--rose); white-space: nowrap; }
-.desk-conversation-choice .desk-unread-count { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }
 
 .desk-mention { padding-inline: .2em; border-radius: 4px; color: var(--red); background: var(--rose); }
 .desk-mention-options { display: grid; gap: 3px; padding: 6px; border-top: 1px solid var(--line); }

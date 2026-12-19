@@ -1,3 +1,4 @@
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { deskRequest } from "./deskApi";
 import { MemberAvatar, MessageTime, Status } from "./DeskPeople";
@@ -132,7 +133,7 @@ function DirectInbox({ user, onOpenPeer, docked, selectedId, inboxNavigation }) 
         </div>
         {lookupError && <p className="desk-error" role="alert">{lookupError}</p>}
         {!inbox && (inboxError ? <p className="desk-error" role="alert">{inboxError}</p>
-            : <p role="status">Loading conversations…</p>)}
+            : <LoadingBook>Loading conversations…</LoadingBook>)}
         {inbox && !inbox.items.length && <p className="desk-empty">No conversations on this page.</p>}
         {inbox && <ul className={docked ? "desk-inbox-list" : "desk-inbox-list message-inbox-scroll"} aria-label="Direct conversations">
             {inbox.items.map(({ peer: contact, latest }) => <li key={contact.id}>
@@ -242,14 +243,14 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
             {typeof contact.online === "boolean" && <Status status={contact.online ? "online" : "offline"} />}
         </div>
         {!latest && (loadError ? <p className="desk-error" role="alert">{loadError}</p>
-            : <p role="status">Loading messages…</p>)}
+            : <LoadingBook>Loading messages…</LoadingBook>)}
         {latest && <div ref={messageLog} className="desk-message-log" role="region"
             aria-label="Conversation messages" tabIndex={0} onScroll={(event) => {
                 const log = event.currentTarget;
                 stickyBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 32;
             }}>
             {olderAvailable && <button type="button" className="button button-secondary"
-                disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? "Loading…" : "Load older messages"}</button>}
+                disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? <><BookFlipIcon />Loading…</> : "Load older messages"}</button>}
             {!history.length && <p className="desk-empty">Start the conversation below.</p>}
             {history.map(({ id, sender_id, text, sent_at }) => {
                 const own = sender_id === String(user.id);
@@ -269,7 +270,7 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
                     setDraft(event.target.value);
                 }} />
             <button type="submit" className="button button-primary" disabled={sending || !latest || !draft.trim()}>
-                {sending ? "Sending…" : "Send message"}
+                {sending && <BookFlipIcon />}{sending ? "Sending…" : "Send message"}
             </button>
         </form>
     </div>

@@ -1,3 +1,4 @@
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -46,7 +47,7 @@ export default function GuestAccount() {
     const [error, setError] = useState("");
     const [pending, setPending] = useState(false);
 
-    if (user === undefined) return <p role="status">Checking your session…</p>;
+    if (user === undefined) return <LoadingBook>Checking your session…</LoadingBook>;
     if (!user?.is_guest || !user.username) return <Navigate to="/login" replace />;
 
     async function submit(event) {
@@ -126,7 +127,7 @@ export default function GuestAccount() {
                     </>
                 )}
                 <button type="submit" className="sign-in-button" disabled={pending}>
-                    {pending ? "Please wait…" : challenge ? "Verify and activate account" : "Send verification code"}
+                    {pending && <BookFlipIcon />}{pending ? "Please wait…" : challenge ? "Verify and activate account" : "Send verification code"}
                 </button>
                 {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
                     path="/guest/upgrade/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}

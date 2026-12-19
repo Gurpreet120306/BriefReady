@@ -104,6 +104,8 @@ async def get_brief(brief_id: str, owner_id: ObjectId) -> BriefResponse | None:
 
     if document is None:
         return None
+    if "professional_draft" in document:
+        return serialize_brief(document)
     draft = await professional_drafts.find_one(
         {"_id": document["_id"], "owner_id": owner_id},
         {"text": 1},

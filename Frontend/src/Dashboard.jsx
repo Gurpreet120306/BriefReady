@@ -3,7 +3,8 @@ import { makeProjectCode } from "./projectCode";
 import { useAuth } from "./authContext";
 import { readBriefRevision, saveBriefRevision } from "./briefRevision";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigationType, useOutletContext } from "react-router-dom";
+import { captureProjectCard, playProjectCardMotion, rememberProjectCardReturn } from "./projectCardMotion";
 import ClarificationQuestions from "./ClarificationQuestions";
 import DeliverableBoard from "./DeliverableBoard";
 import { DeliverableActions, PriorityBadge, ScopeBadge, WorkflowStatusMenu } from "./DeliverableMenus";
@@ -16,10 +17,12 @@ import GuestSignupPrompt from "./GuestSignupPrompt";
 import { InvitationDetails } from "./SharedProject";
 import RequestChanges from "./RequestChanges";
 import { BOARD_STAGES, itemKeys, nextDeveloperStage, normalizedTitle, readBoard, recommendationsFor, remapCards, stageFor } from "./boardState";
-import { API_BASE_URL, saveBriefClarifications } from "./briefApi";
+import { API_BASE_URL, loadWorkspaceBrief, saveBriefClarifications } from "./briefApi";
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import { deskRequest } from "./deskApi";
 import RequireSession from "./RequireSession";
 import { mergeClarifications, questionKey, splitBriefRequest } from "./briefClarifications";
+import { briefReadiness } from "./briefReadiness";
 import { useBriefId } from "./briefHistory";
 import { exampleBriefs } from "./exampleBriefs";
 import "./Dashboard.css";
@@ -177,14 +180,6 @@ function highlightedBrief(text, highlights) {
     return [...result, text.slice(cursor)];
 }
 
-function readinessFor(brief) {
-    const confirmed = brief.confirmed_requirements?.length || 0;
-    const unclear = brief.unclear_wording?.length || 0;
-    const missing = brief.missing_decisions?.length || 0;
-    const total = confirmed + unclear + missing;
-    return total ? Math.round(((confirmed + unclear * 0.6) / total) * 100) : 0;
-}
-
 const readinessAreas = [
     { label: "Frontend", pattern: /\b(?:front[ -]?end|ui|ux|pages?|screens?|layouts?|design|website|responsive|components?|forms?|accessibility)\b/i },
     { label: "Backend", pattern: /\b(?:back[ -]?end|servers?|databases?|storage|authentication|authori[sz]ation|api|endpoints?|data model)\b/i },
@@ -287,7 +282,7 @@ export default function Dashboard() {
         <main className="workspace-page dashboard-page">
             <div className="dash-card workspace-message">
                 <h1>Workspace</h1>
-                {user === undefined ? <p role="status">Checking your session…</p> : (
+                {user === undefined ? <LoadingBook>Checking your session…</LoadingBook> : (
                     <>
                         <p>Start a brief to bring a project into your workspace.</p>
                         <div className="brief-actions"><Link className="button button-primary" to="/dashboard?new=brief">Create brief</Link></div>
@@ -300,10 +295,16 @@ export default function Dashboard() {
 
 function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const { user } = useAuth();
+    const accountId = user?.id;
+    const initialBriefRead = useRef(null);
     const clientChecklist = Boolean(briefId && user?.role === "client");
     const managedChecklist = Boolean(briefId);
     const { recordBrief } = useOutletContext();
-    const { pathname, search, hash } = useLocation();
+    const { pathname, search, hash, state } = useLocation();
+    const navigation = useNavigationType();
+    const [openingCard] = useState(() => navigation === "PUSH" ? state?.projectCard : null);
+    const workspace = useRef(null);
+    const workspaceTitle = useRef(null);
     const viewParam = new URLSearchParams(search).get("view");
     const focusedQuestion = new URLSearchParams(search).get("question");
     const view = workspacePages.some(([page]) => page === viewParam) ? viewParam : "brief";
@@ -337,6 +338,24 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const [board, setBoard] = useState(() => readBoard(boardKey));
     const [expandedTile, setExpandedTile] = useState("");
     const [mobileOverview, setMobileOverview] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+
+    useLayoutEffect(() => {
+        if (openingCard) window.scrollTo({ top: 0, behavior: "instant" });
+    }, [openingCard]);
+
+    useLayoutEffect(() => {
+        if (!openingCard || !workspaceReady) return;
+        const surface = workspace.current;
+        const title = workspaceTitle.current;
+        const opened = captureProjectCard(surface, title);
+        title?.focus({ preventScroll: true });
+        const stop = playProjectCardMotion(openingCard.from, surface, title);
+        return () => {
+            stop?.();
+            const from = captureProjectCard(surface, title) || opened;
+            if (from) rememberProjectCardReturn({ ...openingCard, from, id: briefId });
+        };
+    }, [briefId, openingCard, workspaceReady]);
 
     useEffect(() => {
         const breakpoint = window.matchMedia("(max-width: 700px)");
@@ -427,16 +446,12 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     useEffect(() => {
         if (!briefId) return undefined;
         let cancelled = false;
-        fetch(`${API_BASE_URL}/api/v1/briefs/${briefId}`, { credentials: "include" })
-            .then(async (response) => {
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(result.detail || `Request failed (${response.status})`);
-                return result;
-            })
+        initialBriefRead.current ??= loadWorkspaceBrief(accountId, briefId);
+        initialBriefRead.current
             .then((result) => { if (!cancelled) setBrief(result); })
             .catch((fetchError) => { if (!cancelled) setError(fetchError.message); });
         return () => { cancelled = true; };
-    }, [briefId]);
+    }, [accountId, briefId]);
 
     useEffect(() => {
         if (!notice) return undefined;
@@ -459,7 +474,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const unsyncedAnswers = mergeClarifications(requestAnswers).filter(({ question }) =>
         data.client_questions?.some((row) => questionKey(row.question) === questionKey(question))
         && !savedAnswers.some((row) => questionKey(row.question) === questionKey(question)));
-    const readiness = readinessFor(data);
     const deliverables = data.deliverables || [];
     const areaReadiness = readinessByArea(deliverables);
     const keys = itemKeys(deliverables);
@@ -485,8 +499,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const newSuggestions = recommendations.filter(([key]) => !scopeTitles.has(key) && available("Add", key)).map(([, { title }]) => title);
     const removable = scopeItems.filter(title => available("Remove", title));
     const editable = removable.filter(title => available("Edit", title));
-    const missingCount = data.missing_decisions?.length || 0;
-    const unclearCount = data.unclear_wording?.length || 0;
+    const { confirmedCount, missingCount, unclearCount, score: readiness } = briefReadiness(data);
     const openCount = missingCount + unclearCount;
     const decisionSummary = openCount
         ? `${missingCount} missing · ${unclearCount} unclear`
@@ -797,10 +810,11 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     if (briefId && !brief) {
         return (
             <main className="workspace-page dashboard-page">
-                <div className="dash-card workspace-message" role={error ? "alert" : "status"}>
-                    <h1>{error ? "Couldn’t load this brief" : "Loading brief…"}</h1>
-                    {error && <><p>{error}. Check the connection and try again.</p><div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard?example=e-commerce">View example</Link></div></>}
-                </div>
+                {error ? <div className="dash-card workspace-message" role="alert">
+                    <h1>Couldn’t load this brief</h1>
+                    <p>{error} Check the connection and try again.</p>
+                    <div className="brief-actions"><button className="button button-primary" type="button" onClick={() => window.location.reload()}>Try again</button><Link className="button button-secondary" to="/dashboard?example=e-commerce">View example</Link></div>
+                </div> : <LoadingBook className="workspace-brief-loading">Loading brief…</LoadingBook>}
             </main>
         );
     }
@@ -836,7 +850,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const checklist = clientChecklist ? (
         <DeliverablesChecklist data={data} briefId={briefId}
             boardState={{ board, setBoard, recommendations, deliverableTitles }}
-            saving={saving} readOnly={!data.version} canChangeProgress={false} canManageItems={!user.is_guest}
+            saving={saving} readOnly={!data.version} canChangeProgress={false} canManageItems={!user.is_guest} guest={user.is_guest}
             waitsForClientReview saveInFlight={saveInFlight}
             persistDeliverables={persistDeliverables} showNotice={showNotice} />
     ) : (
@@ -950,7 +964,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                     <button className="add-deliverable-button" type="button" onClick={() => setAdding(true)} disabled={saving}><i className="bi bi-plus-lg" aria-hidden="true" />Add deliverable</button>
                 ))}
             </div>}
-            <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label">Saving…</span>}</div>
+            <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />Suggested items are editable. Confirm scope before sharing with the client.{saving && <span className="saving-label"><BookFlipIcon /> Saving…</span>}</div>
         </article>
     );
 
@@ -992,10 +1006,13 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 icon="bi-bar-chart"
                 expanded={expandedTile === "readiness"}
                 onToggle={toggleOverviewTile}
-                accessibleLabel={`Readiness score, ${readiness}%`}
-                detail={`${readiness}% complete`}
+                accessibleLabel={`Readiness score, ${readiness}% scope confirmed`}
+                detail={`${readiness}% scope confirmed`}
                 panel={(
                     <div className="dash-card dashboard-readiness-panel">
+                        <p className="dashboard-readiness-explanation">
+                            The score compares confirmed requirements with all recorded requirements, missing details, and unclear wording.
+                        </p>
                         <section aria-labelledby="dashboard-readiness-areas">
                             <h3 id="dashboard-readiness-areas">Confirmed scope by area</h3>
                             <ul className="dashboard-readiness-areas">
@@ -1014,7 +1031,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                             </ul>
                         </section>
                         <dl className="dashboard-readiness-breakdown">
-                            <div><dt>Confirmed requirements</dt><dd>{data.confirmed_requirements?.length || 0}</dd></div>
+                            <div><dt>Confirmed requirements</dt><dd>{confirmedCount}</dd></div>
                             <div><dt>Missing details</dt><dd>{missingCount}</dd></div>
                             <div><dt>Unclear wording</dt><dd>{unclearCount}</dd></div>
                         </dl>
@@ -1046,9 +1063,9 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const orderedTiles = expandedTile && !mobileOverview ? [expandedTile, ...visibleTiles.filter((tile) => tile !== expandedTile)] : visibleTiles;
 
     return (
-        <main className="workspace-page dashboard-page">
+        <main ref={workspace} className="workspace-page dashboard-page">
             <header className="workspace-page-heading dashboard-heading">
-                <h1>{data.title || "Project brief"}</h1>
+                <h1 ref={workspaceTitle} tabIndex={-1}>{data.title || "Project brief"}</h1>
                 {briefId && <div className="dashboard-project-code">
                     <span className="field-label">Project code</span>
                     <span className="dashboard-project-code-actions">
@@ -1069,7 +1086,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                             </label>
                             {shareCode.error && <p role="alert">{shareCode.error}</p>}
                             <button type="submit" className="button button-primary" disabled={shareCode.pending}>
-                                {shareCode.pending ? "Creating…" : "Create invitation code"}
+                                {shareCode.pending && <BookFlipIcon />}{shareCode.pending ? "Creating…" : "Create invitation code"}
                             </button>
                         </form>}
                         <div className="brief-actions">

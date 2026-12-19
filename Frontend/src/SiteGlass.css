@@ -5,6 +5,9 @@
     --site-glass-end: rgb(250 239 224 / 67%);
     --site-glass-rim: rgb(255 255 255 / 82%);
     --site-glass-shadow: rgb(83 52 33 / 13%);
+    --overlay-blur: blur(5px);
+    --overlay-tint: #21140d26;
+    --menu-glass: color-mix(in srgb, var(--sheet) 84%, transparent);
 }
 
 :root[data-theme="dark"] {
@@ -45,10 +48,45 @@ dialog:is(.project-document-dialog, .brief-share-dialog, .desk-profile-dialog):n
     backdrop-filter: blur(14px) saturate(125%);
 }
 
+/* Dialogs soften the page. Menus soften only the area under their own surface. */
+dialog:is(.project-document-dialog, .brief-share-dialog, .home-feedback-dialog, .daily-crossword)::backdrop {
+    background: var(--overlay-tint);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog:is(.project-document-dialog, .brief-share-dialog)::backdrop {
+        opacity: 1;
+        transition: opacity 300ms cubic-bezier(.22, 1, .36, 1);
+    }
+
+    @starting-style {
+        dialog:is(.project-document-dialog, .brief-share-dialog):open::backdrop { opacity: 0; }
+    }
+
+    dialog:is(.project-document-dialog, .brief-share-dialog)[data-popup-closing]::backdrop {
+        opacity: 0;
+        transition: opacity 230ms cubic-bezier(.4, 0, .65, 1);
+    }
+}
+
+:is(.project-export-options, .deliverable-option-menu, .account-profile-menu):popover-open,
+.availability-compact[data-open="true"] .availability-options,
+:is(.desk-header, .library-sort, .new-brief-example-picker) .home-example-picker[data-open="true"] .home-example-popover,
+.projects-library :is(.library-project-pin, .library-project-archive, .library-project-remove, .library-copy-code):not(:hover, :focus-visible, [data-pinned="true"]) {
+    background: var(--menu-glass);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
+}
+
 @media (prefers-reduced-transparency: reduce) {
     :root,
     :root[data-theme="dark"] {
         --site-glass-start: var(--sheet);
         --site-glass-end: var(--sheet);
+        --overlay-blur: none;
+        --overlay-tint: rgb(33 20 13 / 50%);
+        --menu-glass: var(--sheet);
     }
 }
