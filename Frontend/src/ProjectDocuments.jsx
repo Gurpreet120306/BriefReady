@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { closePopup, dialogDismissal, expandFrom, showDialogFrom } from "./popupMotion";
 import { useEffect, useId, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
@@ -160,7 +161,7 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                     <button type="button" className="icon-button" onClick={() => closePopup(dialog.current)}
                         aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
                 </header>
-                {generating && <p role="status">Loading saved brief…</p>}
+                {generating && <LoadingBook>Loading saved brief…</LoadingBook>}
                 {error && <p className="project-download-status" role="alert">{error}</p>}
                 {!preview && error && <button type="button" className="button button-secondary"
                     onClick={() => generate(type)}>Retry</button>}
@@ -177,7 +178,7 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                                     onClick={() => download("md")}>Download Markdown</button>
                             </>}
                         </div>
-                        {exporting && <p className="project-download-status" role="status">Creating file…</p>}
+                        {exporting && <LoadingBook inline className="project-download-status">Creating file…</LoadingBook>}
                     </>
                 )}
             </dialog>

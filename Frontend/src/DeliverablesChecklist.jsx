@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import { useEffect, useMemo, useState } from "react";
 import DeliverableBoard from "./DeliverableBoard";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -330,7 +331,7 @@ export default function DeliverablesChecklist({
             <div className="checklist-footnote"><i className="bi bi-info-circle" aria-hidden="true" />
                 {canChangeProgress ? "Suggested items are editable. Confirm scope before sharing with the client."
                     : "You can add or remove items in To do. Developers update progress."}
-                {saving && <span className="saving-label">Saving…</span>}
+                {saving && <span className="saving-label"><BookFlipIcon /> Saving…</span>}
             </div>
         </article>
     );

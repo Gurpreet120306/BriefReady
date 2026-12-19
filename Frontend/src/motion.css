@@ -40,3 +40,12 @@
     to { opacity: 1; translate: 0 0; }
 }
 
+.project-card-motion {
+    position: fixed;
+    z-index: 14;
+    border: 1px solid var(--field-line);
+    border-radius: var(--surface-radius);
+    background: color-mix(in srgb, var(--sheet) 24%, transparent);
+    box-shadow: var(--paper-shadow);
+    pointer-events: none;
+}

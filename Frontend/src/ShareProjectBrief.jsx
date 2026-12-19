@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useRef, useState } from "react";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 
@@ -105,7 +106,7 @@ export default function ShareProjectBrief({ projectId, brief, originalRequest, a
                         onChange={(event) => setGreeting(event.target.value)} data-enter-newline />
                 </label>
                 {canEmail ? <p>Replies go to {user.email}.</p> : <p>Sign in with a full account to send email.</p>}
-                {pending && <p role="status">Please wait…</p>}
+                {pending && <LoadingBook>Please wait…</LoadingBook>}
                 {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
                 <div className="brief-actions">
                     <button type="button" className="button button-secondary" disabled={pending}

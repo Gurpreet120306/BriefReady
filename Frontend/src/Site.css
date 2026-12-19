@@ -200,11 +200,8 @@
 .guided-review dt { font-weight: 650; }
 .guided-review dd { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .intake-progress { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.intake-progress .button-spinner { color: var(--red); border-color: var(--line); border-top-color: currentColor; }
 .form-submit-row > span { color: var(--muted); font-size: .8rem; }
 .create-error { display: flex; gap: 8px; padding: 10px 12px; margin-bottom: 12px; color: var(--red); background: var(--rose); font-size: .875rem; overflow-wrap: anywhere; }
-.button-spinner { width: 1em; height: 1em; border: 2px solid color-mix(in oklch, var(--sheet), transparent 65%); border-top-color: var(--sheet); border-radius: 50%; animation: spin .7s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 .site-footer a:hover { text-decoration: underline; }
 
 @media (prefers-reduced-motion: no-preference) {

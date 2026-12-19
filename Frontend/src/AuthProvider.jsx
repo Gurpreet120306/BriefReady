@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthContext } from "./authContext";
 import { authRequest } from "./authApi";
 
 export default function AuthProvider({ children }) {
     // undefined = checking the session, null = signed out
     const [user, setUser] = useState(undefined);
+    const sessionRead = useRef(null);
 
     useEffect(() => {
         let cancelled = false;
 
-        authRequest("/me")
+        sessionRead.current ??= authRequest("/me");
+        sessionRead.current
             .then((profile) => {
                 if (!cancelled) {
                     setUser((current) => current === undefined ? profile : current);

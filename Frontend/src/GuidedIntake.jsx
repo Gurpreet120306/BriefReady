@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 
@@ -108,7 +109,7 @@ export default function GuidedIntake({ initialBrief, projectRequest, technicalLe
                 </>
             )}
             </fieldset>
-            {saving && <p role="status">Saving your answers…</p>}
+            {saving && <LoadingBook inline>Saving your answers…</LoadingBook>}
             {error && <p className="create-error" role="alert">{error}</p>}
             {answered.length > 0 && (
                 <details className="guided-review">

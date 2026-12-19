@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import HomeContents from "./HomeContents";
@@ -586,7 +587,7 @@ function HomeFeedback({ dialog }) {
                         <button type="button" className="button button-secondary" disabled={busy}
                             onClick={() => closePopup(dialog.current)}>Close</button>
                         <button type="submit" className="button button-primary" aria-disabled={busy}>
-                            {busy ? "Sending…" : "Send feedback"}
+                            {phase === "sending" && <BookFlipIcon />}{busy ? "Sending…" : "Send feedback"}
                         </button>
                     </div>
                 </form>

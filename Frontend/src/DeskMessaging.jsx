@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import DeskConversation from "./DeskConversation";
@@ -278,7 +279,7 @@ export default function DeskMessaging({ user, liveDesk }) {
                 </div>
                 <div className="desk-inbox-scroll">
                     {inbox.error && <p className="desk-inbox-status" role="alert">{inbox.error}</p>}
-                    {!inbox.ready && <p className="desk-inbox-status" role="status">Loading conversations…</p>}
+                    {!inbox.ready && <LoadingBook className="desk-inbox-status">Loading conversations…</LoadingBook>}
                     {inbox.ready && !inbox.error && !filtered.length && <p className="desk-inbox-status">
                         {query ? "No conversations match your search." : filter === "unread" ? "You’re caught up." : "Project conversations will appear here."}
                     </p>}

@@ -1,4 +1,5 @@
 .dashboard-page { overflow-wrap: anywhere; }
+.dashboard-page .workspace-brief-loading { min-block-size: clamp(9rem, 42vh, 22rem); }
 .workspace-bar { display: flex; align-items: center; gap: 9px; min-height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .workspace-bar a { color: var(--red); font-weight: 650; }
 .workspace-bar i { font-size: .7rem; }

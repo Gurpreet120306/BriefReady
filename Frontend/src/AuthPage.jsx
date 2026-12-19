@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -301,7 +302,7 @@ export default function AuthPage({ mode }) {
                 )}
 
                 <button className="sign-in-button" type="submit" disabled={pending}>
-                    {pending ? "Please wait…" : verifying ? "Verify email" : signup ? "Sign up" : "Sign in"}
+                    {pending && <BookFlipIcon />}{pending ? "Please wait…" : verifying ? "Verify email" : signup ? "Sign up" : "Sign in"}
                 </button>
 
                 {!signup && !verifying && (

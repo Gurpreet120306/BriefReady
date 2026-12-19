@@ -4,9 +4,11 @@ import AccountProfile from "../AccountProfile";
 import { useAuth } from "../authContext";
 import Brand from "../Brand";
 import ThemeToggle from "../ThemeToggle";
+import LoadingBook from "../LoadingBook";
+import { useWorkspaceBriefIntent } from "../useWorkspaceBriefIntent";
 import "./Sidebar.css";
 
-export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOpen }) {
+export default function Sidebar({ collapsed, onToggle, activeBriefId, lastProjectId, newBriefOpen }) {
     const { user } = useAuth();
     const sidebar = useRef(null);
     const previousPositions = useRef(null);
@@ -15,6 +17,7 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
     const { search } = useLocation();
     const workspaceMatch = useMatch("/dashboard/*");
     const workspaceActive = Boolean(workspaceMatch && !deskActive && !newBriefOpen);
+    const workspaceIntent = useWorkspaceBriefIntent(user?.id, workspaceActive && activeBriefId === lastProjectId ? null : lastProjectId);
 
     function toggleSidebar() {
         if (window.matchMedia("(width > 700px) and (prefers-reduced-motion: no-preference)").matches) {
@@ -60,7 +63,9 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
                         aria-current={newBriefOpen ? "page" : undefined}>
                         <i className="bi bi-plus-square" aria-hidden="true" /><span>New brief</span>
                     </Link>
-                    <Link to="/dashboard" className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined} aria-label="Workspace">
+                    <Link to={lastProjectId ? `/dashboard?id=${encodeURIComponent(lastProjectId)}` : "/dashboard"}
+                        className={`sidebar-link${workspaceActive ? " active" : ""}`} aria-current={workspaceActive ? "page" : undefined}
+                        aria-label="Workspace" {...workspaceIntent}>
                         <i className="bi bi-grid-1x2" aria-hidden="true" /><span>Workspace</span>
                     </Link>
                     <NavLink
@@ -81,7 +86,7 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
                     )}
                 </div>
                 <div className="sidebar-account">
-                    {user ? (
+                    {user === undefined ? <LoadingBook inline>Loading account…</LoadingBook> : user ? (
                         <div className="sidebar-account-controls">
                             <AccountProfile linkToProfile showThemeToggle={false} showProfileViewer={!collapsed} />
                             <ThemeToggle compact />

@@ -1,11 +1,14 @@
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useNavigationType, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { makeProjectCode, projectFromLegacyCode } from "./projectCode";
 import { API_BASE_URL } from "./briefApi";
 import ProjectPicker from "./ProjectPicker";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
+import { captureProjectCard, getProjectCardReturn, playProjectCardMotion, rememberProjectCardReturn } from "./projectCardMotion";
+import { useWorkspaceBriefIntent } from "./useWorkspaceBriefIntent";
 import "./MyProjects.css";
 
 const updatedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -24,13 +27,29 @@ function readProjectIds(key) {
 }
 
 function ProjectCard({ project, grid, code, copyCode }) {
+    const navigate = useNavigate();
+    const { key } = useLocation();
+    const { user } = useAuth();
+    const briefIntent = useWorkspaceBriefIntent(user?.id, String(project.id));
+    const surface = useRef(null);
+    const heading = useRef(null);
     const title = project.title || "Untitled project";
+    const target = `/dashboard?id=${encodeURIComponent(project.id)}`;
     const final = project.status === "final";
     const date = new Date(project.updated_at);
     const hasDate = Boolean(project.updated_at) && !Number.isNaN(date.getTime());
 
+    function openProject(event) {
+        if (!grid || event.defaultPrevented || event.button !== 0
+            || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const from = captureProjectCard(surface.current, heading.current);
+        if (!from) return;
+        event.preventDefault();
+        navigate(target, { state: { projectCard: { from, libraryKey: key, scrollTop: window.scrollY } } });
+    }
+
     return (
-        <div className={`library-project${grid ? "" : " library-project-row"}`}>
+        <div ref={surface} className={`library-project${grid ? "" : " library-project-row"}`}>
             <div className="library-preview" aria-hidden="true">
                 <div className="library-paper">
                     <span className="library-paper-icon"><i className="bi bi-file-earmark-text" /></span>
@@ -42,7 +61,7 @@ function ProjectCard({ project, grid, code, copyCode }) {
             </div>
             <div className="library-project-copy">
                 <div className="library-project-heading">
-                    <h2><Link className="library-project-link" to={`/dashboard?id=${encodeURIComponent(project.id)}`}>{title}</Link></h2>
+                    <h2 ref={heading}><Link className="library-project-link" to={target} onClick={openProject} {...briefIntent}>{title}</Link></h2>
                     <span className={`library-status${final ? " is-final" : ""}`}>{final ? "Final" : "Draft"}</span>
                 </div>
                 <div className="library-project-code">
@@ -109,6 +128,8 @@ export default function MyProjects() {
 
 function ProjectLibrary({ pinKey, archiveKey }) {
     const { removeHistoryEntry } = useOutletContext();
+    const { key } = useLocation();
+    const navigation = useNavigationType();
     const [pinned, setPinned] = useState(() => readProjectIds(pinKey));
     const [archived, setArchived] = useState(() => readProjectIds(archiveKey));
     const [pinnedExpanded, setPinnedExpanded] = useState(true);
@@ -135,6 +156,24 @@ function ProjectLibrary({ pinKey, archiveKey }) {
     const projectLists = useRef(null);
     const pinMotion = useRef(null);
     const cardAnimations = useRef([]);
+    const returnAnimation = useRef(null);
+
+    useLayoutEffect(() => {
+        if (navigation !== "POP" || view !== "grid") return;
+        const motion = getProjectCardReturn(key);
+        if (!motion) return;
+        const card = Array.from(projectLists.current.querySelectorAll("[data-project-id]"))
+            .find((item) => item.dataset.projectId === motion.id);
+        if (!card) return;
+        rememberProjectCardReturn(null);
+        const heading = card.querySelector("h2");
+        window.scrollTo({ top: motion.scrollTop, behavior: "instant" });
+        if (card.getBoundingClientRect().top >= window.innerHeight) card.scrollIntoView({ block: "nearest" });
+        card.querySelector(".library-project-link")?.focus({ preventScroll: true });
+        returnAnimation.current = playProjectCardMotion(motion.from, card.querySelector(".library-project"), heading);
+    }, [key, library.projects, navigation, view]);
+
+    useLayoutEffect(() => () => returnAnimation.current?.(), []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -463,7 +502,7 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                 )}
                 {projects.length > 0 && renderProjectList(projects, archiveView ? "Archived projects" : pinnedProjects.length ? "Other projects" : "Your projects")}
             </div>
-            {!library.complete && !error && <p className="library-loading" role="status">{library.projects.length ? "Loading more projects…" : "Loading projects…"}</p>}
+            {!library.complete && !error && <LoadingBook className="library-loading">{library.projects.length ? "Loading more projects…" : "Loading projects…"}</LoadingBook>}
             {library.complete && !filtered.length && (
                 <div className="library-empty">
                     <i className="bi bi-folder2-open" aria-hidden="true" />
@@ -502,7 +541,7 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                         <button type="button" className="button button-secondary" disabled={removing}
                             onClick={() => closePopup(removeDialog.current)}>Cancel</button>
                         <button type="submit" className="button button-primary" disabled={removing}>
-                            {removing ? "Deleting…" : "Delete project"}
+                            {removing && <BookFlipIcon />}{removing ? "Deleting…" : "Delete project"}
                         </button>
                     </div>
                 </form>

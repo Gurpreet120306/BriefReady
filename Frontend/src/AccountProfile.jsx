@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AvailabilityPicker from "./AvailabilityPicker";
 import { availabilityModes, useAvailability } from "./availabilityPreference";
 import ThemeToggle, { ThemeChoices } from "./ThemeToggle";
@@ -140,7 +141,7 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
                     </Link>}
                     <div className={showProfileViewer ? "account-viewer-sign-out" : undefined}>
                         <button type="button" onClick={handleSignOut} disabled={pending}>
-                            <i className="bi bi-box-arrow-right" aria-hidden="true" /> {pending ? "Signing out…" : showProfileViewer ? "Sign out" : "Log out"}
+                            {pending ? <BookFlipIcon /> : <i className="bi bi-box-arrow-right" aria-hidden="true" />} {pending ? "Signing out…" : showProfileViewer ? "Sign out" : "Log out"}
                         </button>
                     </div>
                     {error && <p className="account-profile-error" role="alert">{error}</p>}

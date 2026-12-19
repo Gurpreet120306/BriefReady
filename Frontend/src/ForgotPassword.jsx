@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -121,7 +122,7 @@ export default function ForgotPassword() {
                         </>
                     )}
                     <button className="sign-in-button" type="submit" disabled={pending}>
-                        {pending ? "Please wait…" : challenge ? "Reset password" : "Send verification code"}
+                        {pending && <BookFlipIcon />}{pending ? "Please wait…" : challenge ? "Reset password" : "Send verification code"}
                     </button>
                     {challenge && <ResendCodeButton key={challenge} challengeId={challenge}
                         path="/password/reset/resend" pending={pending} setPending={setPending} initialDeadline={otp.resendAt} onDeadlineChange={otp.rememberResend}

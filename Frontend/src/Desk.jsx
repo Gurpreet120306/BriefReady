@@ -1,3 +1,4 @@
+import LoadingBook, { BookFlipIcon } from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
@@ -229,7 +230,7 @@ export default function Desk() {
                     recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} invitations={invitations} />
             ) : (
                 <section className="dash-card desk-panel">
-                    {projects === null && !error ? <p role="status">Loading projects…</p> : <>
+                    {projects === null && !error ? <LoadingBook>Loading projects…</LoadingBook> : <>
                         <h2>Open a project to use Desk</h2>
                         <p>Desk keeps developers, deliverables, and messages together for each project.</p>
                         <Link className="button button-secondary" to="?view=direct">Direct messages</Link>
@@ -623,7 +624,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                 <section className="dash-card desk-panel" aria-labelledby="desk-connected-developers">
                     <div className="desk-panel-body">
                         <h2 id="desk-connected-developers">Connected developers</h2>
-                        {!workspace && !sharedError && <p role="status">Loading developers…</p>}
+                        {!workspace && !sharedError && <LoadingBook>Loading developers…</LoadingBook>}
                         {workspace && (workspace.developers.length ? (
                             <ul className="desk-rows">
                                 {workspace.developers.map((developer) => (
@@ -714,7 +715,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                         </section>
                     )}
                 {!isCollaborator && briefError && <p className="desk-error" role="alert">{briefError}</p>}
-                {!isCollaborator && !brief && !briefError && <p role="status">Loading deliverables…</p>}
+                {!isCollaborator && !brief && !briefError && <LoadingBook>Loading deliverables…</LoadingBook>}
                 {view === "todo" && !isCollaborator && brief && user.role === "client" && !user.is_guest &&
                     <ScopeDeliverableSuggestions brief={brief} pending={Boolean(pending || briefError)} onAdd={persistDeliverables} />}
                 {!isCollaborator && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState} workflow
@@ -754,7 +755,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                             <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
                         <button type="button" className="button button-secondary desk-presence-action"
                             aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
-                            <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
+                            {presencePending ? <BookFlipIcon /> : <Icon name={isOnline ? "bell-slash" : "bell"} />}
                             {presencePending ? "Updating availability…" : presenceAction}
                         </button>
                         <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>

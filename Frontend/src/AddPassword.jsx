@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import AnimatedError from "./AnimatedError";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -124,7 +125,7 @@ export function PasswordSetupForm({ inDialog = false, mode = "setup", onReveal }
                         </>
                     )}
                     <button className="sign-in-button" type="submit" disabled={pending}>
-                        {pending ? "Please wait…" : challenge ? (revealing ? "Verify and reveal" : "Save password") : "Send verification code"}
+                        {pending && <BookFlipIcon />}{pending ? "Please wait…" : challenge ? (revealing ? "Verify and reveal" : "Save password") : "Send verification code"}
                     </button>
                     {challenge && <small className="field-hint">The code expires in 10 minutes.</small>}
                     {challenge && (mode === "setup" || changing || revealing) && <ResendCodeButton key={challenge} challengeId={challenge}

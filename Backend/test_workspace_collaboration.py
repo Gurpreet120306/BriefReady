@@ -292,6 +292,28 @@ def test_non_owner_cannot_read_edit_or_export_the_private_brief(monkeypatch):
     assert all(call.args == (project, outsider) for call in private_brief.await_args_list)
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_brief_read_uses_legacy_storage_only_when_needed(monkeypatch, legacy):
+    project, owner = ObjectId(), ObjectId()
+    document = {**BriefContent(title="Test brief", professional_draft="Saved draft.").model_dump(),
+                "_id": project, "owner_id": owner, "original_request": "Build a site.",
+                "created_at": now(), "updated_at": now(), "version": 1}
+    if legacy:
+        document.pop("professional_draft")
+    briefs_collection = SimpleNamespace(find_one=AsyncMock(return_value=document))
+    drafts = SimpleNamespace(find_one=AsyncMock(return_value={"text": "Legacy draft."}))
+    monkeypatch.setattr(brief_repository, "briefs_collection", briefs_collection)
+    monkeypatch.setattr(brief_repository, "professional_drafts", drafts)
+
+    result = asyncio.run(brief_repository.get_brief(str(project), owner))
+    briefs_collection.find_one.assert_awaited_once_with({"_id": project, "owner_id": owner})
+    assert result.professional_draft == ("Legacy draft." if legacy else "Saved draft.")
+    if legacy:
+        drafts.find_one.assert_awaited_once_with({"_id": project, "owner_id": owner}, {"text": 1})
+    else:
+        drafts.find_one.assert_not_awaited()
+
+
 def test_guest_can_create_and_view_own_brief_but_cannot_change_checklist(monkeypatch):
     from app.config import settings
 

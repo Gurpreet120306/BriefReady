@@ -1,5 +1,40 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+export const API_BASE_URL = import.meta.env?.VITE_API_URL || "";
 export const MAX_REQUEST_LENGTH = 20000;
+
+let preparedBrief;
+
+async function fetchWorkspaceBrief(id) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(id)}`, {
+        credentials: "include",
+        cache: "no-store",
+    });
+    const brief = await response.json().catch(() => null);
+    if (!response.ok || brief?.id !== id) {
+        throw new Error(typeof brief?.detail === "string" ? brief.detail : `Couldn’t load this brief (${response.status}).`);
+    }
+    return brief;
+}
+
+function preparedFor(account, id) {
+    return account && preparedBrief?.account === account && preparedBrief.id === id
+        && preparedBrief.expires > Date.now();
+}
+
+export function prepareWorkspaceBrief(account, id, brief) {
+    if (!account || !id || (!brief && preparedFor(account, id))) return;
+    const entry = { account, id, expires: Date.now() + 8000, result: brief ? Promise.resolve(brief) : fetchWorkspaceBrief(id) };
+    preparedBrief = entry;
+    entry.result.catch(() => {
+        if (preparedBrief === entry) preparedBrief = undefined;
+    });
+}
+
+export function loadWorkspaceBrief(account, id) {
+    if (!preparedFor(account, id)) return fetchWorkspaceBrief(id);
+    const { result } = preparedBrief;
+    preparedBrief = undefined;
+    return result.catch(() => fetchWorkspaceBrief(id));
+}
 
 export async function saveBriefClarifications(brief, answers) {
     const response = await fetch(`${API_BASE_URL}/api/v1/workspace/${encodeURIComponent(brief.id)}/clarifications`, {

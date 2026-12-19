@@ -152,6 +152,7 @@ export default function Layout() {
                 collapsed={leftCollapsed}
                 onToggle={() => setLeftCollapsed((value) => !value)}
                 activeBriefId={activeBriefId}
+                lastProjectId={lastProjectId}
                 newBriefOpen={newBriefOpen}
             />
             <div className="app-content">

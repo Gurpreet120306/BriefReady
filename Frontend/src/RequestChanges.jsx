@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
@@ -132,7 +133,7 @@ export default function RequestChanges({ originalRequest, priorAnswers, technica
                             aria-busy={pending}
                             disabled={busy || !hasChanges}
                         >
-                            <i className={`bi ${pending ? "bi-hourglass-split" : "bi-arrow-right"}`} aria-hidden="true" />
+                            {pending ? <BookFlipIcon /> : <i className="bi bi-arrow-right" aria-hidden="true" />}
                             <span className="expand-button-label" aria-hidden="true">{pending ? "Applying changes…" : "Apply changes"}</span>
                         </button>
                     </div>

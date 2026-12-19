@@ -1,3 +1,4 @@
+import LoadingBook from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import BriefEmail from "./BriefEmail";
@@ -124,7 +125,7 @@ export default function SharedProject({ projectId, workspace, user, pending, can
     const [category, setCategory] = useState("scope");
     const [proposal, setProposal] = useState("");
     const [topic, setTopic] = useState("");
-    if (!workspace) return <section className="dash-card desk-panel"><p role="status">Waiting for the shared project…</p></section>;
+    if (!workspace) return <section className="dash-card desk-panel"><LoadingBook>Waiting for the shared project…</LoadingBook></section>;
 
     const actor = String(user.id);
     const owner = workspace.owner;

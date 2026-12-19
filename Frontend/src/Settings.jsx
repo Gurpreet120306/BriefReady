@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import DeleteButton from "./DeleteButton";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -109,7 +110,7 @@ export default function Settings() {
                         onClick={() => closePopup(accountDialog.current)}>Cancel</button>
                     <button type="submit" className={deleting ? "button settings-delete-confirm" : "button button-primary"}
                         disabled={pending || (deleting && confirmation !== "DELETE")}>
-                        {deleting ? (pending ? "Deleting…" : "Delete account") : (pending ? "Deactivating…" : "Deactivate")}
+                        {pending && <BookFlipIcon />}{deleting ? (pending ? "Deleting…" : "Delete account") : (pending ? "Deactivating…" : "Deactivate")}
                     </button>
                 </div>
             </form>

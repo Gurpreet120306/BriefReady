@@ -1,3 +1,4 @@
+import { BookFlipIcon } from "./LoadingBook";
 import { useEffect, useRef, useState } from "react";
 import { MAX_REQUEST_LENGTH } from "./briefApi";
 import { formatBriefRequest, questionKey } from "./briefClarifications";
@@ -196,7 +197,7 @@ export default function ClarificationQuestions({ briefId, exampleStorageKey, ite
                         {revisionError && <p className="questions-error" role="alert">{revisionError}</p>}
                         {(visibleQuestions.length > 0 || answered.length > 0) && <div className="questions-footer">
                             <button className="button button-primary" type="submit" disabled={revising || (!hasChanges && !answered.length)}>
-                                {revising ? "Revising…" : "Save and revise brief"}
+                                {revising && <BookFlipIcon />}{revising ? "Revising…" : "Save and revise brief"}
                             </button>
                         </div>}
                     </>
