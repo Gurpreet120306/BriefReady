@@ -11,17 +11,12 @@ export function srsPreview(d,brief){
         if(!origin)source.set(key,id("FR",i));
         return [id("FR",i),origin?"Same source as "+origin:r.evidence,id("T",i),"Pending review"];
     });
-    const evidence=f.map(r=>r.evidence).join(" ");
-    const services=[];
-    if(/pay|refund|card|checkout/i.test(evidence))services.push("Payment provider");
-    if(/message|remind|text|sms|email|notif/i.test(evidence))services.push("Message service");
-    if(!services.length)services.push(d.context[2]);
     const pages=[
         ["Introduction and overall description",[
             prose("Purpose",d.purpose),prose("Audience",d.audience),
             grid("Objectives",["Objective","Success measure"],d.objectives,[170,"*"]),
             prose("Scope",d.scope),prose("Exclusions",d.exclusions),
-            {title:"System context",diagram:[...d.context.slice(0,2),...services]},
+            {title:"System context",diagram:d.context},
             grid("Users and access",["Role","Activity"],d.users,[122,"*"]),
             prose("Environment",d.environment),prose("Constraints",d.constraints),prose("Dependencies",d.dependencies),
             grid("Definitions",["Term","Meaning"],d.glossary,[122,"*"])

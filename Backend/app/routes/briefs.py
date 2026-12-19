@@ -375,9 +375,9 @@ from app.services.ai_client import generate_ai_response
 
 class ExportSource(BaseModel):
     version: int
-    summary: str = Field(max_length=40000)
-    original: str = Field(max_length=20000)
-    clarifications: str = Field(max_length=30000)
+    summary: str = Field(default="", max_length=40000)
+    original: str = Field(default="", max_length=20000)
+    clarifications: str = Field(default="", max_length=30000)
 
 
 def saved_export_context(saved):

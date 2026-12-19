@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import DeliverableBoard from "./DeliverableBoard";
 import GuestSignupPrompt from "./GuestSignupPrompt";
 import { DeliverableActions, PriorityBadge, ScopeBadge, WorkflowStatusMenu } from "./DeliverableMenus";
-import { BOARD_STAGES, itemKeys, nextDeveloperStage, normalizedTitle, remapCards, stageFor } from "./boardState";
+import { BOARD_STAGES, compareDeliverablePriority, itemKeys, nextDeveloperStage, normalizedTitle, remapCards, stageFor } from "./boardState";
 import "./DeliverableBoard.css";
 
 export default function DeliverablesChecklist({
@@ -13,6 +13,8 @@ export default function DeliverablesChecklist({
 }) {
     const { board, setBoard, recommendations, deliverableTitles } = boardState;
     const deliverables = data.deliverables || [];
+    const listEntries = deliverables.map((item, index) => ({ item, index }))
+        .sort((a, b) => compareDeliverablePriority(a.item, b.item));
     const keys = useMemo(() => itemKeys(data.deliverables || []), [data.deliverables]);
     const cards = canChangeProgress ? board.cards : Object.fromEntries(keys.map((key) => [
         key, { ...board.cards[key], stage: data.delivery_stages?.[key] },
@@ -263,7 +265,7 @@ export default function DeliverablesChecklist({
             {checklistView === "list" && <div className="deliverable-checklist-list">
                 <div className="deliverables-table-head"><span>Deliverable</span><span>{canChangeProgress ? "Scope status" : "Status"}</span><span>Priority</span><span>Actions</span></div>
                 <ul className="deliverables-list">
-                    {!canChangeProgress && deliverables.map((item, index) => {
+                    {!canChangeProgress && listEntries.map(({ item, index }) => {
                         const stage = stageFor(item, cards[keys[index]]);
                         const id = data.delivery_ids?.[index];
                         return <li key={id || keys[index]} className={item.completed ? "is-complete" : ""}>
@@ -280,7 +282,7 @@ export default function DeliverablesChecklist({
                             </div>
                         </li>;
                     })}
-                    {canChangeProgress && deliverables.map((item, index) => <li key={`${item.title}-${index}`}
+                    {canChangeProgress && listEntries.map(({ item, index }) => <li key={`${item.title}-${index}`}
                         id={data.delivery_ids?.[index] ? `deliverable-${data.delivery_ids[index]}` : undefined}
                         tabIndex={focusedItemId && data.delivery_ids?.[index] === focusedItemId ? -1 : undefined}
                         className={item.completed ? "is-complete" : ""}>

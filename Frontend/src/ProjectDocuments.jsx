@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
 import { API_BASE_URL } from "./briefApi";
 import { generateProjectDocument } from "./projectDocumentContent";
+import { srsPreview } from "./srsExport";
 import { mergeClarifications, splitBriefRequest } from "./briefClarifications";
 import { useAuth } from "./authContext";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -70,11 +71,38 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
             }
             if (saved.version !== brief.version) throw new Error("The saved brief changed. Reload Workspace before exporting.");
             const request = splitBriefRequest(saved.original_request);
-            setPreview(generateProjectDocument(nextType, saved, request.originalRequest,
-                mergeClarifications(request.priorAnswers, saved.clarifications ?? []), saved.professional_draft));
+            const savedDocument = generateProjectDocument(nextType, saved, request.originalRequest,
+                mergeClarifications(request.priorAnswers, saved.clarifications ?? []), saved.professional_draft);
+            const endpoint = nextType === "srs" ? "srs" : "build-document";
+            const generated = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(projectId)}/${endpoint}`, {
+                method: "POST", credentials: "include", signal: controller.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ version: saved.version }),
+            });
+            const document = await generated.json().catch(() => null);
+            if (controller.signal.aborted) return;
+            if (!generated.ok || !document) {
+                throw new Error(typeof document?.detail === "string" ? document.detail : "Document generation failed. Try again.");
+            }
+            const aiSections = nextType === "srs" ? srsPreview(document, saved).sections : [
+                ["Executive summary", document.overview],
+                ["Project goal", [document.problem, document.goal, document.success]],
+                ["Scope overview", document.features.map((row) => row.join(" — "))],
+                ["Exclusions and deferred work", [document.excluded, document.later]],
+                ["Proposed delivery phases", document.phases.map((row) => row.join(" — "))],
+                ["Responsibilities", document.responsibilities.map((row) => row.join(" — "))],
+                ["Risks and assumptions", document.risks.map((row) => row.join(" — "))],
+                ["Proposed commercial terms and communication", [...document.costs, ...document.contact]],
+                ["Next steps and sign-off", document.actions],
+            ];
+            const sections = [...aiSections, ...savedDocument.sections];
+            const content = [`# ${savedDocument.title}`, ...sections.map(([heading, body]) =>
+                `## ${heading}\n\n${Array.isArray(body) ? body.map((line) => "- " + line).join("\n") : body}`,
+            )].join("\n\n");
+            setPreview({ ...savedDocument, sections, content });
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure instanceof TypeError
-                ? "Could not load the saved brief. Check the connection and try again."
+                ? "Could not reach document generation. Check the connection and try again."
                 : failure.message);
         } finally {
             if (running.current === controller) {
@@ -161,7 +189,7 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                     <button type="button" className="icon-button" onClick={() => closePopup(dialog.current)}
                         aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
                 </header>
-                {generating && <LoadingBook>Loading saved brief…</LoadingBook>}
+                {generating && <LoadingBook>Generating your document from the saved brief…</LoadingBook>}
                 {error && <p className="project-download-status" role="alert">{error}</p>}
                 {!preview && error && <button type="button" className="button button-secondary"
                     onClick={() => generate(type)}>Retry</button>}

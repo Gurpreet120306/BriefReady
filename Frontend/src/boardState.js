@@ -27,6 +27,16 @@ export function stageFor(item, card) {
     return card?.stage === "progress" || card?.stage === "review" ? card.stage : "todo";
 }
 
+const priorityOrder = ["urgent", "high", "medium", "low"];
+
+export function compareDeliverablePriority(first, second) {
+    const rank = (item) => {
+        const index = priorityOrder.indexOf(item.priority);
+        return index < 0 ? priorityOrder.length : index;
+    };
+    return rank(first) - rank(second);
+}
+
 export function boardColumns(items, keys, cards, optimized) {
     const columns = Object.fromEntries(BOARD_STAGES.map(([stage, label]) => [stage, { stage, label, entries: [] }]));
     items.forEach((item, index) => {
@@ -37,15 +47,13 @@ export function boardColumns(items, keys, cards, optimized) {
         columns[stageFor(item, card)].entries.push({ item, index, key, tasks, progress, collapsed: card?.collapsed !== false });
     });
 
-    if (optimized) {
-        for (const [stage, { entries }] of Object.entries(columns)) {
-            if (stage === "done") continue;
-            entries.sort((a, b) => (
+    for (const [stage, { entries }] of Object.entries(columns)) {
+        entries.sort((a, b) => compareDeliverablePriority(a.item, b.item)
+            || (optimized && stage !== "done" ? (
                 Number(b.item.status === "confirmed") - Number(a.item.status === "confirmed")
                 || b.progress - a.progress
-                || a.index - b.index
-            ));
-        }
+            ) : 0)
+            || a.index - b.index);
     }
     return Object.values(columns);
 }
