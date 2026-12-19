@@ -5,7 +5,9 @@ function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
 }
 
-export default function ProjectPicker({ label, options, value, onChange, footer }) {
+export default function ProjectPicker({
+    label, options, value, onChange, footer, compact = false, icon = "file-earmark-text", triggerText, disabled = false,
+}) {
     const id = useId();
     const trigger = useRef(null);
     const menu = useRef(null);
@@ -32,6 +34,7 @@ export default function ProjectPicker({ label, options, value, onChange, footer 
 
         const list = menu.current;
         const active = list.children[activeIndex];
+        if (!active) return;
         if (active.offsetTop < list.scrollTop) {
             list.scrollTop = active.offsetTop;
         } else if (active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight) {
@@ -58,8 +61,8 @@ export default function ProjectPicker({ label, options, value, onChange, footer 
     }
 
     function chooseExample(index) {
-        onChange(options[index].slug);
         closePicker();
+        onChange(options[index].slug);
     }
 
     function navigateOptions(event) {
@@ -106,8 +109,8 @@ export default function ProjectPicker({ label, options, value, onChange, footer 
                     closePicker();
                 }
             }}>
-            <span className="field-label" id={`${id}-label`}>{label}</span>
-            <button type="button" className="home-example-trigger" ref={trigger}
+            <span className={compact ? "visually-hidden" : "field-label"} id={`${id}-label`}>{label}</span>
+            <button type="button" className="home-example-trigger" ref={trigger} disabled={disabled}
                 aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="listbox"
                 aria-expanded={open} aria-controls={`${id}-options`}
                 onClick={open ? closePicker : openPicker}
@@ -117,8 +120,10 @@ export default function ProjectPicker({ label, options, value, onChange, footer 
                         openPicker();
                     }
                 }}>
-                <Icon name="file-earmark-text" />
-                <span id={`${id}-value`}>{options.find(({ slug }) => slug === value)?.title || "Choose a project"}</span>
+                {icon && <Icon name={icon} />}
+                <span id={`${id}-value`} hidden={triggerText === ""}>
+                    {triggerText ?? (options.find(({ slug }) => slug === value)?.title || "Choose a project")}
+                </span>
                 <Icon name="chevron-down" />
             </button>
             <div className="home-example-popover">

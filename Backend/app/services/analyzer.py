@@ -42,19 +42,21 @@ async def analyze_request(
 
         if last_error is not None:
             user_payload["retry_instruction"] = (
-                "Previous output failed validation. "
-                "Return a corrected JSON brief with a nonempty professional_draft. "
-                "Ensure all quotations exist exactly "
-                "in the original project request."
+                "Return one complete JSON object matching the requested structure, "
+                "with a nonempty professional_draft and completed set to false "
+                "on every deliverable. Copy every evidence quote exactly from "
+                "the client request or a submitted client answer."
             )
 
-        raw_response = await generate_ai_response(
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=json.dumps(
-                user_payload,
-                ensure_ascii=False
+        try:
+            raw_response = await generate_ai_response(
+                system_prompt=SYSTEM_PROMPT,
+                user_prompt=json.dumps(user_payload, ensure_ascii=False),
             )
-        )
+        except ValueError as error:
+            # The provider may return an empty, truncated or malformed response.
+            last_error = error
+            continue
 
         try:
 
@@ -62,7 +64,7 @@ async def analyze_request(
             brief = BriefContent.model_validate_json(
                 raw_response
             )
-            if not brief.professional_draft:
+            if not brief.professional_draft.strip():
                 raise BriefValidationError("A professional draft is required.")
 
             # Validate evidence and business rules

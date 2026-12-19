@@ -20,6 +20,7 @@ import { API_BASE_URL, saveBriefClarifications } from "./briefApi";
 import { deskRequest } from "./deskApi";
 import RequireSession from "./RequireSession";
 import { mergeClarifications, questionKey, splitBriefRequest } from "./briefClarifications";
+import { briefReadiness } from "./briefReadiness";
 import { useBriefId } from "./briefHistory";
 import { exampleBriefs } from "./exampleBriefs";
 import "./Dashboard.css";
@@ -175,14 +176,6 @@ function highlightedBrief(text, highlights) {
         cursor = start + sentence.length;
     }
     return [...result, text.slice(cursor)];
-}
-
-function readinessFor(brief) {
-    const confirmed = brief.confirmed_requirements?.length || 0;
-    const unclear = brief.unclear_wording?.length || 0;
-    const missing = brief.missing_decisions?.length || 0;
-    const total = confirmed + unclear + missing;
-    return total ? Math.round(((confirmed + unclear * 0.6) / total) * 100) : 0;
 }
 
 const readinessAreas = [
@@ -459,7 +452,6 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const unsyncedAnswers = mergeClarifications(requestAnswers).filter(({ question }) =>
         data.client_questions?.some((row) => questionKey(row.question) === questionKey(question))
         && !savedAnswers.some((row) => questionKey(row.question) === questionKey(question)));
-    const readiness = readinessFor(data);
     const deliverables = data.deliverables || [];
     const areaReadiness = readinessByArea(deliverables);
     const keys = itemKeys(deliverables);
@@ -485,8 +477,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const newSuggestions = recommendations.filter(([key]) => !scopeTitles.has(key) && available("Add", key)).map(([, { title }]) => title);
     const removable = scopeItems.filter(title => available("Remove", title));
     const editable = removable.filter(title => available("Edit", title));
-    const missingCount = data.missing_decisions?.length || 0;
-    const unclearCount = data.unclear_wording?.length || 0;
+    const { confirmedCount, missingCount, unclearCount, score: readiness } = briefReadiness(data);
     const openCount = missingCount + unclearCount;
     const decisionSummary = openCount
         ? `${missingCount} missing · ${unclearCount} unclear`
@@ -836,7 +827,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
     const checklist = clientChecklist ? (
         <DeliverablesChecklist data={data} briefId={briefId}
             boardState={{ board, setBoard, recommendations, deliverableTitles }}
-            saving={saving} readOnly={!data.version} canChangeProgress={false} canManageItems={!user.is_guest}
+            saving={saving} readOnly={!data.version} canChangeProgress={false} canManageItems={!user.is_guest} guest={user.is_guest}
             waitsForClientReview saveInFlight={saveInFlight}
             persistDeliverables={persistDeliverables} showNotice={showNotice} />
     ) : (
@@ -992,10 +983,13 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                 icon="bi-bar-chart"
                 expanded={expandedTile === "readiness"}
                 onToggle={toggleOverviewTile}
-                accessibleLabel={`Readiness score, ${readiness}%`}
-                detail={`${readiness}% complete`}
+                accessibleLabel={`Readiness score, ${readiness}% scope confirmed`}
+                detail={`${readiness}% scope confirmed`}
                 panel={(
                     <div className="dash-card dashboard-readiness-panel">
+                        <p className="dashboard-readiness-explanation">
+                            The score compares confirmed requirements with all recorded requirements, missing details, and unclear wording.
+                        </p>
                         <section aria-labelledby="dashboard-readiness-areas">
                             <h3 id="dashboard-readiness-areas">Confirmed scope by area</h3>
                             <ul className="dashboard-readiness-areas">
@@ -1014,7 +1008,7 @@ function BriefWorkspace({ briefId, exampleBrief = exampleBriefs[0] }) {
                             </ul>
                         </section>
                         <dl className="dashboard-readiness-breakdown">
-                            <div><dt>Confirmed requirements</dt><dd>{data.confirmed_requirements?.length || 0}</dd></div>
+                            <div><dt>Confirmed requirements</dt><dd>{confirmedCount}</dd></div>
                             <div><dt>Missing details</dt><dd>{missingCount}</dd></div>
                             <div><dt>Unclear wording</dt><dd>{unclearCount}</dd></div>
                         </dl>

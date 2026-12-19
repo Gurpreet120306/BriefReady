@@ -194,7 +194,7 @@ async def generate_brief_endpoint(
     user: CurrentUser
 ):
     if user.get("is_guest") and request.mode == "guided":
-        raise HTTPException(403, "Sign up to use guided briefs.")
+        raise HTTPException(403, "Sign in to use guided briefs.")
 
     try:
         brief = await analyze_request(
@@ -271,6 +271,11 @@ async def update_brief_endpoint(
             status_code=409,
             detail="Brief has changed. Reload it first."
         )
+
+    if user.get("is_guest") and request.model_fields_set & {
+        "deliverables", "confirmed_requirements", "removed_deliverable_id",
+    }:
+        raise HTTPException(403, "Sign in to manage the deliverables checklist.")
 
     changes = request.model_dump(
         exclude_unset=True,
@@ -499,7 +504,7 @@ def checked_build(raw):
 @router.post("/{brief_id}/build-document", dependencies=[Depends(require_trusted_origin)])
 async def build_document(brief_id: str, source: ExportSource, user: CurrentUser):
     if user.get("is_guest"):
-        raise HTTPException(403, "Sign up to export your brief.")
+        raise HTTPException(403, "Sign in to export your brief.")
     saved = await get_brief(brief_id, user["_id"])
     if saved is None:
         raise HTTPException(404, "Brief not found.")
@@ -755,7 +760,7 @@ def validate_srs(raw, passages):
 @router.post("/{brief_id}/srs", dependencies=[Depends(require_trusted_origin)])
 async def generate_srs(brief_id: str, source: ExportSource, user: CurrentUser):
     if user.get("is_guest"):
-        raise HTTPException(403, "Sign up to export your brief.")
+        raise HTTPException(403, "Sign in to export your brief.")
     saved = await get_brief(brief_id, user["_id"])
     if saved is None:
         raise HTTPException(404, "Brief not found.")

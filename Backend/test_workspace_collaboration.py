@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.routes import workspace
 from app.routes import briefs
 from app.routes.briefs import saved_export_context
+from app.repositories import brief_repository
 from app.schemas.brief import BriefContent
 from app.services.scope_rules import review_new_draft
 from app.workspace import agreed_changes, now, state
@@ -247,6 +248,28 @@ def test_approval_pins_saved_revision_and_retries_without_duplicate(monkeypatch)
     assert len(state(doc)["comments"]) == 2
 
 
+def test_client_and_developer_can_exchange_project_messages(monkeypatch):
+    client, developer = ObjectId(), ObjectId()
+    project = ObjectId()
+    doc = {"_id": project, "owner_id": client, "version": 1, "title": "Brief"}
+    state(doc)["members"].append(str(developer))
+    monkeypatch.setattr(workspace, "load", AsyncMock(return_value=doc))
+    monkeypatch.setattr(workspace, "commit", AsyncMock())
+    monkeypatch.setattr(workspace, "users", SimpleNamespace(find=lambda *_: SimpleNamespace(
+        to_list=AsyncMock(return_value=[{"_id": client, "role": "client"}, {"_id": developer, "role": "developer"}]),
+    )))
+
+    question = workspace.Action(action="comment", version=1, text="Is the signup page ready?")
+    reply = workspace.Action(action="comment", version=1, text="It is ready for your review.")
+    asyncio.run(workspace.action(str(project), question, {"_id": client, "role": "client"}))
+    asyncio.run(workspace.action(str(project), reply, {"_id": developer, "role": "developer"}))
+    for actor in (client, developer):
+        result = asyncio.run(workspace.view(str(project), {"_id": actor}))
+        assert [(message["author"], message["text"]) for message in result["comments"]] == [
+            (str(client), question.text), (str(developer), reply.text),
+        ]
+
+
 def test_non_owner_cannot_read_edit_or_export_the_private_brief(monkeypatch):
     outsider = ObjectId()
     project = str(ObjectId())
@@ -267,3 +290,56 @@ def test_non_owner_cannot_read_edit_or_export_the_private_brief(monkeypatch):
         for endpoint in ("build-document", "srs"):
             assert browser.post(f"{path}/{endpoint}", json=source).status_code == 404
     assert all(call.args == (project, outsider) for call in private_brief.await_args_list)
+
+
+def test_guest_can_create_and_view_own_brief_but_cannot_change_checklist(monkeypatch):
+    from app.config import settings
+
+    guest = {"_id": ObjectId(), "is_guest": True, "role": "client"}
+    documents = {}
+
+    async def insert(document):
+        documents[document["_id"]] = document
+
+    async def find(query):
+        document = documents.get(query["_id"])
+        return document if document and document["owner_id"] == query["owner_id"] else None
+
+    monkeypatch.setattr(brief_repository, "briefs_collection", SimpleNamespace(insert_one=insert, find_one=find))
+    monkeypatch.setattr(brief_repository, "professional_drafts", SimpleNamespace(find_one=AsyncMock(return_value=None)))
+    monkeypatch.setattr(briefs, "analyze_request", AsyncMock(return_value=BriefContent(title="Guest test project")))
+    update = AsyncMock()
+    workspace_load = AsyncMock()
+    monkeypatch.setattr(briefs, "update_brief", update)
+    monkeypatch.setattr(workspace, "load", workspace_load)
+    monkeypatch.setattr(settings, "FRONTEND_ORIGIN", "http://testserver")
+
+    app = FastAPI()
+    app.include_router(briefs.router)
+    app.include_router(workspace.router)
+    app.dependency_overrides[briefs.require_user] = lambda: guest
+    with TestClient(app, headers={"Origin": "http://testserver"}) as browser:
+        created = browser.post("/briefs/generate", json={"project_request": "Make a community signup page.", "mode": "direct"})
+        assert created.status_code == 201
+        project = created.json()
+        brief_path = f"/briefs/{project['id']}"
+        workspace_path = f"/workspace/{project['id']}"
+        assert browser.get(brief_path).json() == project
+
+        for checklist_fields in (
+            {"deliverables": []},
+            {"confirmed_requirements": []},
+            {"removed_deliverable_id": str(ObjectId())},
+            {"title": "Edited title", "deliverables": []},
+        ):
+            assert browser.patch(brief_path, json={"version": 1, **checklist_fields}).status_code == 403
+        assert browser.put(workspace_path, json={"seq": 0, "section": "board", "value": {}}).status_code == 403
+        assert browser.post(f"{workspace_path}/actions", json={
+            "version": 1, "action": "progress", "stage": "progress",
+        }).status_code == 403
+        update.assert_not_awaited()
+        workspace_load.assert_not_awaited()
+        assert browser.get(brief_path).json() == project
+
+        app.dependency_overrides[briefs.require_user] = lambda: {**guest, "_id": ObjectId()}
+        assert browser.get(brief_path).status_code == 404

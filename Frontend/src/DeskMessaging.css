@@ -93,6 +93,35 @@
     transition-delay: 0s;
 }
 
+@media (width < 960px) {
+    .desk-inbox-dock::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: var(--overlay-tint);
+        -webkit-backdrop-filter: var(--overlay-blur);
+        backdrop-filter: var(--overlay-blur);
+        opacity: 0;
+        visibility: hidden;
+    }
+
+    .desk-inbox-dock:has(.desk-inbox[data-open="true"])::before {
+        opacity: 1;
+        visibility: visible;
+    }
+}
+
+@media (width < 960px) and (prefers-reduced-motion: no-preference) {
+    .desk-inbox-dock::before {
+        transition: opacity 200ms ease, visibility 0s linear 200ms;
+    }
+
+    .desk-inbox-dock:has(.desk-inbox[data-open="true"])::before {
+        transition-delay: 0s;
+    }
+}
+
 .desk-inbox-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;

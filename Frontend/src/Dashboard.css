@@ -139,6 +139,7 @@
     background: var(--red);
 }
 .dashboard-readiness-panel { display: grid; gap: 20px; }
+.dashboard-readiness-explanation { margin: 0; }
 .dashboard-readiness-panel h3 { margin: 0 0 12px; font: 600 1.1rem/1.2 var(--heading-font); }
 .dashboard-readiness-areas {
     display: grid;
@@ -190,6 +191,7 @@
 .request-card-heading .button { min-height: 36px; margin-inline-start: auto; }
 .original-request-dialog .original-request-actions { margin-top: 12px; }
 .original-request-notice { color: var(--muted); font-size: .875rem; }
+
 .workspace-card-scroll {
     flex: 1 1 auto;
     min-block-size: 0;

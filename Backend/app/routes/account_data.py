@@ -111,7 +111,7 @@ async def claim_username(owner: Owner, body: UsernameClaim):
 
 def require_full_profile(user: Annotated[dict, Depends(require_user)]):
     if user.get("is_guest"):
-        raise HTTPException(403, "Sign up to unlock your profile.")
+        raise HTTPException(403, "Sign in to view and edit your profile.")
 
 
 @router.get("/profile", dependencies=[Depends(require_full_profile)])

@@ -19,22 +19,10 @@
 }
 .settings-card .account-appearance button[aria-pressed="true"] { background: var(--sheet); color: var(--red); }
 .settings-account-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
-.settings-delete { position: relative; display: grid; justify-items: end; width: 46px; height: 46px; }
-.settings-delete[data-expanded="true"] { width: 168px; }
 button.settings-delete-trigger { width: 46px; height: 46px; }
-.settings-delete-confirm.button { color: var(--danger-ink); }
-.settings-delete-confirm.button:hover { background: var(--danger-fill); color: var(--danger-ink); }
-.settings-delete-actions { position: absolute; inset: 0 0 0 auto; display: flex; gap: 5px; opacity: 0; visibility: hidden; transform: scaleX(.45); transform-origin: right; }
-.settings-delete-actions .button { min-height: 46px; min-width: 80px; border-radius: 999px; }
-.settings-delete[data-expanded="true"] .settings-delete-trigger { opacity: 0; visibility: hidden; }
-.settings-delete[data-expanded="true"] .settings-delete-actions { opacity: 1; visibility: visible; transform: none; }
-@media (prefers-reduced-motion: no-preference) {
-    .settings-delete { transition: width 240ms cubic-bezier(.22,1,.36,1); }
-    button.settings-delete-trigger { transition: opacity 180ms ease, visibility 0s; }
-    .settings-delete[data-expanded="true"] .settings-delete-trigger { transition-delay: 0s, 180ms; }
-    .settings-delete-actions { transition: transform 240ms cubic-bezier(.22,1,.36,1), opacity 180ms ease, visibility 0s linear 240ms; }
-    .settings-delete[data-expanded="true"] .settings-delete-actions { transition-delay: 0s; }
-}
+.settings-account-confirmation { margin-block-start: 14px; }
+.settings-account-confirmation [role="alert"] { color: var(--danger-ink); }
+.settings-delete-confirm.button { background: var(--danger-fill); color: var(--danger-ink); }
 
 .palette-choices {
     display: grid;

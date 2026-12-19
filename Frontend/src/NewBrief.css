@@ -81,6 +81,23 @@
 .new-brief-toolbar, .new-brief-helper { justify-content: space-between; }
 .new-brief-tools, .new-brief-detail { flex-wrap: wrap; }
 .new-brief-tools { min-width: 0; }
+.new-brief-example-tools { position: relative; display: flex; align-items: center; }
+.new-brief-example-tools:has(.home-example-picker[data-open="true"]) { z-index: 3; }
+.new-brief-example-picker .home-example-picker { position: static; width: auto; }
+.new-brief-example-picker .home-example-trigger {
+    display: grid;
+    place-items: center;
+    min-width: 36px;
+    min-height: 38px;
+    padding: 4px;
+    border-color: transparent;
+    background: transparent;
+}
+.new-brief-example-picker .home-example-popover {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+    width: min(17rem, 68vw);
+}
 .new-brief-tool { border: 0; }
 
 .new-brief-tool {
@@ -125,9 +142,9 @@
     inset: 0;
     z-index: 2;
     border-radius: inherit;
-    background: #21140d26;
-    -webkit-backdrop-filter: blur(5px);
-    backdrop-filter: blur(5px);
+    background: var(--overlay-tint);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
     visibility: hidden;
     opacity: 0;
     pointer-events: none;

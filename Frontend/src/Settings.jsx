@@ -1,51 +1,58 @@
 import DeleteButton from "./DeleteButton";
-import { useEffect, useId, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "./authContext";
+import { authRequest } from "./authApi";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 import AvailabilityPicker from "./AvailabilityPicker";
 import { PaletteChoices, ThemeChoices } from "./ThemeToggle";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import "./Settings.css";
 
-function DeleteAccount({ onConfirm }) {
-    const [expanded, setExpanded] = useState(false);
-    const trigger = useRef(null);
-    const cancel = useRef(null);
-    const actionsId = useId();
+export default function Settings() {
+    const { user, setUser } = useAuth();
+    const navigate = useNavigate();
+    const accountDialog = useRef(null);
+    const [action, setAction] = useState("deactivate");
+    const [confirmation, setConfirmation] = useState("");
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState("");
+    const deleting = action === "delete";
 
-    useEffect(() => {
-        if (expanded) cancel.current?.focus({ preventScroll: true });
-    }, [expanded]);
-
-    function close() {
-        setExpanded(false);
-        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    function openAccountDialog(event, nextAction) {
+        setAction(nextAction);
+        setConfirmation("");
+        setError("");
+        showDialogFrom(accountDialog.current, event.currentTarget);
     }
 
-    return <div className="settings-delete" data-expanded={expanded} onKeyDown={(event) => {
-        if (!expanded || event.key !== "Escape") return;
+    async function confirmAccountAction(event) {
         event.preventDefault();
-        close();
-    }}>
-        <DeleteButton ref={trigger} className="settings-delete-trigger" label="Delete account"
-            aria-expanded={expanded} aria-controls={actionsId} inert={expanded} onClick={() => setExpanded(true)} />
-        <div id={actionsId} className="settings-delete-actions" inert={!expanded}>
-            <button type="button" className="button settings-delete-confirm" onClick={() => { onConfirm(); close(); }}>
-                Confirm
-            </button>
-            <button type="button" className="button button-secondary" ref={cancel} onClick={close}>
-                Cancel
-            </button>
-        </div>
-    </div>;
-}
+        if (pending || (deleting && confirmation !== "DELETE")) return;
+        setPending(true);
+        setError("");
+        try {
+            await authRequest(`/account/${action}`, {
+                account_id: user.id,
+                ...(deleting ? { confirmation } : {}),
+            });
+            navigate("/login", { replace: true, state: { accountAction: action } });
+            setUser(null);
+        } catch (failure) {
+            setError(failure instanceof TypeError ? "Could not connect. Try again." : failure.message);
+        } finally {
+            setPending(false);
+        }
+    }
 
-export default function Settings() {
-    const { user } = useAuth();
-    const deactivateDialog = useRef(null);
-    const [status, setStatus] = useState("");
-
-    if (user?.is_guest) return <Navigate to="/profile" replace />;
+    if (user?.is_guest) return <main className="workspace-page settings-page">
+        <header className="workspace-page-heading"><h1>Settings</h1></header>
+        <section className="settings-card">
+            <GuestSignupPrompt title="Sign in to use account settings">
+                Sign in to manage your availability and account settings.
+            </GuestSignupPrompt>
+        </section>
+    </main>;
 
     return <main className="workspace-page settings-page">
         <header className="workspace-page-heading"><h1>Settings</h1></header>
@@ -75,26 +82,37 @@ export default function Settings() {
                     className="button button-secondary">{user.can_add_password ? "Add password" : "Manage password"}</Link>
             </div>}
             <div className="settings-account-row">
-                <strong>Deactivate account</strong>
+                <div><strong>Deactivate account</strong><p>Sign out everywhere. Sign in again to restore your account.</p></div>
                 <button type="button" className="button button-secondary" aria-haspopup="dialog"
-                    onClick={(event) => showDialogFrom(deactivateDialog.current, event.currentTarget)}>Deactivate</button>
+                    onClick={(event) => openAccountDialog(event, "deactivate")}>Deactivate</button>
             </div>
             <div className="settings-account-row">
-                <div><strong>Delete account</strong><p>Account deletion is simulated in this preview.</p></div>
-                <DeleteAccount onConfirm={() => setStatus("Deletion preview confirmed.")} />
+                <div><strong>Delete account</strong><p>Permanently remove your account and projects you own.</p></div>
+                <DeleteButton className="settings-delete-trigger" label="Delete account" aria-haspopup="dialog"
+                    onClick={(event) => openAccountDialog(event, "delete")} />
             </div>
-            {status && <p role="status">{status}</p>}
         </section>
-        <dialog ref={deactivateDialog} className="brief-share-dialog" aria-labelledby="settings-deactivate-title" {...dialogDismissal()}>
-            <h2 id="settings-deactivate-title">Deactivate account?</h2>
-            <p>Account deactivation is simulated in this preview.</p>
-            <div className="brief-actions">
-                <button type="button" className="button button-secondary" onClick={() => closePopup(deactivateDialog.current)}>Cancel</button>
-                <button type="button" className="button button-primary" onClick={() => {
-                    closePopup(deactivateDialog.current);
-                    setStatus("Deactivation preview confirmed.");
-                }}>Confirm</button>
-            </div>
+        <dialog ref={accountDialog} className="brief-share-dialog" aria-labelledby="settings-account-action-title"
+            aria-describedby="settings-account-action-description" {...dialogDismissal(pending)}>
+            <h2 id="settings-account-action-title">{deleting ? "Delete account permanently?" : "Deactivate account?"}</h2>
+            <p id="settings-account-action-description">{deleting
+                ? "This removes your profile, direct conversations, and projects you own, including collaborators’ access to those projects. Contributions to projects owned by others may remain."
+                : "You’ll be signed out on all devices. Your projects and data stay saved. Sign in again to reactivate your account."}</p>
+            <form className="settings-account-confirmation" onSubmit={confirmAccountAction} aria-busy={pending}>
+                {deleting && <label htmlFor="settings-delete-confirmation">Type DELETE to confirm
+                    <input id="settings-delete-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)}
+                        autoComplete="off" spellCheck={false} disabled={pending} required />
+                </label>}
+                {error && <p role="alert">{error}</p>}
+                <div className="brief-actions">
+                    <button type="button" className="button button-secondary" disabled={pending}
+                        onClick={() => closePopup(accountDialog.current)}>Cancel</button>
+                    <button type="submit" className={deleting ? "button settings-delete-confirm" : "button button-primary"}
+                        disabled={pending || (deleting && confirmation !== "DELETE")}>
+                        {deleting ? (pending ? "Deleting…" : "Delete account") : (pending ? "Deactivating…" : "Deactivate")}
+                    </button>
+                </div>
+            </form>
         </dialog>
     </main>;
 }

@@ -1,7 +1,32 @@
+import asyncio
+from unittest.mock import AsyncMock
+
+from app.services import analyzer
 from app.schemas.brief import BriefContent
 from app.services.scope_rules import review_new_draft
 from app.services.validator import validate_brief, BriefValidationError
 import pytest
+
+
+def test_analysis_retries_incomplete_provider_response(monkeypatch):
+    request = "Build a booking page. Accept payment in person only."
+    draft = BriefContent(
+        title="Booking page",
+        professional_draft=request,
+        confirmed_requirements=[{
+            "requirement": "Accept payment in person only",
+            "source_quote": "Accept payment in person only.",
+        }],
+    )
+    provider = AsyncMock(side_effect=[ValueError("Gemini output limit reached"), draft.model_dump_json()])
+    monkeypatch.setattr(analyzer, "generate_ai_response", provider)
+
+    result = asyncio.run(analyzer.analyze_request(request))
+
+    assert provider.await_count == 2
+    assert "retry_instruction" in provider.await_args.kwargs["user_prompt"]
+    assert result.professional_draft == request
+    assert result.confirmed_requirements[0].source_quote == "Accept payment in person only."
 
 
 def test_vague_intake():

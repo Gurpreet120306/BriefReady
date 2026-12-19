@@ -202,6 +202,10 @@ export default function AuthPage({ mode }) {
         >
             <form className="login-form register-form" onSubmit={submit}>
                 {error && <AnimatedError key={error} message={error} />}
+                {!signup && state?.accountAction === "deactivate" &&
+                    <p role="status">Account deactivated. Sign in to reactivate it.</p>}
+                {!signup && state?.accountAction === "delete" &&
+                    <p role="status">Your account was deleted.</p>}
                 <small className="field-hint">Fields marked with * are required.</small>
                 {verifying ? (
                     <Field

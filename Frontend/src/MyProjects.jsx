@@ -4,10 +4,13 @@ import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
 import { makeProjectCode, projectFromLegacyCode } from "./projectCode";
 import { API_BASE_URL } from "./briefApi";
+import ProjectPicker from "./ProjectPicker";
+import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import "./MyProjects.css";
 
 const updatedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const filters = [["all", "All projects"], ["draft", "Drafts"], ["final", "Final"], ["archived", "Archived"]];
+const sortOptions = [{ slug: "updated", title: "Recently updated" }, { slug: "title", title: "Name A–Z" }];
 const PAGE_SIZE = 12;
 
 function readProjectIds(key) {
@@ -121,9 +124,13 @@ function ProjectLibrary({ pinKey, archiveKey }) {
     const [view, setView] = useState("grid");
     const [sort, setSort] = useState("updated");
     const [removing, setRemoving] = useState(false);
+    const [projectToRemove, setProjectToRemove] = useState(null);
+    const [removalError, setRemovalError] = useState("");
     const [actionError, setActionError] = useState("");
     const [notice, setNotice] = useState("");
     const removalInFlight = useRef(false);
+    const removeDialog = useRef(null);
+    const removalSucceeded = useRef(false);
     const heading = useRef(null);
     const projectLists = useRef(null);
     const pinMotion = useRef(null);
@@ -296,15 +303,23 @@ function ProjectLibrary({ pinKey, archiveKey }) {
         if (page !== 1) goToPage(1);
     }
 
-    async function removeProject(event, project) {
+    function confirmRemoval(event, project) {
         if (removalInFlight.current || !library.complete) return;
-        const title = project.title || "Untitled project";
-        if (!window.confirm(`Permanently delete “${title}”? It will be removed from My Projects and History.`)) return;
+        setProjectToRemove(project);
+        setRemovalError("");
+        showDialogFrom(removeDialog.current, event.currentTarget);
+    }
 
-        const restoreFocus = event.currentTarget.matches(":focus-visible");
+    async function removeProject(event) {
+        event.preventDefault();
+        const project = projectToRemove;
+        if (!project || removalInFlight.current || !library.complete) return;
+        const title = project.title || "Untitled project";
+
         removalInFlight.current = true;
         setRemoving(true);
         setActionError("");
+        setRemovalError("");
         setNotice("");
         try {
             const response = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(project.id)}`, {
@@ -312,7 +327,9 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                 credentials: "include",
             });
             if (!response.ok && response.status !== 404) {
-                const message = response.status === 401 ? "Your session expired. Sign in and try again." : "Could not delete the project. Try again.";
+                const result = await response.json().catch(() => null);
+                const message = response.status === 401 ? "Your session expired. Sign in and try again."
+                    : typeof result?.detail === "string" ? result.detail : "Could not delete the project. Try again.";
                 throw new Error(message);
             }
             setLibrary((current) => ({ ...current, projects: current.projects.filter(({ id }) => id !== project.id) }));
@@ -323,9 +340,10 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                 saveArchive(readProjectIds(archiveKey).filter((id) => id !== String(project.id)));
             }
             setNotice(response.status === 404 ? `“${title}” is no longer available.` : `“${title}” was deleted.`);
-            if (restoreFocus) heading.current?.focus({ preventScroll: true });
+            removalSucceeded.current = true;
+            closePopup(removeDialog.current);
         } catch (failure) {
-            setActionError(failure instanceof TypeError ? "Could not connect to BriefReady. Try again." : failure.message);
+            setRemovalError(failure instanceof TypeError ? "Could not connect to BriefReady. Try again." : failure.message);
         } finally {
             removalInFlight.current = false;
             setRemoving(false);
@@ -377,7 +395,8 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                         </button>
                         <DeleteButton className="library-project-remove"
                             label={`Delete ${project.title || "Untitled project"}`} title="Delete project"
-                            disabled={removing || !library.complete} onClick={(event) => removeProject(event, project)} />
+                            aria-haspopup="dialog" disabled={removing || !library.complete}
+                            onClick={(event) => confirmRemoval(event, project)} />
                     </li>
                 ))}
             </ul>
@@ -401,13 +420,10 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                 </div>
             </div>
             <div className="library-view-actions">
-                <label className="library-sort">
-                    <i className="bi bi-sort-down" aria-hidden="true" />
-                    <select aria-label="Sort projects" value={sort} onChange={(event) => changeFilter(setSort, event.target.value)}>
-                        <option value="updated">Recently updated</option>
-                        <option value="title">Name A–Z</option>
-                    </select>
-                </label>
+                <div className="library-sort">
+                    <ProjectPicker compact label="Sort projects" icon="sort-down" options={sortOptions} value={sort}
+                        onChange={(value) => changeFilter(setSort, value)} />
+                </div>
                 <div className="library-view-picker" role="group" aria-label="Project layout">
                     <button type="button" aria-pressed={grid} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}><i className="bi bi-grid" aria-hidden="true" /></button>
                     <button type="button" aria-pressed={!grid} aria-label="List view" title="List view" onClick={() => setView("list")}><i className="bi bi-list-ul" aria-hidden="true" /></button>
@@ -467,6 +483,30 @@ function ProjectLibrary({ pinKey, archiveKey }) {
                     <button type="button" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</button>
                 </nav>
             )}
+            <dialog ref={removeDialog} className="brief-share-dialog library-remove-dialog"
+                aria-labelledby="library-remove-title" aria-describedby="library-remove-description"
+                {...dialogDismissal(removing)} onClose={() => {
+                    setProjectToRemove(null);
+                    if (removalSucceeded.current) {
+                        removalSucceeded.current = false;
+                        heading.current?.focus({ preventScroll: true });
+                    }
+                }}>
+                <h2 id="library-remove-title">Delete project?</h2>
+                <p id="library-remove-description">
+                    “{projectToRemove?.title || "Untitled project"}” will be permanently removed from My Projects and History.
+                </p>
+                <form onSubmit={removeProject} aria-busy={removing}>
+                    {removalError && <p role="alert">{removalError}</p>}
+                    <div className="brief-actions">
+                        <button type="button" className="button button-secondary" disabled={removing}
+                            onClick={() => closePopup(removeDialog.current)}>Cancel</button>
+                        <button type="submit" className="button button-primary" disabled={removing}>
+                            {removing ? "Deleting…" : "Delete project"}
+                        </button>
+                    </div>
+                </form>
+            </dialog>
         </main>
     );
 }

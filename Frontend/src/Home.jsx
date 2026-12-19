@@ -6,6 +6,7 @@ import SiteNav from "./SiteNav";
 import Brand from "./Brand";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
 import { exampleBriefs, examplePath } from "./exampleBriefs";
+import { API_BASE_URL } from "./briefApi";
 import "./Site.css";
 import "./Home.css";
 
@@ -486,6 +487,7 @@ function HomeFeedback({ dialog }) {
     const [error, setError] = useState("");
     const [sent, setSent] = useState(false);
     const request = useRef(null);
+    const submission = useRef(null);
     const flight = useRef(null);
     const notice = useRef(null);
     const busy = phase !== "idle";
@@ -499,11 +501,6 @@ function HomeFeedback({ dialog }) {
     async function submitFeedback(event) {
         event.preventDefault();
         if (request.current || flight.current !== null) return;
-        if (!import.meta.env.DEV) {
-            setError("Feedback submission is currently available in the local preview.");
-            return;
-        }
-
         const form = event.currentTarget;
         const message = new FormData(form).get("feedback").trim();
         if (!message) {
@@ -520,17 +517,25 @@ function HomeFeedback({ dialog }) {
         setPhase("sending");
 
         try {
-            const response = await fetch("/api/feedback", {
+            if (submission.current?.message !== message) {
+                const bytes = crypto.getRandomValues(new Uint8Array(16));
+                const submission_id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+                submission.current = { message, submission_id };
+            }
+            const response = await fetch(`${API_BASE_URL}/api/v1/feedback`, {
                 method: "POST",
+                credentials: "omit",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ message }),
+                body: JSON.stringify(submission.current),
                 signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || result?.ok !== true) {
-                throw new Error(response.status === 422 && typeof result?.detail === "string"
+                if (response.status === 409) submission.current = null;
+                throw new Error(typeof result?.detail === "string"
                     ? result.detail : "Feedback couldn’t be sent. Please try again.");
             }
+            submission.current = null;
 
             function finish() {
                 flight.current = null;
@@ -550,7 +555,8 @@ function HomeFeedback({ dialog }) {
         } catch (failure) {
             if (!controller.signal.aborted) {
                 setError(failure.name === "TimeoutError" ? "Sending timed out. Please try again."
-                    : failure.message || "Feedback couldn’t be sent. Please try again.");
+                    : failure instanceof TypeError ? "Couldn’t connect to BriefReady. Please try again."
+                        : failure.message || "Feedback couldn’t be sent. Please try again.");
                 setPhase("idle");
             }
         } finally {

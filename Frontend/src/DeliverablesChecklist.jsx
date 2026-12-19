@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import DeliverableBoard from "./DeliverableBoard";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 import { DeliverableActions, PriorityBadge, ScopeBadge, WorkflowStatusMenu } from "./DeliverableMenus";
 import { BOARD_STAGES, itemKeys, nextDeveloperStage, normalizedTitle, remapCards, stageFor } from "./boardState";
 import "./DeliverableBoard.css";
@@ -7,6 +8,7 @@ import "./DeliverableBoard.css";
 export default function DeliverablesChecklist({
     data, briefId, boardState, saving, readOnly = false, canChangeProgress = true, canManageItems = true,
     saveInFlight, persistDeliverables, onStageChange, showNotice, workflow = false, waitsForClientReview = false, focusedItemId,
+    guest = false,
 }) {
     const { board, setBoard, recommendations, deliverableTitles } = boardState;
     const deliverables = data.deliverables || [];
@@ -206,6 +208,10 @@ export default function DeliverablesChecklist({
                 </div>
                 {workflowControls}
             </header>
+            {guest && <GuestSignupPrompt title="Sign in to manage deliverables" autoOpen={false}
+                triggerLabel="Sign in to manage deliverables" triggerClassName="button button-secondary">
+                You can view the checklist as a guest. Sign in to add, edit, or update deliverables.
+            </GuestSignupPrompt>}
             {!workflow && viewTabs}
             {checklistView === "board" && (
                 <>
@@ -242,7 +248,10 @@ export default function DeliverablesChecklist({
                                     {idea.reason && <p>{idea.reason}</p>}
                                 </div>
                                 <div className="board-recommendation-actions">
-                                    <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={disabled || !canManageItems} aria-label={`Add ${idea.title} to board`}>Add</button>
+                                    {guest ? <GuestSignupPrompt title="Sign in to add a recommendation" autoOpen={false}
+                                        triggerLabel={`Add ${idea.title} to board`} triggerContent="Add" triggerClassName="button button-secondary">
+                                        Sign in to add this recommendation to the checklist.
+                                    </GuestSignupPrompt> : <button type="button" className="button button-secondary" onClick={() => acceptRecommendation(idea.title)} disabled={disabled || !canManageItems} aria-label={`Add ${idea.title} to board`}>Add</button>}
                                     <button type="button" className="icon-button" onClick={() => setBoard((current) => ({ ...current, dismissed: [...current.dismissed, key] }))} aria-label={`Dismiss recommendation: ${idea.title}`}><i className="bi bi-x-lg" aria-hidden="true" /></button>
                                 </div>
                             </li>

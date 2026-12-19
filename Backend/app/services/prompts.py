@@ -121,6 +121,12 @@ ADDITIONAL REQUIREMENT ANALYSIS RULES:
   If there are no useful recommendations, return an empty array.
 - Keep recommendations out of confirmed_requirements and deliverables.
 - Separate confirmed actions from ambiguous attributes.
+- When a definite client answer resolves a question or explicitly replaces an
+  earlier detail, use the answer for that specific decision. Remove the
+  superseded detail from the draft and checklist. If the answer is tentative
+  or the conflict is still unresolved, keep it open.
+- Record independent confirmed requirements once each. A clarification or
+  restatement of the same requirement does not create an additional item.
 - Keep original source quotations unchanged.
 - Do not include unresolved attributes in confirmed
   deliverable titles.

@@ -720,7 +720,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                 {!isCollaborator && brief && <DeliverablesChecklist data={brief} briefId={projectId} boardState={boardState} workflow
                     saving={pending === "todo"} readOnly={!brief.version || Boolean(briefError || (pending && pending !== "todo"))}
                     canChangeProgress={user.role === "developer"}
-                    canManageItems={user.role === "client" && !user.is_guest}
+                    canManageItems={user.role === "client" && !user.is_guest} guest={user.is_guest}
                     waitsForClientReview focusedItemId={view === "todo" && user.role === "developer" ? deliverableId : null}
                     onStageChange={canPost && brief.delivery_ids?.length === deliverables.length ? persistBoardStage : undefined}
                     saveInFlight={busy} persistDeliverables={persistDeliverables} showNotice={showChecklistNotice} />}
@@ -745,7 +745,10 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                                 list?.scrollIntoView({ block: "start" });
                             }}>Conversations</a>
                     </header>
-                    {!user.is_guest && <div className="desk-presence" role="group" aria-label="Project availability">
+                    {user.is_guest ? <GuestSignupPrompt title="Sign in to update availability" autoOpen={false}
+                        triggerLabel="Update availability" triggerClassName="button button-secondary">
+                        Sign in to update your availability and notify project members.
+                    </GuestSignupPrompt> : <div className="desk-presence" role="group" aria-label="Project availability">
                         {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
                         <div><span className="field-label">Your availability</span>
                             <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>

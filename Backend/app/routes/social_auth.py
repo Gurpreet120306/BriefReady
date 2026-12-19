@@ -166,5 +166,5 @@ async def social_callback(provider: Provider, request: Request, state: str | Non
         raise HTTPException(403, "This account already has a different role.")
 
     response = redirect_to_page("/")
-    await create_session(user, request, response)
+    await create_session(user, request, response, reactivate=True)
     return response

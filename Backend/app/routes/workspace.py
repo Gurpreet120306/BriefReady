@@ -237,6 +237,8 @@ async def save_clarifications(pid: str, body: ClarificationUpdate, user: User):
 
 @router.put("/{pid}", dependencies=trusted)
 async def sync(pid: str, body: Sync, user: User):
+    if user.get("is_guest") and body.section == "board":
+        raise HTTPException(403, "Sign in to manage the deliverables checklist.")
     doc = await load(pid, user, True)
     w = state(doc)
     if body.seq != w["seq"]:
@@ -379,8 +381,10 @@ def approval_payload(text):
 @router.post("/{pid}/actions",dependencies=trusted)
 async def action(pid: str, body: Action, user: User):
     op = body.action
+    if user.get("is_guest") and op == "progress":
+        raise HTTPException(403, "Sign in to update deliverable progress.")
     if user.get("is_guest") and op in ("invite", "comment", "propose", "review", "deliverable_review", "approval_request"):
-        raise HTTPException(403, "Sign up to collaborate on projects.")
+        raise HTTPException(403, "Sign in to collaborate on projects.")
     doc = await load(pid,user,op not in ("comment","propose","review","progress"))
     w = state(doc)
     actor = str(user["_id"])
@@ -590,7 +594,7 @@ async def join_by_code(body: ShortJoin, user: User):
 @router.post("/{pid}/join",dependencies=trusted)
 async def join(pid: str, body: Join, user: User):
     if user.get("is_guest"):
-        raise HTTPException(403, "Sign up to join shared projects.")
+        raise HTTPException(403, "Sign in to join shared projects.")
     if not ObjectId.is_valid(pid):
         raise HTTPException(404)
     code_hash = digest(body.code)

@@ -9,8 +9,10 @@ from app.routes.briefs import router as briefs_router
 from app.config import settings
 from app.database import connect_database, close_database
 from app.routes.account_data import router as account_router
+from app.routes.account_lifecycle import router as account_lifecycle_router
 from app.routes.auth import create_auth_indexes, router as auth_router
 from app.routes.direct_messages import create_message_indexes, router as messages_router
+from app.routes.feedback import router as feedback_router
 from app.routes.google_auth import router as google_auth_router
 from app.routes.facebook_auth import router as facebook_auth_router
 from app.routes.social_auth import providers as extra_social_providers, router as social_auth_router
@@ -37,8 +39,10 @@ app = FastAPI(
 )
 
 app.include_router(account_router, prefix="/api/v1")
+app.include_router(account_lifecycle_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(messages_router, prefix="/api/v1")
+app.include_router(feedback_router, prefix="/api/v1")
 
 google_enabled = all((
     settings.GOOGLE_CLIENT_ID,

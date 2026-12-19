@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import BriefEmail from "./BriefEmail";
+import GuestSignupPrompt from "./GuestSignupPrompt";
 import ClientQuestionShortlist from "./ClientQuestionShortlist";
 import DeliverableBoard from "./DeliverableBoard";
 import { WorkflowStatusMenu } from "./DeliverableMenus";
@@ -172,7 +173,10 @@ export default function SharedProject({ projectId, workspace, user, pending, can
             {openDecisions.length > 0 && <ul>
                 {openDecisions.map(({ topic, description }, index) => <li key={index}><strong>{topic}</strong> · {description}</li>)}
             </ul>}
-            <form className="desk-proposal-form" onSubmit={(event) => {
+            {user.is_guest ? <GuestSignupPrompt title="Sign in to propose changes" autoOpen={false}
+                triggerLabel="Propose change" triggerClassName="button button-secondary">
+                Sign in to propose changes or review decisions with project members.
+            </GuestSignupPrompt> : <form className="desk-proposal-form" onSubmit={(event) => {
                 event.preventDefault();
                 if (!proposal.trim()) return;
                 post("propose", { action: "propose", text: proposal.trim(), category, topic }, () => {
@@ -190,10 +194,10 @@ export default function SharedProject({ projectId, workspace, user, pending, can
                 <label>Proposed change<textarea value={proposal} onChange={(event) => setProposal(event.target.value)} rows={3}
                     maxLength={10000} required data-enter-newline /></label>
                 <button type="submit" className="button button-primary" disabled={!canPost || pending || !proposal.trim()}>Propose change</button>
-            </form>
+            </form>}
             <ul className="desk-proposal-list">
                 {[...workspace.changes].reverse().map((change) => {
-                    const reviewable = change.status === "pending" && change.proposer !== actor && (owner === actor || owner === change.proposer);
+                    const reviewable = !user.is_guest && change.status === "pending" && change.proposer !== actor && (owner === actor || owner === change.proposer);
                     return <li key={change.id}>
                         <strong>{changeCategories[change.category] || "Scope"} · {change.status === "approved" ? "Agreed" : change.status === "rejected" ? "Declined" : "Pending review"}</strong>
                         <p>{change.text}</p>
