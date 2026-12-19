@@ -1,7 +1,7 @@
 const id=(prefix,i)=>prefix+"-"+String(i+1).padStart(2,"0");
 const grid=(title,headers,rows,widths)=>({title,headers,rows,widths});
 const prose=(title,text)=>({title,text});
-export function srsPreview(d,brief){
+export function srsPreview(d,brief,savedSections=[]){
     const code="SRS-"+String(brief.id).slice(-6).toUpperCase(),version="v"+brief.version;
     const f=d.functions;
     const source=new Map();
@@ -16,7 +16,13 @@ export function srsPreview(d,brief){
             prose("Purpose",d.purpose),prose("Audience",d.audience),
             grid("Objectives",["Objective","Success measure"],d.objectives,[170,"*"]),
             prose("Scope",d.scope),prose("Exclusions",d.exclusions),
-            {title:"System context",diagram:d.context},
+            {title:"System context",diagram:[
+                d.context[0], d.context[1],
+                d.interfaces.some(row => /payment provider|payment gateway/i.test(row.join(" ")))
+                    ? "Payment provider" : "Payment provider\nNot confirmed",
+                d.interfaces.some(row => /message service|email service|sms provider/i.test(row.join(" ")))
+                    ? "Message service" : "Message service\nNot confirmed",
+            ]},
             grid("Users and access",["Role","Activity"],d.users,[122,"*"]),
             prose("Environment",d.environment),prose("Constraints",d.constraints),prose("Dependencies",d.dependencies),
             grid("Definitions",["Term","Meaning"],d.glossary,[122,"*"])
@@ -25,7 +31,7 @@ export function srsPreview(d,brief){
             prose("Priority","Must indicates essential scope, Should preferred scope, Could optional work and Won’t deferred work. Priorities await review."),
             grid("Requirements",["ID","Module","Requirement","Priority","Given / When / Then"],f.map((r,i)=>[
                 id("FR",i),r.module,r.shall,r.priority,"Given "+r.given+"\nWhen "+r.when+"\nThen "+r.then
-            ]),[36,75,134,42,"*"])
+            ]),[36,65,142,40,"*"])
         ]],
         ["External interfaces and non-functional requirements",[
             grid("Interface contracts",["Interface","Expected interaction"],d.interfaces,[125,"*"]),
@@ -66,59 +72,66 @@ export function srsPreview(d,brief){
             prose("Change control","Identify the affected requirements and tests. Review cost, risk and schedule impacts. Obtain a decision before revising the baseline and record the change in the revision history.")
         ]]
     ];
+    const savedAnswers = savedSections.find(([title]) => title === "Answered clarifications")?.[1];
+    if (savedAnswers?.length) pages[0][1].push(prose("Saved clarifications", savedAnswers.join("\n")));
+    const savedDecisions = savedSections.find(([title]) => title === "Open decisions")?.[1];
+    if (savedDecisions?.length) {
+        const openIssues = pages[5][1].find(({title}) => title === "Open issues");
+        openIssues.text = savedDecisions.join("\n");
+    }
     const sections=pages.map(([heading,blocks],i)=>[(i+1)+". "+heading,blocks.map(b=>[b.title,b.text || b.diagram?.join(" → ") || [b.headers,...b.rows].map(row=>row.join(" | ")).join("\n")].join("\n"))]);
-    return {type:"ai-srs",label:"AI-generated SRS • Draft",title:d.title,code,version,pages,sections,filename:code+"-"+version,
+    return {type:"ai-srs",label:"Software Requirements Specification",title:brief.title || d.title,code,version,pages,sections,
+        date:typeof brief.updated_at === "string" ? brief.updated_at.slice(0,10) : "Not recorded",
+        filename:code+"-"+version,
         content:"# "+d.title+"\n\n"+sections.map(([h,lines])=>"## "+h+"\n\n"+lines.join("\n\n")).join("\n\n")};
 }
 
-export function srsDefinition({pages,title,version,code},pad=4){
+export function srsDefinition({pages,title,version,code,date},compact=false){
     const navy="#0B2545",blue="#1D6FB8",pale="#F3F6F9",ink="#1F2933",m=42.52;
     const rule={canvas:[{type:"line",x1:0,y1:0,x2:510,y2:0,lineColor:"#D5DCE4",lineWidth:.7}]};
-    const heading=text=>({text,fontSize:11.5,bold:true,color:navy,headlineLevel:2,margin:[0,8,0,6]});
+    const heading=text=>({text,fontSize:11.5,bold:true,color:navy,headlineLevel:2,margin:[0,compact?5:8,0,4]});
     const table=(headers,rows,widths)=>({
         table:{headerRows:1,keepWithHeaderRows:1,dontBreakRows:true,widths,
             body:[headers,...rows].map((row,i)=>row.map(text=>({text,fontSize:9,bold:!i,color:i?ink:"white",fillColor:i?(i%2?pale:"white"):navy})))},
-        layout:{paddingTop:()=>pad,paddingBottom:()=>pad,paddingLeft:()=>4,paddingRight:()=>4,hLineWidth:()=>.5,vLineWidth:()=>.5,hLineColor:()=>"#D5DCE4",vLineColor:()=>"#D5DCE4"}
+        layout:{paddingTop:()=>4,paddingBottom:()=>4,paddingLeft:()=>4,paddingRight:()=>4,hLineWidth:()=>.5,vLineWidth:()=>.5,hLineColor:()=>"#D5DCE4",vLineColor:()=>"#D5DCE4"}
     });
     function diagram(labels){
-        const canvas=[],nodes=[];
-        function box(x,y,width,label,dark=false){
-            canvas.push({type:"rect",x,y,w:width,h:44,color:dark?navy:pale});
-            nodes.push({text:label,width:width-8,alignment:"center",fontSize:9,bold:true,color:dark?"white":navy,relativePosition:{x:x+4,y:y-100+10}});
-        }
-        function arrow(x,y,end){
-            canvas.push({type:"line",x1:x,y1:y,x2:end,y2:y,lineColor:blue,lineWidth:1},
-                {type:"polyline",points:[{x:end-5,y:y-3},{x:end,y},{x:end-5,y:y+3}],closePath:true,color:blue});
-        }
-        box(0,28,120,labels[0]);box(165,28,160,labels[1],true);arrow(120,50,165);
-        labels.slice(2).forEach((label,i)=>{
-            const y=labels.length===3?28:i*56;
-            box(370,y,140,label);
-            canvas.push({type:"line",x1:325,y1:50,x2:344,y2:50,lineColor:blue},{type:"line",x1:344,y1:50,x2:344,y2:y+22,lineColor:blue});
-            arrow(344,y+22,370);
+        const box = (text,dark=false) => ({
+            table:{widths:["*"],body:[[{text,alignment:"center",bold:true,fontSize:9,
+                fillColor:dark?navy:pale,color:dark?"white":navy}]]},
+            layout:"noBorders",
         });
-        canvas.push({type:"line",x1:0,y1:100,x2:1,y2:100,lineColor:"white"});
-        return {unbreakable:true,stack:[heading("System context"),{canvas},...nodes.map(n=>({columns:[n]}))]};
+        const arrow = () => ({width:24,margin:[0,7,0,0],canvas:[
+            {type:"line",x1:3,y1:4,x2:21,y2:4,lineColor:blue,lineWidth:1},
+            {type:"polyline",points:[{x:7,y:1},{x:3,y:4},{x:7,y:7}],lineColor:blue,lineWidth:1},
+            {type:"polyline",points:[{x:17,y:1},{x:21,y:4},{x:17,y:7}],lineColor:blue,lineWidth:1},
+        ]});
+        return {unbreakable:true,stack:[heading("System context"),{columns:[
+            box(labels[0]), arrow(), box(labels[1],true), arrow(),
+            {stack:[box(labels[2]),{...box(labels[3]),margin:[0,4,0,0]}]},
+        ]}]};
     }
     const content=[
         {text:title,fontSize:20,bold:true,color:navy,margin:[0,0,0,6]},
-        table(["Document ID","Version","Status","Classification","Owner","Date"],[[code,version,"Draft","","",""]],[90,55,50,90,"*",64]),
+        table(["Document ID","Version","Status","Classification","Owner","Date"],
+            [[code,version,"Draft","Not assigned","Not recorded",date || "Not recorded"]],[93,48,43,83,"*",66]),
         heading("Contents"),
         ...pages.map(([s],i)=>({columns:[{text:(i+1)+"   "+s,color:blue,linkToDestination:"s"+i},{text:"",pageReference:"s"+i,alignment:"right",width:32,linkToDestination:"s"+i}],margin:[0,1,0,1]})),
-        heading("Revision history"),table(["Version","Description","Author","Date"],[[version,"Draft based on the editable project brief.","",""]],[60,"*",95,66]),
-        heading("Approvals"),table(["Role","Name","Decision","Signature","Date"],[["","","","",""]],["*","*","*","*",70])
+        heading("Revision history"),table(["Version","Description","Date"],[[version,"SRS draft for the saved project revision.",date || "Not recorded"]],[65,"*",75]),
+        heading("Approvals"),{text:"No approval recorded for this SRS."}
     ];
     pages.forEach(([s,blocks],i)=>{
         content.push({text:(i+1)+"   "+s,id:"s"+i,fontSize:15,bold:true,color:navy,margin:[0,12,0,6],headlineLevel:1});
         for(const b of blocks){
+            if(compact && ["Definitions","Review boundary","Failure handling","Release decision checklist","Risk decisions"].includes(b.title)) continue;
             if(b.diagram)content.push(diagram(b.diagram));
             else if(b.rows)content.push(heading(b.title),table(b.headers,b.rows,b.widths));
-            else content.push({unbreakable:true,stack:[{text:[{text:b.title+"   ",bold:true,color:navy},b.text],margin:[0,5,0,3]}]});
+            else content.push({text:[{text:b.title+"   ",bold:true,color:navy},b.text],margin:[0,compact?2:5,0,3]});
         }
     });
-    return {info:{title:"Software Requirements Specification — "+title},pageSize:"A4",pageMargins:[m,68,m,68],
-        defaultStyle:{font:"Roboto",fontSize:10,lineHeight:1.067,color:ink},
-        header:{stack:[{text:"Software Requirements Specification",bold:true,color:navy,margin:[0,0,0,4]},rule],margin:[m,m,m,0]},
+    return {info:{title:"Software Requirements Specification — "+title},pageSize:"A4",pageMargins:[m,m,m,m],
+        defaultStyle:{font:"Roboto",fontSize:10,lineHeight:1.25,color:ink,fontFeatures:["-liga","-clig"]},
+        header:{stack:[{text:"Software Requirements Specification",bold:true,color:navy,margin:[0,0,0,4]},rule],margin:[m,17,m,0]},
         footer:(n,total)=>({stack:[rule,{columns:[{text:code+"    /    "+version},{text:"Page "+n+" of "+total,alignment:"right"}],margin:[0,4,0,0]}],margin:[m,4,m,0],color:navy}),
         pageBreakBefore:(node,layout)=>node.headlineLevel && !layout.getFollowingNodesOnPage().some(n=>!n.headlineLevel && (n.table || n.canvas || n.text)),
         content};
@@ -127,16 +140,14 @@ export function srsDefinition({pages,title,version,code},pad=4){
 export async function srsPdf(preview){
     const [{default:pdfMake},{default:fonts}]=await Promise.all([import("pdfmake/build/pdfmake.js"),import("pdfmake/build/vfs_fonts.js")]);
     pdfMake.addVirtualFileSystem(fonts);
-    let best,delta=Infinity;
-    for(const pad of [4,3,2]){
-        const def=srsDefinition(preview,pad),footer=def.footer;
+    for(const compact of [false,true]){
+        const def=srsDefinition(preview,compact),footer=def.footer;
         let count=0;
         def.footer=(n,total)=>{count=total;return footer(n,total);};
         const file=await pdfMake.createPdf(def).getBlob();
         if(count<=6)return file;
-        if(count<delta){delta=count;best=file;}
     }
-    return best;
+    throw new Error("This SRS exceeds six pages. Shorten repeated detail in the saved brief and generate it again.");
 }
 
 

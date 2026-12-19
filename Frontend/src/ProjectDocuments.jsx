@@ -2,9 +2,11 @@ import LoadingBook from "./LoadingBook";
 import { closePopup, dialogDismissal, expandFrom, showDialogFrom } from "./popupMotion";
 import { useEffect, useId, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
+import { createStructuredDocx } from "./structuredDocx";
 import { API_BASE_URL } from "./briefApi";
 import { generateProjectDocument } from "./projectDocumentContent";
-import { srsPreview } from "./srsExport";
+import { srsPdf, srsPreview } from "./srsExport";
+import { clientBriefPdf, clientBriefPreview } from "./clientBriefExport";
 import { mergeClarifications, splitBriefRequest } from "./briefClarifications";
 import { useAuth } from "./authContext";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -84,22 +86,11 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
             if (!generated.ok || !document) {
                 throw new Error(typeof document?.detail === "string" ? document.detail : "Document generation failed. Try again.");
             }
-            const aiSections = nextType === "srs" ? srsPreview(document, saved).sections : [
-                ["Executive summary", document.overview],
-                ["Project goal", [document.problem, document.goal, document.success]],
-                ["Scope overview", document.features.map((row) => row.join(" — "))],
-                ["Exclusions and deferred work", [document.excluded, document.later]],
-                ["Proposed delivery phases", document.phases.map((row) => row.join(" — "))],
-                ["Responsibilities", document.responsibilities.map((row) => row.join(" — "))],
-                ["Risks and assumptions", document.risks.map((row) => row.join(" — "))],
-                ["Proposed commercial terms and communication", [...document.costs, ...document.contact]],
-                ["Next steps and sign-off", document.actions],
-            ];
-            const sections = [...aiSections, ...savedDocument.sections];
-            const content = [`# ${savedDocument.title}`, ...sections.map(([heading, body]) =>
-                `## ${heading}\n\n${Array.isArray(body) ? body.map((line) => "- " + line).join("\n") : body}`,
-            )].join("\n\n");
-            setPreview({ ...savedDocument, sections, content });
+            if (nextType === "srs") {
+                setPreview(srsPreview(document, saved, savedDocument.sections));
+                return;
+            }
+            setPreview(clientBriefPreview(document, saved, savedDocument));
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure instanceof TypeError
                 ? "Could not reach document generation. Check the connection and try again."
@@ -129,8 +120,10 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
         setExporting(true);
         setError("");
         try {
-            const file = format === "pdf" ? await createPdf(preview)
-                : format === "docx" ? await createDocx(preview)
+            const renderPdf = preview.type === "ai-srs" ? srsPdf : preview.type === "ai-brief" ? clientBriefPdf : createPdf;
+            const file = format === "pdf" ? await renderPdf(preview)
+                : format === "docx" ? await (["ai-brief", "ai-srs"].includes(preview.type)
+                    ? createStructuredDocx(preview) : createDocx(preview))
                 : new Blob([preview.content], { type: "text/markdown;charset=utf-8" });
             const url = URL.createObjectURL(file);
             const link = document.createElement("a");
@@ -140,8 +133,8 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
-        } catch {
-            setError("The file could not be created. Try downloading it again.");
+        } catch (failure) {
+            setError(failure.message || "The file could not be created. Try downloading it again.");
         } finally {
             setExporting(false);
         }
@@ -199,9 +192,9 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                         <div className="brief-actions">
                             <button type="button" className="button button-primary" disabled={exporting}
                                 onClick={() => download("pdf")}>Download PDF</button>
+                            <button type="button" className="button button-secondary" disabled={exporting}
+                                onClick={() => download("docx")}>Download Word (.docx)</button>
                             {type === "srs" && <>
-                                <button type="button" className="button button-secondary" disabled={exporting}
-                                    onClick={() => download("docx")}>Download Word (.docx)</button>
                                 <button type="button" className="button button-secondary" disabled={exporting}
                                     onClick={() => download("md")}>Download Markdown</button>
                             </>}
