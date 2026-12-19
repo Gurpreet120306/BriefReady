@@ -449,7 +449,7 @@ progress { display: block; width: 100%; accent-color: var(--red); }
     border-radius: 999px;
     text-align: start;
     line-height: 1.2;
-    color: #962719;
+    color: var(--red);
 }
 .dashboard-suggestion-options button {
     background: transparent;

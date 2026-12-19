@@ -4,6 +4,7 @@ import AddPassword from "./AddPassword";
 import AuthProvider from "./AuthProvider";
 import Dashboard from "./Dashboard";
 import Desk from "./Desk";
+import Messages from "./Messages";
 import DeskPresence from "./DeskPresence";
 import Home from "./Home";
 import GuidedTour from "./GuidedTour";
@@ -100,6 +101,7 @@ export default function App() {
                         <Route path="/register" element={<Register />} />
                         <Route element={<Layout />}>
                             <Route path="/dashboard" element={<Dashboard />} />
+                            <Route path="/messages" element={<RequireSession><Messages /></RequireSession>} />
                             <Route path="/dashboard/desk" element={<RequireSession><Desk /></RequireSession>} />
                             <Route path="/dashboard/:briefId" element={<Dashboard />} />
                             <Route path="/projects" element={<RequireSession><MyProjects /></RequireSession>} />

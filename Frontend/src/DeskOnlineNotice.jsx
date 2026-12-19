@@ -33,7 +33,7 @@ export default function DeskOnlineNotice({ projectId, accountId, workspace, chec
                     <div>
                         <strong>{latest.author.name || "Your client"} is online</strong>
                         <p>Available now to discuss this project.</p>
-                        <Link to={`/dashboard/desk?project=${encodeURIComponent(projectId)}#desk-messages`} onClick={dismiss}>
+                        <Link to={`/messages?project=${encodeURIComponent(projectId)}`} onClick={dismiss}>
                             Open conversation <i className="bi bi-arrow-up-right" aria-hidden="true" />
                         </Link>
                     </div>

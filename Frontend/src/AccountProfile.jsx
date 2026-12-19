@@ -124,7 +124,7 @@ export default function AccountProfile({ linkToProfile = false, placement = "sid
                             <div><strong>{name}</strong><small>{user.email || roleLabel}</small></div>
                         </div>
                         <ThemeChoices />
-                        <Link to="/dashboard/desk?view=messages" onClick={() => closePopup(menu.current)}>
+                        <Link to="/messages" onClick={() => closePopup(menu.current)}>
                             <i className="bi bi-bell" aria-hidden="true" /> Messages and updates
                         </Link>
                     </>}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { deskRequest } from "./deskApi";
 import { MemberAvatar, MessageTime, Status } from "./DeskPeople";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -36,19 +36,29 @@ function mergeMessages(existing, incoming) {
         || a.id.localeCompare(b.id));
 }
 
-export default function DirectMessaging({ user, peerId, onBack, onOpenPeer, docked = false, active = true }) {
+export default function DirectMessaging({ user, peerId, onBack, onOpenPeer, selectedPeerId, inboxNavigation, docked = false, active = true }) {
     if (user.is_guest) {
         return <GuestSignupPrompt title="Sign in to use direct messages">
             Sign in to message developers.
         </GuestSignupPrompt>;
     }
+    if (!docked) {
+        return <div className="message-workspace message-workspace-direct" data-thread={Boolean(peerId)}>
+            <DirectInbox user={user} onOpenPeer={onOpenPeer} selectedId={peerId} inboxNavigation={inboxNavigation} />
+            {peerId && inboxNavigation && <div className="message-mobile-tabs">{inboxNavigation}</div>}
+            {peerId ? <DirectThread key={peerId} peer={{ id: peerId }} user={user} onBack={onBack} active={active} />
+                : <div className="message-workspace-empty"><i className="bi bi-chat-dots" aria-hidden="true" />
+                    <h3>Choose a conversation</h3><p>Open a chat or find someone by username.</p>
+                </div>}
+        </div>;
+    }
     if (peerId) {
         return <DirectThread key={peerId} peer={{ id: peerId }} user={user} onBack={onBack} docked={docked} active={active} />;
     }
-    return <DirectInbox user={user} onOpenPeer={onOpenPeer} docked={docked} />;
+    return <DirectInbox user={user} onOpenPeer={onOpenPeer} docked={docked} selectedId={selectedPeerId} />;
 }
 
-function DirectInbox({ user, onOpenPeer, docked }) {
+function DirectInbox({ user, onOpenPeer, docked, selectedId, inboxNavigation }) {
     const [peer, setPeer] = useState(null);
     const [handle, setHandle] = useState("");
     const [inbox, setInbox] = useState(null);
@@ -63,8 +73,8 @@ function DirectInbox({ user, onOpenPeer, docked }) {
     useMessagePolling(!peer ? `messages?page=${page}` : null, setInbox, setInboxError);
     useEffect(() => () => lookup.current?.abort(), []);
 
-    function openPeer(contact) {
-        if (onOpenPeer) onOpenPeer(contact);
+    function openPeer(contact, trigger) {
+        if (onOpenPeer) onOpenPeer(contact, trigger);
         else setPeer(contact);
     }
 
@@ -93,18 +103,19 @@ function DirectInbox({ user, onOpenPeer, docked }) {
         }
     }
 
-    if (peer) return <DirectThread key={peer.id} peer={peer} user={user} onBack={() => {
+    if (peer) return <DirectThread key={peer.id} peer={peer} user={user} docked={docked} onBack={() => {
         setPage(1);
         setInbox(null);
         setInboxError("");
         setPeer(null);
     }} />;
 
-    return <div className={docked ? "direct-messages direct-inbox-docked" : "direct-messages"}>
+    return <div className={docked ? "direct-messages direct-inbox-docked" : "direct-messages message-inbox"}>
+        {!docked && (inboxNavigation || <h3 className="message-pane-title">Inbox</h3>)}
         <div className={docked ? "direct-inbox-tools" : undefined}>
-            <form className={docked ? "desk-compose direct-search-form" : "desk-compose"}
+            <form className={docked ? "desk-compose direct-search-form" : "desk-compose message-recipient-form"}
                 onSubmit={findRecipient}>
-                <label htmlFor={recipientId} className={docked ? "visually-hidden" : undefined}>
+                <label htmlFor={recipientId} className="visually-hidden">
                     {docked ? `Search ${targetRole} by username` : `Message a ${targetRole}`}
                 </label>
                 <input id={recipientId} value={handle}
@@ -115,7 +126,7 @@ function DirectInbox({ user, onOpenPeer, docked }) {
                         setLookupError("");
                     }} />
                 <button type="submit" className="button button-secondary" disabled={lookingUp || !handle.trim()}>
-                    {lookingUp ? "Searching…" : docked ? "Search" : "Open conversation"}
+                    {lookingUp ? "Searching…" : docked ? "Search" : "Find"}
                 </button>
             </form>
         </div>
@@ -123,13 +134,15 @@ function DirectInbox({ user, onOpenPeer, docked }) {
         {!inbox && (inboxError ? <p className="desk-error" role="alert">{inboxError}</p>
             : <p role="status">Loading conversations…</p>)}
         {inbox && !inbox.items.length && <p className="desk-empty">No conversations on this page.</p>}
-        {inbox && <ul className="desk-inbox-list" aria-label="Direct conversations">
+        {inbox && <ul className={docked ? "desk-inbox-list" : "desk-inbox-list message-inbox-scroll"} aria-label="Direct conversations">
             {inbox.items.map(({ peer: contact, latest }) => <li key={contact.id}>
-                <button type="button" className="desk-inbox-item direct-conversation-item" onClick={() => openPeer(contact)}>
-                    {docked && <MemberAvatar member={contact} />}
+                <button type="button" className="desk-inbox-item direct-conversation-item" aria-current={!docked && String(selectedId) === String(contact.id) ? "true" : undefined}
+                    aria-expanded={docked ? String(selectedId) === String(contact.id) : undefined}
+                    onClick={(event) => openPeer(contact, event.currentTarget)}>
+                    <MemberAvatar member={contact} />
                     <span className="desk-inbox-item-copy"><strong>{contact.name}</strong><span>{latest.text}</span></span>
                     <span className="desk-inbox-item-meta">
-                        {docked && <MessageTime value={latest.sent_at} />}
+                        <MessageTime value={latest.sent_at} />
                         <Status status={contact.online ? "online" : "offline"} />
                     </span>
                 </button>
@@ -161,12 +174,12 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
     const oldest = useRef(null);
     const stickyBottom = useRef(true);
 
-    useMessagePolling(active ? path : null, setLatest, setLoadError);
-    useEffect(() => {
-        if (!latest) return;
-        setHistory((rows) => mergeMessages(rows, latest.items));
-        setOlderAvailable((previous) => previous ?? latest.has_more);
-    }, [latest]);
+    const receiveMessages = useCallback((result) => {
+        setLatest(result);
+        setHistory((rows) => mergeMessages(rows, result.items));
+        setOlderAvailable((previous) => previous ?? result.has_more);
+    }, []);
+    useMessagePolling(active ? path : null, receiveMessages, setLoadError);
 
     useEffect(() => {
         const log = messageLog.current;
@@ -219,11 +232,12 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
 
     const contact = latest?.peer ?? peer;
 
-    return <div className={docked ? "direct-messages direct-thread-docked" : "direct-messages"}>
-        {onBack && <div className="brief-actions">
+    return <><div className={docked ? "direct-messages direct-thread-docked" : "direct-messages message-thread"}>
+        {onBack && <div className={docked ? "brief-actions" : "message-back"}>
             <button type="button" className="button button-secondary" onClick={onBack}>Back to messages</button>
         </div>}
         <div className="direct-message-identity" hidden={docked && !contact.name}>
+            {!docked && <MemberAvatar member={contact} />}
             <h3>{contact.name || "Direct message"}{contact.username && <small> @{contact.username}</small>}</h3>
             {typeof contact.online === "boolean" && <Status status={contact.online ? "online" : "offline"} />}
         </div>
@@ -258,5 +272,16 @@ function DirectThread({ peer, user, onBack, docked, active = true }) {
                 {sending ? "Sending…" : "Send message"}
             </button>
         </form>
-    </div>;
+    </div>
+    {!docked && <aside className="message-details" aria-label="Contact details">
+        <h3 className="message-pane-title">Contact</h3>
+        <div className="message-detail-identity">
+            <MemberAvatar member={contact} />
+            <strong>{contact.name || "BriefReady member"}</strong>
+            {contact.username && <span>@{contact.username}</span>}
+        </div>
+        {typeof contact.online === "boolean" && <Status status={contact.online ? "online" : "offline"} />}
+        {contact.role && <p className="message-contact-role">{contact.role}</p>}
+    </aside>}
+    </>;
 }

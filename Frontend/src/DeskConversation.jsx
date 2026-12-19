@@ -5,7 +5,7 @@ import { approvalDecision, approvalMessage, approvalStatus, readApprovalMessage 
 import { uploadDeskFile, readDeskAttachment, downloadDeskFile, MAX_DESK_FILE } from "./deskAttachments";
 import { deskRequest, readDeskWorkspace, presenceHeartbeat, sameAccount } from "./deskApi";
 import { mentionHandle, splitMentions } from "./deskMentions";
-import { ClientIdentity, MessageTime } from "./DeskPeople";
+import { ClientIdentity, MemberAvatar, MessageTime } from "./DeskPeople";
 import { useConversationUnread } from "./deskUnread";
 import { useDeskLive } from "./useDeskLive";
 import "./Desk.css";
@@ -14,7 +14,7 @@ function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
 }
 
-export default function DeskConversation({ projectId, user, liveDesk, title, active = true, targetMessageId, readOnlyTarget, jumpToTarget }) {
+export default function DeskConversation({ projectId, user, liveDesk, title, active = true, targetMessageId, readOnlyTarget, jumpToTarget, fullPage = false }) {
     const other = useDeskLive(!active || projectId === liveDesk.projectId ? null : projectId, String(user.id ?? user.email ?? ""));
     const { workspace, error, refresh, checkedAt } = projectId === liveDesk.projectId ? liveDesk : other;
     const [draft, setDraft] = useState("");
@@ -87,15 +87,21 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
     }
 
     return <>
-        <div className="desk-conversation-heading"><strong>{title || "Project conversation"}</strong>
+        {fullPage ? <header className="message-project-heading">
+            <MemberAvatar member={{ name: title || "Project conversation" }} />
+            <div><strong>{title || "Project conversation"}</strong><small>Project chat</small></div>
+            <Link className="button button-secondary" to={"/dashboard/" + encodeURIComponent(projectId)} aria-label="Open project brief" title="Open project brief">
+                <Icon name="box-arrow-up-right" />
+            </Link>
+        </header> : <div className="desk-conversation-heading"><strong>{title || "Project conversation"}</strong>
             <ClientIdentity workspace={workspace} checkedAt={checkedAt} />
             <small>Shared with this project’s members.</small>
-        </div>
+        </div>}
         {(error || failure) && <p className="desk-error" role="alert">{failure || error}</p>}
         <DeskMessages projectId={projectId} targetMessageId={targetMessageId} jumpToTarget={jumpToTarget} messages={messages.filter(({ text }) => text !== presenceHeartbeat)}
             user={user} ready={Boolean(workspace)} active={active} firstUnreadId={unread.firstId} refresh={refresh} />
         <form className="desk-compose" onSubmit={send}>
-            <label htmlFor="desk-message">Message</label>
+            <label className={fullPage ? "visually-hidden" : undefined} htmlFor="desk-message">Message</label>
             <div className="desk-composer-field">
             <textarea ref={composer} id="desk-message" value={draft} onChange={(event) => {
                 setDraft(event.target.value);
@@ -153,11 +159,14 @@ export default function DeskConversation({ projectId, user, liveDesk, title, act
                     {" "}<DeleteButton reveal label="Remove message attachment" disabled={pending}
                         onClick={() => { setAttachment(null); setUploaded(null); }} />
                 </div>}
+                {fullPage && <button type="submit" className="button button-primary message-send"
+                    aria-label={pending ? "Sending…" : "Send message"} title="Send message"
+                    disabled={!canSend || pending || (!draft.trim() && !attachment)}><Icon name="send" /></button>}
             </div>
             </div>
-            <button type="submit" className="button button-primary" disabled={!canSend || pending || (!draft.trim() && !attachment)}>
+            {!fullPage && <button type="submit" className="button button-primary" disabled={!canSend || pending || (!draft.trim() && !attachment)}>
                 <Icon name="send" /> {pending ? "Sending…" : "Send message"}
-            </button>
+            </button>}
         </form>
     </>;
 }

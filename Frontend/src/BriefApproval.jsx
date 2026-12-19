@@ -17,7 +17,8 @@ export default function BriefApproval({ projectId, brief, notify }) {
     const [sentId, setSentId] = useState("");
     const [loadFailed, setLoadFailed] = useState(false);
     const path = `workspace/${encodeURIComponent(projectId)}`;
-    const deskUrl = `/dashboard/desk?project=${encodeURIComponent(projectId)}&view=messages`;
+    const deskUrl = "/dashboard/desk?project=" + encodeURIComponent(projectId);
+    const messagesUrl = "/messages?project=" + encodeURIComponent(projectId);
 
     async function loadReviewers() {
         setLoadFailed(false);
@@ -87,7 +88,7 @@ export default function BriefApproval({ projectId, brief, notify }) {
                     <p role="status">Approval request is in Desk Messages.</p>
                     <div className="brief-actions">
                         <button type="button" className="button button-secondary" onClick={() => closePopup(dialog.current)}>Close</button>
-                        <Link className="button button-primary" to={`${deskUrl}&message=${encodeURIComponent(sentId)}`}
+                        <Link className="button button-primary" to={`${messagesUrl}&message=${encodeURIComponent(sentId)}`}
                             onClick={() => closePopup(dialog.current)}>Open request</Link>
                     </div>
                 </> : <>

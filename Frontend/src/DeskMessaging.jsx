@@ -179,6 +179,10 @@ export default function DeskMessaging({ user, liveDesk }) {
 
     function selectConversation(event, project) {
         rowTrigger.current = event.currentTarget;
+        if (visibleThread && !direct && String(selected?.id) === String(project.id)) {
+            closeThread();
+            return;
+        }
         setTargetMessageId(null);
         setReadingUpdate(false);
         setSelected(project);
@@ -215,9 +219,9 @@ export default function DeskMessaging({ user, liveDesk }) {
         setThreadOpen(false);
     }
     const threadTitle = direct ? directPeer?.name || "Direct message" : selected?.title || "Project conversation";
-    const threadDeskLink = direct
-        ? directPeer && `/dashboard/desk?view=direct&peer=${encodeURIComponent(directPeer.id)}`
-        : selectedId && `/dashboard/desk?project=${encodeURIComponent(selectedId)}&view=messages`;
+    const threadPageLink = direct
+        ? directPeer && `/messages?view=direct&peer=${encodeURIComponent(directPeer.id)}`
+        : selectedId && `/messages?project=${encodeURIComponent(selectedId)}`;
 
     return (
         <aside ref={dock} className="desk-inbox-dock" aria-label="Workspace messaging" onKeyDown={(event) => {
@@ -231,8 +235,8 @@ export default function DeskMessaging({ user, liveDesk }) {
                 <header className="desk-inbox-header">
                     <MemberAvatar member={user} />
                     <h2 ref={inboxHeading} tabIndex={-1}>{choosingUpdate ? "Unread deliverable updates" : "Messages"}</h2>
-                    <Link to={direct ? "/dashboard/desk?view=direct" : "/dashboard/desk?view=messages"} className="desk-inbox-icon" title="Open inbox in Desk"
-                        aria-label="Open inbox in Desk" onClick={close}><Icon name="box-arrow-up-right" /></Link>
+                    <Link to={direct ? "/messages?view=direct" : "/messages"} className="desk-inbox-icon" title="Open Messages page"
+                        aria-label="Open Messages page" onClick={close}><Icon name="box-arrow-up-right" /></Link>
                     <button type="button" className="desk-inbox-icon" aria-label="Collapse messaging" onClick={close}>
                         <Icon name="chevron-down" />
                     </button>
@@ -264,7 +268,14 @@ export default function DeskMessaging({ user, liveDesk }) {
                         onClick={() => { setThreadOpen(false); setDirect(true); }}>Direct</button>
                 </div>
                 {direct ? <div className="desk-inbox-scroll">{open && <DirectMessaging user={user} docked
-                    onOpenPeer={(peer) => { setDirectPeer(peer); setThreadOpen(true); }} />}</div> : <>
+                    selectedPeerId={visibleThread ? directPeer?.id : undefined} onOpenPeer={(peer, trigger) => {
+                        rowTrigger.current = trigger;
+                        if (visibleThread && String(directPeer?.id) === String(peer.id)) closeThread();
+                        else {
+                            setDirectPeer(peer);
+                            setThreadOpen(true);
+                        }
+                    }} />}</div> : <>
                 <label className="desk-inbox-search">
                     <Icon name="search" />
                     <input type="search" aria-label="Search conversations and messages"
@@ -320,8 +331,8 @@ export default function DeskMessaging({ user, liveDesk }) {
                             : <button type="button" className="desk-inbox-icon" aria-label="Back to conversations"
                                 onClick={closeThread}><Icon name="arrow-left" /></button>}
                         <h2 ref={threadHeading} tabIndex={-1}>{threadTitle}</h2>
-                        <Link to={threadDeskLink} className="desk-inbox-icon" title="Open conversation in Desk"
-                            aria-label="Open conversation in Desk" onClick={close}><Icon name="box-arrow-up-right" /></Link>
+                        <Link to={threadPageLink} className="desk-inbox-icon" title="Open conversation on Messages page"
+                            aria-label="Open conversation on Messages page" onClick={close}><Icon name="box-arrow-up-right" /></Link>
                         {wide && <button type="button" className="desk-inbox-icon" aria-label="Close conversation"
                             onClick={closeThread}><Icon name="x-lg" /></button>}
                     </header>

@@ -15,7 +15,7 @@ import RequireSession from "../RequireSession";
 import "./Layout.css";
 
 export default function Layout() {
-    const { pathname, search, hash } = useLocation();
+    const { pathname, search } = useLocation();
     const newBriefMain = useRef(null);
     const newBriefOpen = pathname === "/dashboard" && new URLSearchParams(search).get("new") === "brief";
 
@@ -99,8 +99,9 @@ export default function Layout() {
         };
     }, [accountId, canUseDirectMessages]);
     const params = new URLSearchParams(search);
-    const liveProjectId = inDesk ? params.get("project") : activeBriefId || lastProjectId;
-    const fullMessages = inDesk && hash !== "#desk-invite" && (["messages", "direct"].includes(params.get("view")) || hash === "#desk-messages");
+    const fullMessages = pathname === "/messages";
+    const liveProjectId = fullMessages ? params.get("project") || lastProjectId
+        : inDesk ? params.get("project") : activeBriefId || lastProjectId;
     useEffect(() => {
         if (!accountId || fullMessages) return;
         const mobile = window.matchMedia("(max-width: 700px)");
@@ -141,7 +142,7 @@ export default function Layout() {
             dock?.style.removeProperty("--desk-launcher-lift");
         };
     }, [accountId, fullMessages, pathname, search]);
-    const liveDesk = useDeskLive(!newBriefOpen && (inDesk || user?.role === "developer") ? liveProjectId : null, accountId);
+    const liveDesk = useDeskLive(!newBriefOpen && (inDesk || (fullMessages && params.get("view") !== "direct") || (!fullMessages && user?.role === "developer")) ? liveProjectId : null, accountId);
     const outletContext = useMemo(() => ({
         recordBrief, removeHistoryEntry, lastProjectId, recentProjects: history, liveDesk,
     }), [recordBrief, removeHistoryEntry, lastProjectId, history, liveDesk]);

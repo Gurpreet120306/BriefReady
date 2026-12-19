@@ -70,6 +70,10 @@ export default function Sidebar({ collapsed, onToggle, activeBriefId, newBriefOp
                     >
                         <i className="bi bi-people" aria-hidden="true" /><span>Desk</span>
                     </NavLink>
+                    {user && <NavLink to="/messages" aria-label="Messages"
+                        className={({ isActive }) => "sidebar-link" + (isActive ? " active" : "")}>
+                        <i className="bi bi-chat-left-text" aria-hidden="true" /><span>Messages</span>
+                    </NavLink>}
                     {user && (
                         <NavLink
                             to="/projects"

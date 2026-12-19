@@ -210,7 +210,7 @@ export default function SharedProject({ projectId, workspace, user, pending, can
         </section>
         <section className="desk-collaboration-section">
             <ClientQuestionShortlist questions={questions} />
-            <Link to={`?project=${encodeURIComponent(projectId)}&view=messages`}>Ask a question in Messages</Link>
+            <Link to={"/messages?project=" + encodeURIComponent(projectId)}>Ask a question in Messages</Link>
         </section>
     </article>;
 }

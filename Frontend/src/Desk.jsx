@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "./authContext";
-import { availabilityFor, clientAvailability, deskRequest, listDeskProjects, presenceHeartbeat, presenceText, setTabPresence } from "./deskApi";
+import { availabilityFor, deskRequest, listDeskProjects, presenceHeartbeat } from "./deskApi";
 import { approvalStatus, readApprovalMessage } from "./deskApproval";
-import DeskConversation from "./DeskConversation";
 import GuestSignupPrompt from "./GuestSignupPrompt";
-import DirectMessaging from "./DirectMessaging";
-import DeskUnreadCount from "./DeskUnreadCount";
-import { ClientIdentity, MemberAvatar, MessageTime, Status } from "./DeskPeople";
+import { MemberAvatar, MessageTime, Status } from "./DeskPeople";
 import { markDeskMessageRead, useConversationUnread } from "./deskUnread";
 import ProjectPicker from "./ProjectPicker";
 import SharedProject, { InvitationDetails, ProjectInvitation, SharedProgress } from "./SharedProject";
 import DeliverablesChecklist from "./DeliverablesChecklist";
 import useDeliverableBoard from "./useDeliverableBoard";
-import { useDeskLive } from "./useDeskLive";
 import { resolveProjectCode } from "./projectCode";
 import { normalizedTitle } from "./boardState";
 import { closePopup, dialogDismissal, showDialogFrom } from "./popupMotion";
@@ -24,7 +20,6 @@ const views = [
     ["developers", "Invitations", "people"],
     ["todo", "To do", "list-check"],
     ["history", "History", "clock-history"],
-    ["messages", "Messages", "chat-left-text"],
     ["shared", "Shared project", "people-fill"],
 ];
 
@@ -34,17 +29,6 @@ const shortInvitationCode = /^(?:[a-z0-9]{9}|[a-z0-9]{3}(?:-[a-z0-9]{3}){2})$/i;
 
 function Icon({ name }) {
     return <i className={`bi bi-${name}`} aria-hidden="true" />;
-}
-
-function ConversationChoice({ id, title, user, liveDesk }) {
-    const other = useDeskLive(id === liveDesk.projectId ? null : id, String(user.id ?? user.email ?? ""), 12000);
-    const source = id === liveDesk.projectId ? liveDesk : other;
-    const unread = useConversationUnread(id, user, source.workspace?.messages);
-    return <Link className="desk-conversation-choice" to={`?project=${encodeURIComponent(id)}&view=messages`}>
-        <ClientIdentity workspace={source.workspace} checkedAt={source.checkedAt} />
-        <small>{title || "Untitled project"}</small>
-        <DeskUnreadCount {...unread} />
-    </Link>;
 }
 
 export default function Desk() {
@@ -76,11 +60,9 @@ export default function Desk() {
     }, [projectListRevision]);
 
     const view = hash === "#desk-invite" ? "developers"
-        : hash === "#desk-messages" ? "messages"
-        : params.get("view") === "direct" ? "direct"
+
         : views.some(([id]) => id === params.get("view")) ? params.get("view") : "developers";
     const requestedProject = params.get("project");
-    const directPeerId = params.get("peer");
     const inviteCode = params.get("invite");
     const projectId = requestedProject || (projects?.some(({ id }) => String(id) === lastProjectId) && lastProjectId)
         || (projects?.[0]?.id == null ? "" : String(projects[0].id));
@@ -138,6 +120,11 @@ export default function Desk() {
         }
     }
 
+    if (!inviteCode && hash !== "#desk-invite"
+        && (hash === "#desk-messages" || ["messages", "direct"].includes(params.get("view")))) {
+        return <Navigate replace to={"/messages?" + params} />;
+    }
+
     const invitations = user.role === "developer" && !user.is_guest && !inviteCode && (
         <ReceivedInvitations key={user.id} accountId={user.id} seenByAccount={seenInvitations}
             onAccept={(id) => {
@@ -193,7 +180,7 @@ export default function Desk() {
                         </form>
                     )} />
             </header>
-            {(!projectId || view === "direct") && invitations}
+            {!projectId && invitations}
             {error && <p className="desk-error" role="alert">{error}</p>}
             {inviteCode ? <section className="dash-card desk-panel">
                 <h2>Join the shared project</h2>
@@ -209,30 +196,16 @@ export default function Desk() {
                     <button className="button button-secondary" type="button" disabled={joining}
                         onClick={() => { setCodeError(""); setParams({}, { replace: true }); }}>Cancel</button>
                 </div>
-            </section> : view === "direct" ? (
-                <section className="dash-card desk-panel desk-messages" aria-label="Direct messages">
-                    <header>
-                        <h2>Messages</h2>
-                        <Link className="button button-secondary" to={projectId ? `?project=${encodeURIComponent(projectId)}&view=messages` : "?view=messages"}>Project messages</Link>
-                    </header>
-                    <DirectMessaging key={user.id} user={user} peerId={directPeerId} onBack={() => {
-                        setParams((current) => {
-                            const next = new URLSearchParams(current);
-                            next.delete("peer");
-                            return next;
-                        }, { replace: true });
-                    }} />
-                </section>
-            ) : projectId ? (
-                <DeskProject key={projectId} projectId={projectId} projectTitle={project?.title} user={user}
-                    view={view} reviewId={params.get("review")} deliverableId={params.get("deliverable")} messageId={params.get("message")}
-                    recentProjects={recentProjects} liveDesk={liveDesk} projects={projects ?? []} invitations={invitations} />
+            </section> : projectId ? (
+                <DeskProject key={projectId} projectId={projectId} user={user}
+                    view={view} reviewId={params.get("review")} deliverableId={params.get("deliverable")}
+                    recentProjects={recentProjects} liveDesk={liveDesk} invitations={invitations} />
             ) : (
                 <section className="dash-card desk-panel">
                     {projects === null && !error ? <p role="status">Loading projects…</p> : <>
                         <h2>Open a project to use Desk</h2>
-                        <p>Desk keeps developers, deliverables, and messages together for each project.</p>
-                        <Link className="button button-secondary" to="?view=direct">Direct messages</Link>
+                        <p>Desk keeps developers and deliverables together for each project.</p>
+                        <Link className="button button-secondary" to="/messages?view=direct">Direct messages</Link>
                         <Link className="button button-primary" to="/dashboard?new=brief">Generate a brief</Link>
                     </>}
                 </section>
@@ -365,7 +338,7 @@ function DeskAttention({ projectId, workspace, unread, canReview, canWork }) {
                     </Link>
                 </li>),
                 ...messages.map(({ id, text, author, deliverableDecisionId, time }) => <li key={`message-${id}`}>
-                    <Link to={`${base}&view=messages&message=${encodeURIComponent(id)}`} onClick={collapseOnOpen}>
+                    <Link to={`/messages?project=${encodeURIComponent(projectId)}&message=${encodeURIComponent(id)}`} onClick={collapseOnOpen}>
                         <Icon name="chat-left-text" /> <span>
                             <strong>{deliverableDecisionId ? text.split("\n", 1)[0] : `Message from ${author.name || author.username || "a project member"}`}</strong>
                             {time && <MessageTime value={time} />}
@@ -418,14 +391,13 @@ function ScopeDeliverableSuggestions({ brief, pending, onAdd }) {
     </details>;
 }
 
-function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverableId, messageId, recentProjects, liveDesk, projects, invitations }) {
+function DeskProject({ projectId, user, view, reviewId, deliverableId, recentProjects, liveDesk, invitations }) {
     const [{ brief, briefError }, setData] = useState(initialBrief);
     const [reloadBrief, setReloadBrief] = useState(0);
     const [pending, setPending] = useState("");
     const [notice, setNotice] = useState("");
     const [error, setError] = useState("");
     const viewStart = useRef(null);
-    const messagesView = view === "messages";
 
     function returnToViews() {
         if (!window.matchMedia("(max-width: 700px)").matches) return;
@@ -488,17 +460,11 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
     const now = liveDesk.checkedAt;
     const messages = workspace?.messages ?? [];
     const unread = useConversationUnread(projectId, user, messages);
-    const ownPresence = availabilityFor(messages, user, now);
-    const isOnline = ownPresence === "online";
-    const presencePending = pending === "presence";
-    const presenceAction = isOnline ? "Go offline" : user.role === "client" ? "Go online & notify" : "Go online";
-    const clientPresence = user.role === "developer" ? clientAvailability(messages, now) : null;
     const version = Number(workspace?.version ?? brief?.version);
     const canPost = Boolean(workspace && !sharedError && Number.isInteger(version) && version >= 1);
     const deliverables = brief?.deliverables ?? [];
     const todoCount = isCollaborator ? workspace.items.filter(({ delivery }) => delivery !== "done").length
         : brief ? deliverables.filter(({ completed }) => !completed).length : null;
-    const title = brief?.title || workspace?.brief?.title || projectTitle;
     const boardState = useDeliverableBoard(projectId, brief);
 
     async function run(kind, operation, onSuccess, message) {
@@ -539,13 +505,6 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
             if (update) markDeskMessageRead(projectId, user, update.id);
             onSuccess?.(result);
         }, message);
-    }
-
-    function changePresence() {
-        const next = isOnline ? "offline" : "online";
-        if (next === "offline") setTabPresence(user, projectId, false);
-        post("presence", { action: "comment", text: presenceText[next] }, () => setTabPresence(user, projectId, next === "online"),
-            next === "online" ? "Live notice posted to project messages." : "Offline notice posted to project messages.");
     }
 
     function inviteDeveloper(event) {
@@ -601,7 +560,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                     {views.map(([id, label]) => (
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined}>
-                            {id === "developers" && user.role === "client" ? "Developers" : label}{id === "todo" && todoCount !== null && <span className="desk-count">{todoCount}</span>}{id === "messages" && <DeskUnreadCount {...unread} />}
+                            {id === "developers" && user.role === "client" ? "Developers" : label}{id === "todo" && todoCount !== null && <span className="desk-count">{todoCount}</span>}
                         </Link>
                     ))}
                 </nav>
@@ -610,7 +569,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                         <Link key={id} to={`?project=${encodeURIComponent(projectId)}&view=${id}`}
                             aria-current={view === id ? "page" : undefined} onClick={returnToViews}>
                             <Icon name={icon} />
-                            <span>{id === "shared" ? "Shared" : id === "developers" && user.role === "client" ? "Developers" : label}{id === "todo" && todoCount !== null && <span className="desk-count">{todoCount}</span>}{id === "messages" && <DeskUnreadCount {...unread} />}</span>
+                            <span>{id === "shared" ? "Shared" : id === "developers" && user.role === "client" ? "Developers" : label}{id === "todo" && todoCount !== null && <span className="desk-count">{todoCount}</span>}</span>
                         </Link>
                     ))}
                 </nav>
@@ -640,7 +599,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                                             </GuestSignupPrompt> :
                                                 <Link className="button button-secondary"
                                                     aria-label={`Message ${developer.name || developer.username || "developer"}`}
-                                                    to={`?project=${encodeURIComponent(projectId)}&view=direct&peer=${encodeURIComponent(developer.id)}`}>
+                                                    to={`/messages?project=${encodeURIComponent(projectId)}&view=direct&peer=${encodeURIComponent(developer.id)}`}>
                                                     Message
                                                 </Link>
                                             )}
@@ -732,44 +691,7 @@ function DeskProject({ projectId, projectTitle, user, view, reviewId, deliverabl
                         onProgress={(target, stage) => post("progress", { action: "progress", target, stage }, undefined, "Progress updated.")} />
                 </div>}
             </div>
-            {messagesView && <div className="desk-layout desk-messages-view">
-                <section className="dash-card desk-messages" id="desk-messages" aria-labelledby="desk-messages-title">
-                    <header><span className="desk-avatar"><Icon name="chat-left-text" /></span>
-                        <div><h2 id="desk-messages-title">Messages</h2><p>Switch between project conversations.</p></div>
-                        <Link className="button button-secondary" to={`?project=${encodeURIComponent(projectId)}&view=direct`}>Direct messages</Link>
-                        <a className="desk-mobile-conversation-link" href="#desk-conversation-list"
-                            onClick={(event) => {
-                                event.preventDefault();
-                                const list = document.getElementById("desk-conversation-list");
-                                list?.focus({ preventScroll: true });
-                                list?.scrollIntoView({ block: "start" });
-                            }}>Conversations</a>
-                    </header>
-                    {!user.is_guest && <div className="desk-presence" role="group" aria-label="Project availability">
-                        {clientPresence && <div><span className="field-label">Client availability</span><Status status={clientPresence} /></div>}
-                        <div><span className="field-label">Your availability</span>
-                            <Status status={workspace && ownPresence === "unknown" ? "offline" : ownPresence} /></div>
-                        <button type="button" className="button button-secondary desk-presence-action"
-                            aria-busy={presencePending} onClick={changePresence} disabled={!canPost || Boolean(pending)}>
-                            <Icon name={presencePending ? "hourglass-split" : isOnline ? "bell-slash" : "bell"} />
-                            {presencePending ? "Updating availability…" : presenceAction}
-                        </button>
-                        <span className="visually-hidden" role="status">{presencePending ? "Updating availability…" : ""}</span>
-                    </div>}
-                    {user.is_guest ? <GuestSignupPrompt title="Sign in to use project messages">
-                        Sign in to message developers about this project.
-                    </GuestSignupPrompt> : <DeskConversation projectId={projectId} user={user} liveDesk={liveDesk} title={title}
-                        targetMessageId={messageId} readOnlyTarget={Boolean(messageId)} jumpToTarget={Boolean(messageId)} />}
-                    <section id="desk-conversation-list" tabIndex={-1} className="desk-conversations" aria-label="Project conversations">
-                        <span className="field-label">Active conversation</span>
-                        <strong>{title || "Current project"}</strong>
-                        <span className="field-label">Other conversations</span>
-                        {projects.filter(({ id }) => String(id) !== projectId).map(({ id, title }) => (
-                            <ConversationChoice key={id} id={String(id)} title={title} user={user} liveDesk={liveDesk} />
-                        ))}
-                    </section>
-                </section>
-            </div>}
+
         </>
     );
 }
