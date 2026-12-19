@@ -141,7 +141,8 @@ def apply_client_checklist_rules(doc, next_items, removed_id):
 
     kept = [previous[index] for index in retained]
     if (
-        next_items[:len(kept)] != kept
+        [item.model_dump(exclude={"priority"}) for item in next_items[:len(kept)]]
+        != [item.model_dump(exclude={"priority"}) for item in kept]
         or (removed_id is not None and len(next_items) != len(kept))
         or any(item.completed for item in next_items[len(kept):])
     ):

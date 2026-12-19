@@ -7,7 +7,7 @@ import ClientQuestionShortlist from "./ClientQuestionShortlist";
 import DeliverableBoard from "./DeliverableBoard";
 import { WorkflowStatusMenu } from "./DeliverableMenus";
 import ProjectDocuments from "./ProjectDocuments";
-import { BOARD_STAGES, nextDeveloperStage } from "./boardState";
+import { BOARD_STAGES, compareDeliverablePriority, nextDeveloperStage } from "./boardState";
 import { prioritizeClientQuestions } from "./clientQuestions";
 import { mergeClarifications, splitBriefRequest } from "./briefClarifications";
 import { questionsForIntake } from "./intakePreferences";
@@ -108,7 +108,8 @@ export function SharedProgress({ items, canUpdate, pending, onProgress, showBoar
             onMove={changeStage}
             onToggleCard={(id, collapsed) => setCollapsedCards((current) => ({ ...current, [id]: collapsed }))}
         /> : items.length ? <ul className="desk-rows">
-            {items.map((item, index) => (
+            {items.map((item, index) => ({ item, index }))
+                .sort((a, b) => compareDeliverablePriority(a.item, b.item)).map(({ item, index }) => (
                 <li key={item.id} ref={item.id === focusedItemId ? focusedRow : null}
                     tabIndex={item.id === focusedItemId ? -1 : undefined}>
                     <div><strong>{item.title}</strong>{item.review_feedback && <small>Client feedback: {item.review_feedback}</small>}</div>

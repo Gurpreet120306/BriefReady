@@ -2,8 +2,11 @@ import LoadingBook from "./LoadingBook";
 import { closePopup, dialogDismissal, expandFrom, showDialogFrom } from "./popupMotion";
 import { useEffect, useId, useRef, useState } from "react";
 import { createDocx, createPdf } from "./projectFileExports";
+import { createStructuredDocx } from "./structuredDocx";
 import { API_BASE_URL } from "./briefApi";
 import { generateProjectDocument } from "./projectDocumentContent";
+import { srsPdf, srsPreview } from "./srsExport";
+import { clientBriefPdf, clientBriefPreview } from "./clientBriefExport";
 import { mergeClarifications, splitBriefRequest } from "./briefClarifications";
 import { useAuth } from "./authContext";
 import GuestSignupPrompt from "./GuestSignupPrompt";
@@ -70,11 +73,27 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
             }
             if (saved.version !== brief.version) throw new Error("The saved brief changed. Reload Workspace before exporting.");
             const request = splitBriefRequest(saved.original_request);
-            setPreview(generateProjectDocument(nextType, saved, request.originalRequest,
-                mergeClarifications(request.priorAnswers, saved.clarifications ?? []), saved.professional_draft));
+            const savedDocument = generateProjectDocument(nextType, saved, request.originalRequest,
+                mergeClarifications(request.priorAnswers, saved.clarifications ?? []), saved.professional_draft);
+            const endpoint = nextType === "srs" ? "srs" : "build-document";
+            const generated = await fetch(`${API_BASE_URL}/api/v1/briefs/${encodeURIComponent(projectId)}/${endpoint}`, {
+                method: "POST", credentials: "include", signal: controller.signal,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ version: saved.version }),
+            });
+            const document = await generated.json().catch(() => null);
+            if (controller.signal.aborted) return;
+            if (!generated.ok || !document) {
+                throw new Error(typeof document?.detail === "string" ? document.detail : "Document generation failed. Try again.");
+            }
+            if (nextType === "srs") {
+                setPreview(srsPreview(document, saved, savedDocument.sections));
+                return;
+            }
+            setPreview(clientBriefPreview(document, saved, savedDocument));
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure instanceof TypeError
-                ? "Could not load the saved brief. Check the connection and try again."
+                ? "Could not reach document generation. Check the connection and try again."
                 : failure.message);
         } finally {
             if (running.current === controller) {
@@ -101,8 +120,10 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
         setExporting(true);
         setError("");
         try {
-            const file = format === "pdf" ? await createPdf(preview)
-                : format === "docx" ? await createDocx(preview)
+            const renderPdf = preview.type === "ai-srs" ? srsPdf : preview.type === "ai-brief" ? clientBriefPdf : createPdf;
+            const file = format === "pdf" ? await renderPdf(preview)
+                : format === "docx" ? await (["ai-brief", "ai-srs"].includes(preview.type)
+                    ? createStructuredDocx(preview) : createDocx(preview))
                 : new Blob([preview.content], { type: "text/markdown;charset=utf-8" });
             const url = URL.createObjectURL(file);
             const link = document.createElement("a");
@@ -112,8 +133,8 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
-        } catch {
-            setError("The file could not be created. Try downloading it again.");
+        } catch (failure) {
+            setError(failure.message || "The file could not be created. Try downloading it again.");
         } finally {
             setExporting(false);
         }
@@ -161,7 +182,7 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                     <button type="button" className="icon-button" onClick={() => closePopup(dialog.current)}
                         aria-label="Close document preview"><i className="bi bi-x-lg" aria-hidden="true" /></button>
                 </header>
-                {generating && <LoadingBook>Loading saved brief…</LoadingBook>}
+                {generating && <LoadingBook>Generating your document from the saved brief…</LoadingBook>}
                 {error && <p className="project-download-status" role="alert">{error}</p>}
                 {!preview && error && <button type="button" className="button button-secondary"
                     onClick={() => generate(type)}>Retry</button>}
@@ -171,9 +192,9 @@ export default function ProjectDocuments({ projectId, brief, originalRequest, an
                         <div className="brief-actions">
                             <button type="button" className="button button-primary" disabled={exporting}
                                 onClick={() => download("pdf")}>Download PDF</button>
+                            <button type="button" className="button button-secondary" disabled={exporting}
+                                onClick={() => download("docx")}>Download Word (.docx)</button>
                             {type === "srs" && <>
-                                <button type="button" className="button button-secondary" disabled={exporting}
-                                    onClick={() => download("docx")}>Download Word (.docx)</button>
                                 <button type="button" className="button button-secondary" disabled={exporting}
                                     onClick={() => download("md")}>Download Markdown</button>
                             </>}

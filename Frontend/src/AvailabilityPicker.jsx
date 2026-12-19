@@ -38,5 +38,6 @@ export default function AvailabilityPicker({ accountId, compact = false }) {
                 </button>
             ))}
         </div>
+        {!compact && <p className="visually-hidden" role="status">Availability mode: {label}</p>}
     </div>;
 }
